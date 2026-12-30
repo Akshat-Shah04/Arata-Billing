@@ -2,6 +2,8 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, apiUpload } from "../api";
 import { useAuth } from "../auth";
+import BackupTools from "../components/BackupTools";
+import SignatureCard from "../components/SignatureCard";
 import AccountCard from "../components/AccountCard";
 import BrandMark from "../components/BrandMark";
 import Icon from "../components/Icon";
@@ -210,6 +212,7 @@ export default function SettingsPage() {
     <>
       <form onSubmit={save}>
         <PageHeader title="Settings" subtitle="Your firm's details, what prints on bills, and backups.">
+          <Link className="btn" to="/activity">Activity log</Link>
           <Link to="/setup" className="btn">
             <Icon name="check" />
             Setup check
@@ -380,6 +383,7 @@ export default function SettingsPage() {
         <p className="section-foot">Anything left empty is not printed. If everything is empty, bills show no payment section.</p>
       </form>
 
+      <SignatureCard />
       <AccountCard />
       <MailSettings />
 
@@ -425,6 +429,7 @@ export default function SettingsPage() {
                   <Icon name="backup" />
                   {backupBusy === "run" || backup.running ? "Backing up…" : "Back up now"}
                 </button>
+                {backup.canBackUpDatabase && <BackupTools status={backup} onStatus={setBackup} />}
               </>
             ) : (
               <p className="muted" style={{ margin: 0 }}>

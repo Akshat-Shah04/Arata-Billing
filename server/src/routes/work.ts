@@ -212,7 +212,7 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     await assertClientUsable(db, i.client_id);
     const id = await db.tx(async (q) => {
       const n = (await q.query<{ id: number }>("INSERT INTO dsc (client_id, holder, label, expires_on, kept_at, notes, held_by) VALUES ($1, $2, $3, $4::date, $5, $6, $7) RETURNING id", [i.client_id, i.holder, i.label, i.expires_on, i.kept_at, i.notes, i.held_by])).rows[0].id;
-      await q.query("INSERT INTO dsc_moves (dsc_id, moved_on, held_by, note, moved_by) VALUES ($1, $2::date, $3, 'Added to the register', $4)", [n, todayISO(), i.held_by, req.user!.id]);
+      await q.query("INSERT INTO dsc_moves (dsc_id, moved_on, held_by, note, moved_by) VALUES ($1, $2::date, $3, 'added to the register', $4)", [n, todayISO(), i.held_by, req.user!.id]);
       return n;
     });
     res.status(201).json(await oneDsc(id));

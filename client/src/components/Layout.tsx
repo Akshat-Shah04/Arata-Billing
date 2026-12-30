@@ -102,6 +102,7 @@ export default function Layout() {
   ];
   if (user?.role === "admin") {
     if (app.payroll) links.push(["/payroll", "Payroll", "payroll"]);
+    links.push(["/accounts", "Accounts", "accounts"]);
     links.push(["/reports", "Reports", "report"]);
     if (!app.single_admin) links.push(["/staff", "Staff", "staff"]);
     links.push(["/settings", "Settings", "settings"]);

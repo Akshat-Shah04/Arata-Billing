@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "../auth";
 import { api, downloadFile, qs } from "../api";
 import DuesAlert from "../components/DuesAlert";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import UpdateAlert from "../components/UpdateAlert";
 import WorkAlert from "../components/WorkAlert";
 import RepeatTag from "../components/RepeatTag";
 import Pager from "../components/Pager";
@@ -43,6 +45,7 @@ function ItemBullets({ items }: { items: { description: string; fy_start: number
 
 export default function Bills() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   // Filters live in the address, so Back returns to the same list and a filtered list can be bookmarked.
   const [params, setParams] = useSearchParams();
   const fy = params.get("fy") ?? "";
@@ -67,7 +70,6 @@ export default function Bills() {
 
   const years = useLoad(() => api<{ items: FinancialYear[] }>("/bills/financial-years"), "years");
   const totals = useLoad(() => api<BillsTotals>(`/bills/summary${qs({ fy, group_id: groupId })}`), `sum|${fy}|${groupId}`);
-  const repeats = useLoad(() => api<{ waiting: number }>("/repeat-bills"), "repeats");
   const groups = useLoad(() => api<{ items: ClientGroup[] }>("/client-groups"), "groups");
   const client = useLoad(() => (clientId ? api<Client>(`/clients/${clientId}`) : Promise.resolve(null)), `client|${clientId}`);
   const { data, error, loading } = useLoad(
@@ -113,14 +115,7 @@ export default function Bills() {
 
       <DuesAlert />
       <WorkAlert />
-      {(repeats.data?.waiting ?? 0) > 0 && (
-        <Message kind="info">
-          <strong>
-            {repeats.data!.waiting} repeat {repeats.data!.waiting === 1 ? "bill is" : "bills are"} waiting for your approval.
-          </strong>{" "}
-          <Link to="/repeat-bills">Look at {repeats.data!.waiting === 1 ? "it" : "them"}</Link>
-        </Message>
-      )}
+      {user?.role === "admin" && <UpdateAlert />}
 
       {t && (
         <div className="tiles">
@@ -233,15 +228,19 @@ export default function Bills() {
                     <div className="bill-id">
                       <Link to={`/bills/${b.id}`} onClick={(e) => e.stopPropagation()}>
                         {b.bill_no}
-                      </Link>{" "}
-                      <RepeatTag on={!!b.repeat_id} />
-                      {b.is_opening && <span className="badge neutral">Opening balance</span>}
+                      </Link>
+                      {(b.repeat_id || b.is_opening) && (
+                        <div style={{ margin: "0.15rem 0" }}>
+                          <RepeatTag on={!!b.repeat_id} />
+                          {b.is_opening && <span className="badge neutral">Opening balance</span>}
+                        </div>
+                      )}
                     </div>
                     <div className="muted tiny">
                       {formatDate(b.bill_date)} · FY {fyLabel(b.fy_start)}
                     </div>
                   </td>
-                  <td className="c-client">
+                  <td className="c-client" style={{ minWidth: "8.5rem" }}>
                     {b.client_name} {b.client_deleted && <span className="badge plain">deleted client</span>}
                     <div className="muted tiny">{[b.group_name, b.client_phone, b.client_city].filter(Boolean).join(" · ")}</div>
                   </td>

@@ -8,6 +8,8 @@ import Clients from "./pages/Clients";
 import { ForgotPassword, ResetPassword } from "./pages/ForgotPassword";
 import Login from "./pages/Login";
 import Payroll from "./pages/Payroll";
+import { Bank, Expenses, ProfitSummary } from "./pages/Accounts";
+import Activity from "./pages/Activity";
 import Dsc from "./pages/Dsc";
 import Work from "./pages/Work";
 import Advances from "./pages/Advances";
@@ -51,6 +53,11 @@ export default function App() {
         <Route path="/advances" element={<Advances />} />
         <Route path="/services" element={<Services />} />
         {isAdmin && <Route path="/reports" element={<Reports />} />}
+        {isAdmin && <Route path="/accounts" element={<Navigate to="/accounts/bank" replace />} />}
+        {isAdmin && <Route path="/accounts/bank" element={<Bank />} />}
+        {isAdmin && <Route path="/accounts/expenses" element={<Expenses />} />}
+        {isAdmin && <Route path="/accounts/profit" element={<ProfitSummary />} />}
+        {isAdmin && <Route path="/activity" element={<Activity />} />}
         {isAdmin && <Route path="/reports/ages" element={<AgesReport />} />}
         {isAdmin && <Route path="/reports/tds" element={<TdsReport />} />}
         {isAdmin && <Route path="/reports/tally" element={<Tally />} />}

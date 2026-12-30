@@ -421,7 +421,7 @@ function signOff(pen: Pen, org: Settings) {
   pen.draw(org.signatory_name || "Authorised Signatory", right, signY, { size: 9.5, bold: !!org.signatory_name, align: "right" });
   if (org.signatory_name) pen.draw("Authorised Signatory", right, signY + 13, { size: 8, color: MUTED, align: "right" });
   if (org.org_state) pen.draw(`State: ${org.org_state}`, PAGE.margin, signY, { size: 9.5, bold: true });
-  if (sign) pen.draw(`Check code ${sign.code}`, right, signY + (org.signatory_name ? 24 : 13), { size: 7.5, color: MUTED, align: "right" });
+  if (sign?.code) pen.draw(`Check code ${sign.code}`, right, signY + (org.signatory_name ? 24 : 13), { size: 7.5, color: MUTED, align: "right" });
   pen.y = signY + (sign ? 36 : 26);
 }
 

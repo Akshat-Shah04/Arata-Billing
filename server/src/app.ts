@@ -51,7 +51,8 @@ export function createApp(
   const app = express();
   app.use(cors());
   app.use("/api/signature", express.json({ limit: "2mb" })); // a picture
-  app.use(express.json({ limit: "100kb" }));
+  // A zero character can't be stored as text and is never typed; it only comes from damaged input.
+  app.use(express.json({ limit: "100kb", reviver: (_k, v) => (typeof v === "string" ? v.replaceAll("\u0000", "") : v) }));
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });

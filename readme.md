@@ -2,7 +2,7 @@
 
 **Developer:** Akshat Shah
 
-**Status:** v0.5: setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
+**Status:** v0.6: repeat bills, advances, TDS by clients, UPI codes, Excel import, work tracker, DSC register, bank matching, profit summary, signature, locked backups, activity log; setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
 
 ## Description
 
@@ -96,6 +96,19 @@ A billing software for an accountancy firm to manage clients, services and bills
   Excel and a section in the PDF), *Collected in period* in the summary, a *Collected* column month by month, and the last
   payment date of each bill.
 
+## New in v0.6
+
+- **Repeat bills** (monthly to yearly, by themselves or after approval), marked in purple in every list
+- **Advances** from clients, **TDS deducted by clients** with a list for Form 26AS, and a **UPI code** for the exact balance on every unpaid bill
+- **Clients and opening balances from Excel**, checked row by row before anything is saved
+- **Work tracker** with a document checklist: a PAN card or Aadhaar received once is ticked on all of the client's work
+- **DSC register** with a warning before a token expires
+- **Bank statement matching**, a simple **expense** list, a **profit summary** and **dues by age**
+- **Payroll**: bonus for many at once, leave balances, and emailed payslips that open with the date of birth
+- **Signature** on PDFs with a check code, **backups locked with a password**, a backup put back **from the screen**, and one **activity log**
+
+Side by side with 0.5.0: [What changed in 0.6](docs/changes-v0.6.md).
+
 ## New in v0.5
 
 - **Reminders** for unpaid and overdue bills. One message covers all of a client's bills. *WhatsApp* opens with the message ready
@@ -160,6 +173,7 @@ billing-software/
 ├── installer/           Windows installer (Inno Setup script, build script, wizard text)
 ├── .github/workflows/   CI tests and the release build
 ├── docs/flows.md        flow chart of every process, and what is allowed in each state
+├── docs/changes-v0.6.md what is different from 0.5.0
 ├── docs/changes-v0.5.md what is different from 0.4.1
 ├── docs/samples/        a sample bill and payslip
 └── docs/decisions.md    why things are the way they are
@@ -172,6 +186,7 @@ billing-software/
 | [User guide](docs/user-guide.md) | Staff and administrators: every screen, step by step, backups and troubleshooting |
 | [Installation guide](docs/installation-guide.md) | Whoever installs Arata Billing: every step with a picture, and how to update |
 | [Process flows](docs/flows.md) | A flow chart of every process, and what is allowed in each state |
+| [What changed in 0.6](docs/changes-v0.6.md) | Version 0.5.0 and 0.6.0 side by side, and how each secret is stored |
 | [What changed in 0.5](docs/changes-v0.5.md) | Version 0.4.1 and 0.5.0 side by side, and the faults corrected |
 | [Samples](docs/samples/readme.md) | A bill, a payslip and the payslip's layout |
 | [API reference](docs/api.md) | Every endpoint, field limit, status code and the GST/financial-year rules |

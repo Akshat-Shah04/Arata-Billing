@@ -22,6 +22,17 @@ How to use Billing Software day to day. Anything marked **(admin)** is only avai
 16. [Export to Tally (admin)](#16-export-to-tally-admin)
 17. [Financial year on a bill](#17-financial-year-on-a-bill)
 18. [Updating to a newer version](#18-updating-to-a-newer-version)
+19. [Importing clients from Excel](#19-importing-clients-from-excel)
+20. [Repeat bills](#20-repeat-bills)
+21. [Advances](#21-advances)
+22. [TDS deducted by clients](#22-tds-deducted-by-clients)
+23. [Paying by UPI code](#23-paying-by-upi-code)
+24. [Work and documents](#24-work-and-documents)
+25. [DSC register](#25-dsc-register)
+26. [Accounts: bank statement, expenses, profit (admin)](#26-accounts-bank-statement-expenses-profit-admin)
+27. [Dues by age (admin)](#27-dues-by-age-admin)
+28. [Signature on documents (admin)](#28-signature-on-documents-admin)
+29. [Activity log (admin)](#29-activity-log-admin)
 
 ## 1. Logging in
 
@@ -155,17 +166,25 @@ The location was chosen when the software was installed. When you set it up from
 The database is backed up automatically when the software starts and then every 24 hours, keeping the 14 most recent in
 `C:\ProgramData\BillingSoftware\backups` (installed version).
 
-**Please copy that folder, and the client folders, to a USB drive or cloud drive regularly.** Backups that live only on the same
-PC do not help if that PC fails.
+**Settings → Backups** also copies each backup to a second place you choose: a USB drive, another computer, or a OneDrive or Google Drive
+folder. Do set this up: a backup on the same disk does not help when that disk fails.
 
-To restore (installed version): open Command Prompt **as administrator** and run
+**Password on backups (admin).** Press **Set a password**. Every backup file is then locked, including those already made. The password is not
+stored anywhere, so **a lost password can't be found again**: write it on paper and keep it outside the office. While it is on, the client folders
+are not copied to the second place, because their PDFs could be read by anyone.
+
+**Putting a backup back (admin).** Press **Put a backup back**, choose the day, type the backup password if it is locked, and press **Look
+inside**: it shows how many clients and bills it holds and the last bill. Then type your login password and press **Replace the present data**. The
+present data is saved first as *Before a restore*, so you can return to it. Afterwards log in with the password that was in use when the backup was
+made. To move to a new computer, install the software there and use **Use a file from another PC or USB drive**; upload the signature again.
+
+If the software does not start at all, open Command Prompt **as administrator** and run this, with the backup password at the end if it is locked:
 
 ```
 "C:\Program Files\Billing Software\tools\restore.cmd" "C:\ProgramData\BillingSoftware\backups\billing-YYYYMMDD-HHMMSS.tar.gz"
 ```
 
-using the real file name. The current database is set aside, not deleted. Anything entered after that backup was made will not
-be in the restored copy. If you use a full PostgreSQL server instead of the built-in database, back it up with `pg_dump`.
+If you use a full PostgreSQL server instead of the built-in database, back it up with `pg_dump`.
 
 ## 10. Light and dark theme
 
@@ -212,7 +231,12 @@ Shown only in copies where payroll is switched on.
    payslips, email them, and mark salaries as paid. *Reopen* works until something is marked as paid.
 4. **Partners**: credit remuneration, bonus, commission or interest. TDS is 10% of the year's whole total once it crosses ₹20,000, or from
    the first entry when you expect it to. Share of profit and drawings do not go here.
-5. **Register** (top right) is the year's Excel file: salary register, partners, month by month and checks.
+5. **Bonus** (in Salaries) gives the same bonus to the people you tick: an amount, a percentage of a month's salary, or of a year's basic
+   salary. It replaces a bonus already typed for that month.
+6. **Leave**: set how many days of paid leave each person gets in a year and how many go forward. Days marked L in Attendance are taken off.
+7. An **emailed payslip** opens with the employee's date of birth as DDMMYYYY (5 August 1990 is 05081990). Save the date of birth under Employees
+   first; without it the payslip is not sent.
+8. **Register** (top right) is the year's Excel file: salary register, partners, month by month and checks.
 
 Profession tax can be changed under Employees. PF and ESI are not worked out. TDS under the old regime, and where surcharge applies, is typed in.
 
@@ -283,3 +307,96 @@ does not start; its log says why. The other computers need nothing: a page left 
 
 To go back to the older version: install the older setup file, then bring back that copy with `tools\restore.cmd`
 (see [Backups and restoring](#9-backups-and-restoring)).
+
+## 19. Importing clients from Excel
+
+**Clients → Import from Excel**.
+
+1. **Get the Excel sheet** gives an empty sheet with the headings. Only the name is needed. *Opening balance* is what the client still
+   owes you from before; *As on date* is written DD/MM/YYYY, and blank means the 31st of March just gone.
+2. Fill it, save it, and press **Choose the filled sheet**. A sheet of your own also works if its headings are similar.
+3. Every row is listed with what will happen: new client, balance added to a client already here, no change, or a mistake to correct.
+4. **Import** saves all rows together. While one row has a mistake, nothing is saved.
+
+An opening balance appears in Bills as `OB/2025-26/0001`. It is reminded and paid like a bill, but it is not counted as fees billed and
+it is not sent to Tally as a sale. To change one, cancel it and import the right amount.
+
+## 20. Repeat bills
+
+**Bills → Repeat bills**, or **Repeat this bill** on any bill.
+
+Choose monthly, quarterly, half-yearly or yearly, the next date, and whether the software asks you first or makes the bill by itself.
+Write `{month}`, `{last month}`, `{fy}` or `{last fy}` in an item and each bill puts in its own. A bill waiting for approval shows on the main
+page. **Leave out** skips one; **Stop** ends it.
+
+Bills made this way carry a purple **Repeat** mark, and a purple edge, in Bills, the dues alert, Reminders, statements on the screen, and reports.
+If the computer was off, the missed bills are made when it is next on, each with its own date.
+
+## 21. Advances
+
+**Bills → Advances**. Record money that comes before there is a bill. It gets its own number (`ADV/2026-27/0001`) and counts as money
+received on that day, but not as fees. When the client's bill is made, its page offers **Use … on this bill**. A client with an unused
+advance is not sent automatic reminders.
+
+## 22. TDS deducted by clients
+
+In **Record payment**, type the TDS the client kept back, or press **10% of fees**. The bill then counts as paid in full.
+
+**Reports → TDS by clients** (admin) lists a year's TDS with each client's PAN. Tick an entry when you find it in Form 26AS; the ones left
+are those to ask Form 16A for. **Excel** gives the list with quarters and a total.
+
+## 23. Paying by UPI code
+
+When a UPI ID is saved in Settings, unpaid bills carry a code that opens the client's payment app with your UPI ID and the exact balance.
+It goes with reminder emails too. The bank does not tell the software that money has come: record the payment yourself, or load the bank
+statement ([section 26](#26-accounts-bank-statement-expenses-profit-admin)).
+
+## 24. Work and documents
+
+**Work** in the menu.
+
+1. **Add work**: choose one client or several, write the work, the year and the due date, and tick the documents it needs. Next time, the
+   same work brings its documents along.
+2. Press a document when it comes. A document of the client, such as the PAN card or Aadhaar card, is then ticked on **all** of that
+   client's work. A document such as a bank statement is ticked only on that work; a star (*) shows that one came for other work, in case it will do.
+3. **Ask the client** writes the message with only the documents still to come, for email or WhatsApp.
+4. Set the status to *Done*. Work done but not billed is listed until its bill is made with **Make the bill**, or it is marked *No separate bill*.
+
+**Documents list** sets which documents are of the client and which belong to one piece of work. The software stores only that a document
+came, never the document or its number.
+
+## 25. DSC register
+
+**Work → DSC register** lists each digital signature token: the holder, the expiry date, and who has it. Press **Given out** and **Came back**
+to keep track. The main page warns 30 days before one expires. Don't write a token's password in the notes.
+
+## 26. Accounts: bank statement, expenses, profit (admin)
+
+**Bank statement.** Download the statement from your bank as Excel (.xlsx) or CSV, not PDF, and press **Load a statement**. Compare the totals
+shown, then load it. A line loaded before is never loaded twice. For each receipt the software suggests the bill it fits: the exact balance,
+the balance less 10% TDS, all of a client's bills together, or a matching name. **Record** saves the payment and its receipt; nothing is
+recorded by itself. **Choose bills** lets you share the money yourself, and keeps what is over as an advance. **Same one** ties the line to a
+payment you had already entered. Money paid out can be entered as an expense, and a transfer of your own can be set aside.
+
+**Expenses** is a simple list for the profit summary. It is not sent to Tally. Salaries come from Payroll, so leave them out.
+
+**Profit summary** shows fees less salaries and expenses for each month, then what goes to the partners. Fees are counted when billed. It is a
+working figure, not the final accounts.
+
+## 27. Dues by age (admin)
+
+**Reports → Dues by age** puts every due under *Not due yet*, *1 to 30*, *31 to 60*, *61 to 90* or *Over 90* days past its due date, client by
+client, with an Excel file.
+
+## 28. Signature on documents (admin)
+
+**Settings → Signature**. Upload a photo or scan of your signature, with your login password. Tick the documents it goes on. It is drawn only
+into PDFs, which are closed to editing, and never on a cancelled bill or a voided receipt. The copies in the client folders stay unsigned.
+
+Each signed bill, credit note and receipt has a **check code**. If someone shows you a paper you doubt, type its number and code under *Is this
+document really ours?*. This is a picture of a signature, not a digital signature certificate.
+
+## 29. Activity log (admin)
+
+**Settings → Activity log** shows every change: when, by whom, and which bill or client, also wrong passwords at login. Search it, choose dates,
+or save it for Excel. It can't be edited in the software.

@@ -1,5 +1,5 @@
 ; Billing Software installer (Inno Setup 6.3 or newer).
-; Build:  powershell installer\build.ps1   then   ISCC.exe /DAppVersion=0.5.0 installer\billing.iss
+; Build:  powershell installer\build.ps1   then   ISCC.exe /DAppVersion=0.6.0 installer\billing.iss
 ; The GitHub Actions workflow .github/workflows/release.yml does both automatically.
 
 ; Two editions are built from this one script:
@@ -8,6 +8,10 @@
 ; Everything that identifies an installed copy differs (id, folders, service, firewall rule, usual port), so both can be on
 ; the same PC without touching each other's data.
 
+; Address of a small public file with the newest version's number. Empty: the software does not look for new versions.
+#ifndef UpdateUrl
+  #define UpdateUrl ""
+#endif
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
 #endif
@@ -546,7 +550,8 @@ begin
          'SINGLE_ADMIN=true' + #13#10 +
          'PAYROLL=true' + #13#10 +
          'DOCUMENT_STYLE=letterhead' + #13#10 +
-         'BRAND_DIR=' + Slashes(App) + '/brand' + #13#10;
+         'BRAND_DIR=' + Slashes(App) + '/brand' + #13#10 +
+         'UPDATE_URL={#UpdateUrl}' + #13#10;
 #endif
   SaveStringToFile(App + '\server\.env', Env, False);
 

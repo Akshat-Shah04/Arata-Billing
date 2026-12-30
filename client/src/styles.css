@@ -544,6 +544,7 @@ tr.repeat-line > td:first-child { box-shadow: inset 3px 0 0 #9b51c4; }
 .doc-chip { font-size: 0.78rem; padding: 0.15rem 0.6rem; min-height: 0; border-radius: 99px; border: 1px dashed var(--warn); background: transparent; color: var(--text); font-weight: 500; }
 .doc-chip.got { border: 1px solid transparent; background: var(--neutral-soft); color: var(--muted); }
 .doc-chip.got::before { content: "✓ "; color: var(--ok, #1c8a4b); font-weight: 700; }
+.page-head select { width: auto; }
 .report-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 1rem; }
 .report-tabs a { padding: 0.35rem 0.8rem; border-radius: 99px; background: var(--neutral-soft); color: var(--text); font-weight: 500; }
 .report-tabs a.active { background: var(--accent); color: #fff; }

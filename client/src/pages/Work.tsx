@@ -85,7 +85,7 @@ export default function Work() {
                 </td>
                 <td className="nowrap">{t.due_on ? formatDate(t.due_on) : "–"}{t.late && <div><span className="badge danger">Late</span></div>}</td>
                 <td>
-                  <select aria-label={`Status of ${t.title} for ${t.client_name}`} value={t.status} onChange={(e) => act(api(`/work/${t.id}/status`, { method: "PUT", body: { status: e.target.value } }))}>{Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                  <select style={{ minWidth: "8.2rem" }} aria-label={`Status of ${t.title} for ${t.client_name}`} value={t.status} onChange={(e) => act(api(`/work/${t.id}/status`, { method: "PUT", body: { status: e.target.value } }))}>{Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
                   {t.done_on && <div className="muted tiny">{formatDate(t.done_on)}</div>}
                 </td>
                 <td className="right nowrap">

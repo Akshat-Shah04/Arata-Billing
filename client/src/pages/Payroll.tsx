@@ -7,6 +7,8 @@ import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
 import { useLoad } from "../hooks";
 import { formatDate, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPaise, todayISO } from "../money";
+import BonusSheet from "../components/BonusSheet";
+import Leave from "./Leave";
 import Partners from "./Partners";
 import { METHODS, MoneyField, plural } from "./payrollParts";
 
@@ -22,7 +24,7 @@ interface Month {
 }
 interface Advance { id: number; given_on: string; amount_paise: number; recovery_paise: number; method: string; reference: string | null; notes: string | null; due_paise: number }
 interface Employee {
-  id: number; name: string; employee_code: string | null; designation: string | null; mobile: string | null; email: string | null; pan: string | null; joined_on: string; left_on: string | null;
+  id: number; born_on: string | null; name: string; employee_code: string | null; designation: string | null; mobile: string | null; email: string | null; pan: string | null; joined_on: string; left_on: string | null;
   tax_regime: "new" | "old"; bank_account_number: string | null; bank_ifsc: string | null; upi_id: string | null;
   salaries: { id: number; month: string; basic_paise: number; hra_paise: number; other_paise: number }[];
   advances: Advance[];
@@ -36,7 +38,7 @@ const shiftMonth = (m: string, by: number) => {
   return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
 };
 
-type Tab = "month" | "attendance" | "employees" | "partners";
+type Tab = "month" | "attendance" | "leave" | "employees" | "partners";
 
 /** Payroll (administrator): monthly salaries, attendance, employees with their advances, and partners. */
 export default function Payroll() {
@@ -81,13 +83,14 @@ export default function Payroll() {
             setNotice("");
             setError("");
           }}
-          options={[{ value: "month", label: "Salaries" }, { value: "attendance", label: "Attendance" }, { value: "employees", label: "Employees" }, { value: "partners", label: "Partners" }]}
+          options={[{ value: "month", label: "Salaries" }, { value: "attendance", label: "Attendance" }, { value: "leave", label: "Leave" }, { value: "employees", label: "Employees" }, { value: "partners", label: "Partners" }]}
         />
       </div>
       {notice && <Message kind="notice">{notice}</Message>}
       {error && <Message kind="error">{error}</Message>}
       {tab === "month" && <MonthTab {...props} toEmployees={() => setTab("employees")} />}
       {tab === "attendance" && <AttendanceTab {...props} />}
+      {tab === "leave" && <Leave fy={fy} say={props.say} />}
       {tab === "employees" && <EmployeesTab {...props} />}
       {tab === "partners" && <Partners say={props.say} fail={props.fail} />}
     </>
@@ -116,6 +119,7 @@ function MonthTab({ month, setMonth, say, fail, toEmployees }: TabProps & { toEm
   const { data: p, error, reload } = useLoad(() => api<Month>(`/payroll/months/${month}`), month);
   const [editing, setEditing] = useState<Line | null>(null);
   const [paying, setPaying] = useState<Line | null>(null);
+  const [bonus, setBonus] = useState(false);
   const [busy, setBusy] = useState(false);
   const final = p?.status === "final";
 
@@ -172,9 +176,14 @@ function MonthTab({ month, setMonth, say, fail, toEmployees }: TabProps & { toEm
                 Reopen
               </button>
             ) : (
-              <button className="primary" disabled={busy || p.lines.some((l) => l.problem)} onClick={finalise}>
-                Finalise {monthLabel(month)}
-              </button>
+              <>
+                <button disabled={busy} onClick={() => setBonus(true)}>
+                  Bonus…
+                </button>
+                <button className="primary" disabled={busy || p.lines.some((l) => l.problem)} onClick={finalise}>
+                  Finalise {monthLabel(month)}
+                </button>
+              </>
             ))}
         </div>
         <div className="table-wrap">
@@ -270,6 +279,7 @@ function MonthTab({ month, setMonth, say, fail, toEmployees }: TabProps & { toEm
       <p className="section-foot" style={{ marginTop: 0 }}>
         Absence does not reduce pay unless you switch that on under Employees. To cut a salary yourself, use Edit. Someone who joins or leaves during the month is paid for the days employed. PF and ESI are not worked out here; use “Other deductions” if one applies.
       </p>
+      <BonusSheet open={bonus} month={month} label={monthLabel(month)} people={p?.lines.map((l) => ({ id: l.employee_id, name: l.employee_name })) ?? []} onClose={() => setBonus(false)} onDone={(m) => { setBonus(false); say(m); reload(); }} />
       <InputSheet
         line={editing}
         month={month}
@@ -490,7 +500,7 @@ function AttendanceTab({ month, setMonth, fail }: TabProps) {
 
 /* ====================================================================== */
 
-const EMPTY = { name: "", employee_code: "", designation: "", mobile: "", email: "", pan: "", joined_on: todayISO(), left_on: "", tax_regime: "new", bank_account_number: "", bank_ifsc: "", upi_id: "" };
+const EMPTY = { born_on: "", name: "", employee_code: "", designation: "", mobile: "", email: "", pan: "", joined_on: todayISO(), left_on: "", tax_regime: "new", bank_account_number: "", bank_ifsc: "", upi_id: "" };
 
 function EmployeesTab({ month, say, fail }: TabProps) {
   const { data, error, reload } = useLoad(() => api<{ items: Employee[] }>("/payroll/employees"), "employees");
@@ -526,7 +536,7 @@ function EmployeesTab({ month, say, fail }: TabProps) {
   const salaryBody = { basic_paise: rupeesToPaise(pay.basic) ?? 0, hra_paise: rupeesToPaise(pay.hra || "0") ?? 0, other_paise: rupeesToPaise(pay.other || "0") ?? 0 };
   const salaryOk = !!rupeesToPaise(pay.basic) && rupeesToPaise(pay.hra || "0") !== null && rupeesToPaise(pay.other || "0") !== null;
   const save = () => {
-    const body = { ...form, left_on: form.left_on || null };
+    const body = { ...form, left_on: form.left_on || null, born_on: form.born_on || null };
     return submit(
       () => (editing === "new" ? api("/payroll/employees", { method: "POST", body: { ...body, salary: salaryBody } }) : api(`/payroll/employees/${(editing as Employee).id}`, { method: "PUT", body })),
       `${form.name.trim()} saved.`,
@@ -658,6 +668,7 @@ function EmployeesTab({ month, say, fail }: TabProps) {
           {text("joined_on", "Joined on", { type: "date" })}
           {text("left_on", "Left on", { type: "date" }, "Fill in when they leave.")}
           {text("mobile", "Mobile", { maxLength: 10, inputMode: "numeric", placeholder: "10 digits" })}
+          {text("born_on", "Date of birth", { type: "date" }, "The password of an emailed payslip, as DDMMYYYY.")}
           {text("email", "Email", { type: "email" }, "For emailing payslips.")}
           {text("pan", "PAN", { maxLength: 10, style: { textTransform: "uppercase" } })}
           <div className="field">

@@ -227,6 +227,8 @@ export interface BackupStatus {
   lastCopyAt: string | null;
   lastError: string | null;
   running: boolean;
+  /** Backup files are locked with a password. */
+  locked: boolean;
 }
 
 export interface Bill extends Settlement {

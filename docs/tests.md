@@ -6,7 +6,7 @@ checks that were done by hand in a running copy of the app, and what has **not**
 ## Latest run
 
 - **Date:** 30 Dec 2026
-- **Result:** 212 of 212 tests passed, 0 failed
+- **Result:** 250 of 250 tests passed, 0 failed
 - **Command:** `cd server && npm test` (Vitest + Supertest). Each test file starts its own in-memory PostgreSQL
   (PGlite), so no database setup is needed and tests never touch real data.
 - **Also checked:** `npm run typecheck` in `server/` and `npm run build` in `client/` (TypeScript and production build) both pass.
@@ -23,7 +23,11 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/flows.test.ts`](../server/test/flows.test.ts) | Every process flow, end to end (see [flows.md](flows.md)) | 36 | 36 passed |
 | [`server/test/setup.test.ts`](../server/test/setup.test.ts) | Setup check, email help | 11 | 11 passed |
 | [`server/test/letterhead.test.ts`](../server/test/letterhead.test.ts) | The firm's phones, address and email on every document, in every style | 1 | 1 passed |
-| **Total** | | **212** | **212 passed** |
+| [`server/test/money.v06.test.ts`](../server/test/money.v06.test.ts) | v0.6: TDS by clients, advances, repeat bills, UPI code, dues by age | 10 | 10 passed |
+| [`server/test/work.v06.test.ts`](../server/test/work.v06.test.ts) | v0.6: Excel import, opening balances, work and documents, DSC register | 9 | 9 passed |
+| [`server/test/books.v06.test.ts`](../server/test/books.v06.test.ts) | v0.6: bank statement, expenses, profit, bonus, leave, payslip password | 10 | 10 passed |
+| [`server/test/security.v06.test.ts`](../server/test/security.v06.test.ts) | v0.6: signature, locked backups, restore, activity log, new version | 9 | 9 passed |
+| **Total** | | **250** | **250 passed** |
 
 The lists below describe the tests up to v0.3 one by one. For later versions, the test files themselves are written to be read.
 
