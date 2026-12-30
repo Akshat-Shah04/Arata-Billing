@@ -1,7 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "../config.js";
-import type { Db } from "../db/index.js";
+import type { Db, Queryable } from "../db/index.js";
 import { HttpError } from "../lib/errors.js";
 
 export interface AuthUser {
@@ -21,12 +21,17 @@ export function signToken(user: AuthUser): string {
   return jwt.sign({ sub: String(user.id) }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
 }
 
+/** The one account that may log in when the software is set to a single administrator: the first active admin. */
+export async function soleAdminId(q: Queryable): Promise<number | null> {
+  return (await q.query<{ id: number | null }>("SELECT MIN(id) AS id FROM users WHERE role = 'admin' AND is_active")).rows[0].id;
+}
+
 /**
  * Checks the Bearer token, then loads the user from the database on every
  * request. That way a deactivated or demoted user loses access immediately,
  * instead of keeping it until their token expires.
  */
-export function requireAuth(db: Db): RequestHandler {
+export function requireAuth(db: Db, singleAdmin = false): RequestHandler {
   return async (req: Request, _res: Response, next: NextFunction) => {
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) throw new HttpError(401, "Please log in");
@@ -45,6 +50,7 @@ export function requireAuth(db: Db): RequestHandler {
     );
     const user = rows[0];
     if (!user || !user.is_active) throw new HttpError(401, "Account is not active");
+    if (singleAdmin && user.id !== (await soleAdminId(db))) throw new HttpError(401, "Only the administrator can use this software");
     // A password change (reset link, or an admin resetting it) ends sessions that started before it.
     if (user.password_changed_at && issuedAt < Math.floor(new Date(user.password_changed_at).getTime() / 1000)) {
       throw new HttpError(401, "Your password was changed. Please log in again.");

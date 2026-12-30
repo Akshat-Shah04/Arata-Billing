@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, downloadFile, qs } from "../api";
+import DuesAlert from "../components/DuesAlert";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
@@ -22,7 +23,7 @@ const STATUS_OPTIONS: { value: Status; label: string }[] = [
 
 /** A bill's items as a short bullet list: name and financial year. Long bills show the first few and "+N more". */
 const SHOW_ITEMS = 4;
-function ItemBullets({ items }: { items: { description: string; fy_start: number }[] }) {
+function ItemBullets({ items }: { items: { description: string; fy_start: number | null }[] }) {
   if (!items.length) return <span className="muted">–</span>;
   const shown = items.slice(0, SHOW_ITEMS);
   return (
@@ -30,7 +31,7 @@ function ItemBullets({ items }: { items: { description: string; fy_start: number
       {shown.map((i, n) => (
         <li key={n}>
           {i.description}
-          <span className="muted"> · {fyLabel(i.fy_start)}</span>
+          {i.fy_start !== null && <span className="muted"> · {fyLabel(i.fy_start)}</span>}
         </li>
       ))}
       {items.length > SHOW_ITEMS && <li className="more muted">+{items.length - SHOW_ITEMS} more</li>}
@@ -98,6 +99,8 @@ export default function Bills() {
           New bill
         </Link>
       </PageHeader>
+
+      <DuesAlert />
 
       {t && (
         <div className="tiles">

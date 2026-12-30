@@ -3,11 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express from "express";
+import { config, type AppOptions } from "./config.js";
 import type { Db } from "./db/index.js";
 import { createBackups, type Backups } from "./lib/backups.js";
 import { createClientFiles, type ClientFiles } from "./lib/clientFiles.js";
 import { createSmtpMailer, type Mailer } from "./lib/mailer.js";
-import { errorHandler } from "./lib/errors.js";
+import { HttpError, errorHandler } from "./lib/errors.js";
 import { requireAdmin, requireAuth } from "./middleware/auth.js";
 import { authRoutes } from "./routes/auth.js";
 import { backupRoutes } from "./routes/backup.js";
@@ -19,11 +20,16 @@ import { creditNoteRoutes } from "./routes/creditNotes.js";
 import { documentRoutes } from "./routes/documents.js";
 import { exportRoutes } from "./routes/exports.js";
 import { paymentRoutes } from "./routes/payments.js";
+import { payrollRoutes } from "./routes/payroll.js";
 import { receiptRoutes } from "./routes/receipts.js";
+import { reminderRoutes } from "./routes/reminders.js";
 import { reportRoutes } from "./routes/reports.js";
 import { serviceRoutes } from "./routes/services.js";
 import { mailSettingsRoutes } from "./routes/mailSettings.js";
-import { settingsRoutes } from "./routes/settings.js";
+import { loadImage, settingsRoutes } from "./routes/settings.js";
+import { VERSION } from "./lib/version.js";
+import { setupRoutes } from "./routes/setup.js";
+import { tallyRoutes } from "./routes/tally.js";
 import { userRoutes } from "./routes/users.js";
 
 /**
@@ -35,6 +41,7 @@ export function createApp(
   files: ClientFiles = createClientFiles(db, null),
   backups: Backups = createBackups(db, { dir: null, clientFilesDir: null }),
   mailer: Mailer = createSmtpMailer(db),
+  options: AppOptions = config.app,
 ) {
   const app = express();
   app.use(cors());
@@ -43,11 +50,21 @@ export function createApp(
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
-  app.use("/api/auth", authRoutes(db, mailer));
+  // What this copy is called and which parts it has: needed before logging in, so it holds nothing private.
+  app.get("/api/app", async (_req, res) => {
+    const mark = await loadImage(db, "mark");
+    res.json({ version: VERSION, name: options.name, single_admin: options.singleAdmin, payroll: options.payroll, mark_version: mark ? mark.updatedAt.getTime() : 0 });
+  });
+  app.get("/api/app/mark", async (_req, res) => {
+    const mark = await loadImage(db, "mark");
+    if (!mark) throw new HttpError(404, "No mark has been uploaded");
+    res.set("Content-Type", mark.contentType).set("Cache-Control", "no-cache").send(mark.data);
+  });
+  app.use("/api/auth", authRoutes(db, mailer, options.singleAdmin));
 
   // Everything below needs a login (checked once, here, for all of it).
   const api = express.Router();
-  api.use(requireAuth(db));
+  api.use(requireAuth(db, options.singleAdmin));
   api.use("/clients", clientRoutes(db, files));
   api.use("/client-groups", clientGroupRoutes(db));
   api.use("/reports", reportRoutes(db)); // ledger (everyone), fees report (admins)
@@ -62,7 +79,15 @@ export function createApp(
   api.use("/settings", settingsRoutes(db, files));
   api.use("/client-files", requireAdmin, clientFilesRoutes(files));
   api.use("/backup", requireAdmin, backupRoutes(backups));
-  api.use("/users", requireAdmin, userRoutes(db));
+  api.use("/reminders", reminderRoutes(db, mailer));
+  api.use("/setup", requireAdmin, setupRoutes(db, options, files, backups, mailer));
+  api.use("/tally", requireAdmin, tallyRoutes(db, options.payroll));
+  if (options.payroll) api.use("/payroll", requireAdmin, payrollRoutes(db, mailer));
+  if (options.singleAdmin) {
+    api.use("/users", () => {
+      throw new HttpError(403, "This software has one administrator account and no staff accounts");
+    });
+  } else api.use("/users", requireAdmin, userRoutes(db));
   api.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });

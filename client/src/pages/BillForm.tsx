@@ -4,6 +4,7 @@ import { api, qs } from "../api";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import YearInput, { YEAR_HINT, YearList } from "../components/YearInput";
 import { useDebounced } from "../hooks";
 import { calculateTotals, formatDate, type ItemKind, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPaise, todayISO } from "../money";
 import type { Bill, Client, Page, Service, Settings } from "../types";
@@ -14,8 +15,8 @@ interface Row {
   description: string;
   details: string; // the service's description, copied onto the line (editable for this bill only)
   quantity: string; // not shown any more (always 1 on new lines); kept so older bills with a quantity save unchanged
-  /** The line's financial year; null = the same as the bill's. */
-  fy: number | null;
+  /** The line's financial year; "bill" = the same as the bill's, null = none (paid on behalf only), undefined = being typed. */
+  fy: number | "bill" | null | undefined;
   /** "fee" (the firm's charge) or "reimbursement" (money paid on the client's behalf: no GST, not income). */
   kind: ItemKind;
   price: string; // rupees, as typed
@@ -23,15 +24,12 @@ interface Row {
 
 let nextKey = 1;
 
-/** The oldest financial year offered in the dropdown (2000 = FY 2000-01), for entering old bills. */
-const FIRST_FY = 2000;
-
 /** "2026-11-05" + 15 days -> "2026-11-20" (calendar maths in UTC, so daylight saving never shifts a day). */
 function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
-const blankRow = (kind: ItemKind = "fee"): Row => ({ key: nextKey++, service_id: null, description: "", details: "", quantity: "1", price: "", fy: null, kind });
+const blankRow = (kind: ItemKind = "fee"): Row => ({ key: nextKey++, service_id: null, description: "", details: "", quantity: "1", price: "", fy: "bill", kind });
 
 export default function BillForm() {
   const { id } = useParams();
@@ -50,6 +48,7 @@ export default function BillForm() {
   // (a bill made today can be for an earlier year's work, and old bills can be entered later).
   const currentFy = fyStartOf(todayISO())!;
   const [fyStart, setFyStart] = useState(currentFy);
+  const [fyValid, setFyValid] = useState(true);
   const [dueDate, setDueDate] = useState("");
   // New bills: the due date follows the bill date (date + payment terms) until the user picks one themselves.
   const [dueTouched, setDueTouched] = useState(false);
@@ -92,7 +91,7 @@ export default function BillForm() {
               details: i.details ?? "",
               quantity: String(i.quantity),
               price: paiseToInput(i.unit_price_paise),
-              fy: i.fy_start === bill.fy_start ? null : i.fy_start,
+              fy: i.fy_start,
               kind: i.kind ?? "fee",
             })),
           );
@@ -140,9 +139,6 @@ export default function BillForm() {
     [parsed, rate],
   );
 
-  // Years to choose from: next year (advance billing), this year, and every year back to FIRST_FY, newest first.
-  const fyOptions = Array.from({ length: currentFy + 2 - FIRST_FY }, (_, i) => currentFy + 1 - i);
-  if (!fyOptions.includes(fyStart)) fyOptions.push(fyStart);
   const autoDue = /^\d{4}-\d{2}-\d{2}$/.test(date) ? addDays(date, termsDays) : "";
   const effectiveDue = dueTouched ? dueDate : autoDue;
   const updateRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -157,6 +153,9 @@ export default function BillForm() {
     e.preventDefault();
     setError("");
     if (!clientId) return setError("Choose a client");
+    if (!fyValid) return setError(`Financial year of this bill: ${YEAR_HINT}`);
+    const badYear = rows.findIndex((r) => r.fy === undefined);
+    if (badYear >= 0) return setError(`Item ${badYear + 1}: ${YEAR_HINT}`);
     const bad = parsed.findIndex((p) => !p.valid);
     if (bad >= 0) return setError(`Item ${bad + 1}: needs a description, a whole-number quantity and a valid price`);
 
@@ -172,7 +171,7 @@ export default function BillForm() {
         details: r.details,
         quantity: parsed[i].quantity,
         unit_price_paise: parsed[i].unit_price_paise,
-        fy_start: r.fy ?? fyStart,
+        fy_start: r.fy === "bill" ? fyStart : r.fy,
         kind: r.kind,
       })),
     };
@@ -212,24 +211,24 @@ export default function BillForm() {
         </Message>
       )}
 
+      <YearList />
       <div className="card">
         <div className="grid">
           <div className="field" style={{ gridColumn: "1 / -1", maxWidth: 440 }}>
             <label htmlFor="bill-fy">Financial year of this bill</label>
-            <select id="bill-fy" disabled={editId !== null} value={fyStart} onChange={(e) => setFyStart(Number(e.target.value))}>
-              {fyOptions
-                .sort((a, b) => b - a)
-                .map((y) => (
-                  <option key={y} value={y}>
-                    {y}-{y + 1}
-                    {y === currentFy ? " (current year)" : y === currentFy + 1 ? " (next year)" : ""}
-                  </option>
-                ))}
-            </select>
+            <YearInput
+              id="bill-fy"
+              disabled={editId !== null}
+              value={fyStart}
+              onChange={(fy) => {
+                setFyValid(typeof fy === "number");
+                if (typeof fy === "number") setFyStart(fy);
+              }}
+            />
             <div className="hint">
               {editId
                 ? `This bill belongs to ${fyLabel(fyStart)} and its number is from that year's series, so the year can't be changed.`
-                : `Numbered in the ${fyLabel(fyStart)} series (like ${fyLabel(fyStart)}/0001) and listed under ${fyLabel(fyStart)}. The bill date below is separate.`}
+                : `Numbered in the ${fyLabel(fyStart)} series (like ${fyLabel(fyStart)}/0001) and listed under ${fyLabel(fyStart)}. Type the year or pick it from the list. The bill date below is separate.`}
             </div>
           </div>
           <div className="field" style={{ gridColumn: "span 2" }}>
@@ -321,8 +320,8 @@ export default function BillForm() {
                         value={r.kind === "reimbursement" ? "__reimbursement" : services.some((s) => s.id === r.service_id) ? String(r.service_id) : ""}
                         onChange={(e) =>
                           e.target.value === "__reimbursement"
-                            ? updateRow(r.key, { kind: "reimbursement", service_id: null, fy: null })
-                            : (updateRow(r.key, { kind: "fee" }), chooseService(r.key, e.target.value))
+                            ? updateRow(r.key, { kind: "reimbursement", service_id: null })
+                            : (updateRow(r.key, { kind: "fee", fy: r.fy ?? "bill" }), chooseService(r.key, e.target.value))
                         }
                       >
                         <option value="">Custom fee item</option>
@@ -346,19 +345,13 @@ export default function BillForm() {
                       {r.kind === "reimbursement" && <div className="hint">Paid on behalf: no GST, not counted as fees</div>}
                     </td>
                     <td data-label="Financial year">
-                      {r.kind === "reimbursement" ? (
-                        <span className="muted small">–</span>
-                      ) : (
-                      <select aria-label={`Financial year for item ${i + 1}`} disabled={locked} value={r.fy ?? fyStart} onChange={(e) => updateRow(r.key, { fy: Number(e.target.value) === fyStart ? null : Number(e.target.value) })}>
-                        {[...new Set([...fyOptions, r.fy ?? fyStart])]
-                          .sort((a, b) => b - a)
-                          .map((y) => (
-                            <option key={y} value={y}>
-                              {fyLabel(y)}
-                            </option>
-                          ))}
-                      </select>
-                      )}
+                      <YearInput
+                        aria-label={`Financial year for item ${i + 1}`}
+                        optional={r.kind === "reimbursement"}
+                        disabled={locked}
+                        value={r.fy === "bill" ? fyStart : r.fy}
+                        onChange={(fy) => updateRow(r.key, { fy })}
+                      />
                     </td>
                     <td data-label="Price (₹)">
                       <input aria-label={`Price for item ${i + 1}`} disabled={locked} inputMode="decimal" maxLength={15} value={r.price} onChange={(e) => updateRow(r.key, { price: e.target.value })} />

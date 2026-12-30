@@ -1,8 +1,9 @@
+import dns from "node:dns/promises";
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
 import { HttpError } from "../lib/errors.js";
-import { loadMailSettings, mailConfigured, type Mailer } from "../lib/mailer.js";
+import { loadMailSettings, mailConfigured, providerFor, recordMail, type Mailer } from "../lib/mailer.js";
 import { optionalText } from "../lib/paging.js";
 
 const updateSchema = z.object({
@@ -47,6 +48,13 @@ export function mailSettingsRoutes(db: Db, mailer: Mailer): Router {
       app_url: (s.app_url ?? "").replace(/\/$/, ""),
       ...(s.smtp_password !== undefined ? { smtp_password: s.smtp_password } : {}),
     };
+    // Google shows an app password in four groups of four letters: the spaces are only for reading.
+    if (values.smtp_password && /^[a-z]{4}( [a-z]{4}){3}$/i.test(values.smtp_password.trim())) values.smtp_password = values.smtp_password.replace(/\s/g, "");
+    const before = await loadMailSettings(db);
+    const same = before.host === values.smtp_host && String(before.port) === values.smtp_port && String(before.secure) === values.smtp_secure
+      && before.user === values.smtp_user && (values.smtp_password === undefined || values.smtp_password === before.password);
+    // Changed login details are untested until an email goes out with them.
+    if (!same) Object.assign(values, { mail_ok_at: "", mail_error: "" });
     await db.tx(async (q) => {
       for (const [key, value] of Object.entries(values)) {
         await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [key, value]);
@@ -55,22 +63,34 @@ export function mailSettingsRoutes(db: Db, mailer: Mailer): Router {
     res.json(await view());
   });
 
-  // Sends a test message to the admin's own email address, so they can see the settings work.
+  // Finds out who runs a mailbox, so the right settings can be filled in from the email address alone.
+  router.post("/detect", async (req, res) => {
+    const { email } = z.object({ email: z.email("That doesn't look like an email address").max(200) }).parse(req.body);
+    const known = providerFor(email, []);
+    if (known.provider !== "other") return void res.json(known);
+    const mx = await Promise.race([dns.resolveMx(email.split("@")[1]).catch(() => []), new Promise<[]>((r) => setTimeout(() => r([]), 5000).unref())]);
+    res.json(providerFor(email, mx.map((m) => m.exchange)));
+  });
+
+  // Sends a test message to the admin's own email address (or to the one given), so they can see the settings work.
   router.post("/test", async (req, res) => {
+    const input = z.object({ to: z.email("That doesn't look like an email address").max(200).optional() }).parse(req.body ?? {});
     const me = (await db.query<{ email: string | null }>("SELECT email FROM users WHERE id = $1", [req.user!.id])).rows[0];
-    if (!me?.email) throw new HttpError(400, "Add your own email address first (Staff → Edit your account), then send the test to it.");
+    const to = input.to ?? me?.email;
+    if (!to) throw new HttpError(400, "Add your own email address to your account first, then send the test to it.");
     try {
       await mailer.send({
-        to: me.email,
-        subject: "Billing Software: test email",
-        text: "This is a test email from Billing Software. Email is working, so payment receipts and password reset links can be sent.",
-        html: "<p>This is a test email from Billing Software.</p><p><strong>Email is working</strong>, so payment receipts and password reset links can be sent.</p>",
+        to,
+        subject: "Test email from your billing software",
+        text: "This is a test email from your billing software. Email is working, so payment receipts, payment reminders and password reset links can be sent.",
+        html: "<p>This is a test email from your billing software.</p><p><strong>Email is working</strong>, so payment receipts, payment reminders and password reset links can be sent.</p>",
       });
     } catch (e) {
       if (e instanceof HttpError) throw e;
       throw new HttpError(502, `The mail server refused the email: ${(e as Error).message}`);
     }
-    res.json({ sent_to: me.email });
+    await recordMail(db, null);
+    res.json({ sent_to: to });
   });
 
   return router;

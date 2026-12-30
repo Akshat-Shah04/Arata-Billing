@@ -4,8 +4,9 @@ import { z } from "zod";
 import type { Db } from "../db/index.js";
 import { HttpError } from "../lib/errors.js";
 import type { Mailer } from "../lib/mailer.js";
+import { optionalText } from "../lib/paging.js";
 import { completeReset, requestReset } from "../lib/passwordReset.js";
-import { requireAuth, signToken, type AuthUser } from "../middleware/auth.js";
+import { requireAuth, signToken, soleAdminId, type AuthUser } from "../middleware/auth.js";
 
 const loginSchema = z.object({
   username: z.string().trim().min(1),
@@ -44,6 +45,13 @@ const resetSchema = z.object({
   password: z.string().min(8, "must be at least 8 characters").max(100),
 });
 
+const accountSchema = z.object({
+  full_name: z.string().trim().min(1).max(100),
+  email: optionalText(150).refine((v) => v === null || /^\S+@\S+\.\S+$/.test(v), "is not valid, for example name@example.com"),
+  current_password: z.string().min(1, "Type your current password to save changes"),
+  new_password: z.string().max(100).optional().refine((v) => !v || v.length >= 8, "must be at least 8 characters"),
+});
+
 // At most 5 reset requests per computer per 15 minutes, so the form can't be used to flood an inbox.
 const forgotRequests = new Map<string, { count: number; first: number }>();
 function tooManyRequests(ip: string): boolean {
@@ -56,7 +64,7 @@ function tooManyRequests(ip: string): boolean {
   return e.count > 5;
 }
 
-export function authRoutes(db: Db, mailer: Mailer): Router {
+export function authRoutes(db: Db, mailer: Mailer, singleAdmin = false): Router {
   const router = Router();
 
   // Forgot password (administrators): always the same reply, sent straight away; the email goes out in the
@@ -91,13 +99,42 @@ export function authRoutes(db: Db, mailer: Mailer): Router {
       recordFailure(key);
       throw new HttpError(401, "Incorrect username or password");
     }
+    if (singleAdmin && user.id !== (await soleAdminId(db))) throw new HttpError(403, "Only the administrator can log in to this software");
     failures.delete(key);
     const authUser: AuthUser = { id: user.id, username: user.username, full_name: user.full_name, role: user.role };
     res.json({ token: signToken(authUser), user: authUser });
   });
 
-  router.get("/me", requireAuth(db), (req, res) => {
+  router.get("/me", requireAuth(db, singleAdmin), (req, res) => {
     res.json({ user: req.user });
+  });
+
+  // Your own account: name, email and password. Any change needs the current password.
+  router.get("/account", requireAuth(db, singleAdmin), async (req, res) => {
+    res.json((await db.query("SELECT id, username, full_name, email, role FROM users WHERE id = $1", [req.user!.id])).rows[0]);
+  });
+
+  router.put("/account", requireAuth(db, singleAdmin), async (req, res) => {
+    const input = accountSchema.parse(req.body);
+    const key = `${req.ip}|${req.user!.username}`;
+    if (tooManyFailures(key)) throw new HttpError(429, "Too many failed attempts. Try again in a few minutes.");
+    const { rows } = await db.query<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = $1", [req.user!.id]);
+    if (!(await bcrypt.compare(input.current_password, rows[0].password_hash))) {
+      recordFailure(key);
+      throw new HttpError(400, "The current password is not correct");
+    }
+    failures.delete(key);
+    const hash = input.new_password ? await bcrypt.hash(input.new_password, 10) : null;
+    const user = (
+      await db.query<AuthUser & { email: string | null }>(
+        `UPDATE users SET full_name = $2, email = $3, password_hash = COALESCE($4, password_hash),
+                password_changed_at = CASE WHEN $4::text IS NULL THEN password_changed_at ELSE now() END
+         WHERE id = $1 RETURNING id, username, full_name, email, role`,
+        [req.user!.id, input.full_name, input.email ? input.email.toLowerCase() : null, hash],
+      )
+    ).rows[0];
+    // A new password ends every other session; this one carries on with a new token.
+    res.json({ user, token: signToken(user) });
   });
 
   return router;

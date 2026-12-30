@@ -10,14 +10,18 @@ export const itemSchema = z.object({
   details: optionalText(500),
   quantity: z.number().int().min(1).max(100_000),
   unit_price_paise: z.number().int().min(0).max(100_000_000_000),
-  /** The financial year this line is for (2024 = FY 2024-25), printed on the bill. Left out: the bill's own year. */
+  /** The financial year this line is for (2024 = FY 2024-25), printed on the bill. Left out: the bill's own year for a
+   *  fee, and no year for an amount paid on the client's behalf. */
   fy_start: z.number().int().min(1990, "Financial year must be 1990-91 or later").max(2200).nullish(),
   /** "fee" (default) or "reimbursement": money paid on the client's behalf, recovered without GST and not income. */
   kind: z.enum(["fee", "reimbursement"]).default("fee"),
 });
 
-/** One line of a credit note (no service or year: it corrects amounts already billed). */
-export const creditLineSchema = itemSchema.omit({ service_id: true, fy_start: true, kind: true });
+/** One line of a credit note (no service: it corrects amounts already billed). The year is optional. */
+export const creditLineSchema = itemSchema.omit({ service_id: true, kind: true });
+
+/** The year stored for a bill line: a fee always has one; an amount paid on behalf only when it was given. */
+export const lineYear = (i: { fy_start?: number | null; kind?: string | null }, billFy: number): number | null => i.fy_start ?? (i.kind === "reimbursement" ? null : billFy);
 
 export type ItemInput = z.infer<typeof itemSchema>;
 
@@ -44,13 +48,13 @@ export async function assertServicesExist(q: Queryable, items: ItemInput[]) {
   if (rows.length !== ids.length) throw new HttpError(400, "items: one of the services does not exist");
 }
 
-/** Saves a bill's lines. A line without its own financial year gets the bill's (`billFy`). */
+/** Saves a bill's lines. A fee without its own financial year gets the bill's (`billFy`). */
 export async function insertItems(q: Queryable, billId: number, items: ItemInput[], billFy: number) {
   for (const i of items) {
     await q.query(
       `INSERT INTO bill_items (bill_id, service_id, description, details, quantity, unit_price_paise, line_total_paise, fy_start, kind)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [billId, i.service_id ?? null, i.description, i.details, i.quantity, i.unit_price_paise, i.quantity * i.unit_price_paise, i.fy_start ?? billFy, i.kind ?? "fee"],
+      [billId, i.service_id ?? null, i.description, i.details, i.quantity, i.unit_price_paise, i.quantity * i.unit_price_paise, lineYear(i, billFy), i.kind ?? "fee"],
     );
   }
 }

@@ -19,6 +19,9 @@ const outDir = path.join(root, "docs", "pdf");
 const DOCS = [
   { id: "overview", file: "readme.md", title: "Overview", pdf: "Billing-Software-Overview.pdf" },
   { id: "user-guide", file: "docs/user-guide.md", title: "User guide", pdf: "Billing-Software-User-Guide.pdf" },
+  { id: "install", file: "docs/installation-guide.md", title: "Installation guide", pdf: "Arata-Billing-Installation-Guide.pdf" },
+  { id: "flows", file: "docs/flows.md", title: "Process flows", pdf: "Billing-Software-Process-Flows.pdf" },
+  { id: "changes", file: "docs/changes-v0.5.md", title: "What changed in version 0.5", pdf: "Billing-Software-Changes-v0.5.pdf" },
   { id: "api", file: "docs/api.md", title: "API reference", pdf: "Billing-Software-API-Reference.pdf" },
   { id: "architecture", file: "docs/architecture.md", title: "Architecture and development", pdf: "Billing-Software-Architecture.pdf" },
   { id: "decisions", file: "docs/decisions.md", title: "Decision records", pdf: "Billing-Software-Decision-Records.pdf" },
@@ -83,6 +86,10 @@ function renderDoc(doc, { combined }) {
     return target ? `<span class="docref">${text}</span>` : `<code class="filepath">${text}</code>`;
   });
 
+  // Pictures are put into the page itself; flow charts are drawn by Mermaid when the browser opens it.
+  html = html.replace(/<img src="([^":]+)"/g, (_m, src) => `<img src="data:image/png;base64,${fs.readFileSync(path.join(root, path.dirname(doc.file), src)).toString("base64")}"`);
+  html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, (_m, code) => `<div class="mermaid">${code}</div>`);
+
   // ASCII diagrams use box-drawing characters and must not be re-wrapped, or they fall apart.
   html = html.replace(/<pre>([\s\S]*?)<\/pre>/g, (m, inner) => (/[─│┌┐└┘▶◀▼▲├┤┬┴┼]/.test(inner) ? `<pre class="diagram">${inner}</pre>` : m));
 
@@ -115,6 +122,11 @@ table { border-collapse: collapse; width: 100%; margin: .8em 0; font-size: 9.4pt
 th, td { border: 1px solid var(--line); padding: .35em .6em; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
 th { background: var(--soft); font-weight: 650; }
 tr { break-inside: avoid; }
+table:has(th:nth-child(9)) { font-size: 7pt; }
+table:has(th:nth-child(9)) :is(th, td) { padding: .3em .35em; overflow-wrap: normal; }
+img { display: block; width: 130mm; margin: 4mm auto; break-inside: avoid; }
+.mermaid { text-align: center; margin: 1em 0; break-inside: avoid; }
+.mermaid svg { max-width: 100% !important; max-height: 215mm; }
 blockquote { margin: .8em 0; padding: .1em 1em; border-left: 3px solid var(--accent); color: var(--muted); }
 hr { border: 0; border-top: 1px solid var(--line); margin: 1.5em 0; }
 strong { font-weight: 650; }
@@ -136,13 +148,16 @@ section.doc:first-of-type { break-before: auto; }
 
 const MARK = `<svg width="56" height="56" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#2457d6"/><path d="M9 8.5h10M9 12.5h10M9 16.5h5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="19" cy="18.5" r="2.4" fill="#fff"/></svg>`;
 
+const mermaidFile = path.join(here, "node_modules", "mermaid", "dist", "mermaid.min.js");
+const MERMAID = `<script>${fs.readFileSync(mermaidFile, "utf8").replaceAll("</script", "<\\/script")}</script><script>mermaid.initialize({ startOnLoad: true, theme: "neutral", flowchart: { useMaxWidth: true, htmlLabels: true } });</script>`;
+
 const page = (title, body) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`;
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}${body.includes('class="mermaid"') ? MERMAID : ""}</body></html>`;
 
 function toPdf(browser, htmlPath, pdfPath, profileDir) {
   const result = spawnSync(
     browser,
-    ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", `--user-data-dir=${profileDir}`, `--print-to-pdf=${pdfPath}`, pathToFileURL(htmlPath).href],
+    ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--virtual-time-budget=30000", ...(process.platform === "linux" ? ["--no-sandbox"] : []), `--user-data-dir=${profileDir}`, `--print-to-pdf=${pdfPath}`, pathToFileURL(htmlPath).href],
     { encoding: "utf8", timeout: 180000 },
   );
   if (!fs.existsSync(pdfPath) || fs.statSync(pdfPath).size === 0) {

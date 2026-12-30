@@ -185,6 +185,30 @@
   color: #1d1d1f;
 }
 
+/* The royal style chosen in Settings: royal blue on ivory, as on the PDF. */
+.paper.royal {
+  --surface: #fdfbf4;
+  --text: #1b2f7f;
+  --muted: #51649f;
+  --separator: rgba(27, 47, 127, 0.2);
+  --separator-strong: rgba(27, 47, 127, 0.42);
+  background: #fdfbf4;
+  color: #1b2f7f;
+}
+
+/* The firm's letterhead style: navy text, logo at the right, a red rule above the registration line. */
+.paper.letterhead {
+  --text: #142848;
+  --muted: #4f5d76;
+  --separator: rgba(20, 40, 72, 0.18);
+  --separator-strong: rgba(20, 40, 72, 0.4);
+  color: #142848;
+}
+.own-letterhead { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem 1.5rem; padding-bottom: 0.9rem; margin-bottom: 1.25rem; border-bottom: 2.5px solid #142848; }
+.own-letterhead > div { flex: 1 1 14rem; min-width: 0; font: var(--t-subhead); overflow-wrap: anywhere; }
+.own-letterhead img { width: 200px; height: auto; max-height: 110px; object-fit: contain; }
+.own-footer { margin-top: 1.25rem; padding-top: 0.6rem; border-top: 1.5px solid #b83420; font: var(--t-footnote); }
+
 /* ============================================================
    Base
    ============================================================ */
@@ -773,3 +797,67 @@ dialog.sheet::backdrop { background: var(--scrim); }
 @media (prefers-reduced-transparency: reduce) {
   .material, .sheet-foot { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* ============================================================
+   Payroll: the attendance grid
+   ============================================================ */
+.attendance { min-width: 1020px; }
+.attendance th, .attendance td { padding: 0.3rem 0; text-align: center; vertical-align: middle; }
+.attendance th:first-child, .attendance td:first-child { position: sticky; left: 0; z-index: 1; width: 170px; min-width: 170px; padding: 0.3rem 0.75rem 0.3rem 1.25rem; text-align: left; background: var(--surface); }
+.attendance th.sunday { color: var(--danger); }
+.attendance td:last-child, .attendance th:last-child { padding: 0.3rem 1rem 0.3rem 0.5rem; }
+button.mark { width: 26px; min-width: 26px; min-height: 26px; padding: 0; border-radius: 6px; background: transparent; color: var(--placeholder); font: var(--t-footnote); font-weight: 600; }
+button.mark.A { background: var(--danger-soft); color: var(--danger); }
+button.mark.H { background: var(--warn-soft); color: var(--warn); }
+button.mark.L { background: var(--accent-soft); color: var(--link); }
+button.mark:disabled { opacity: 1; }
+@media (pointer: coarse) { button.mark { min-height: 36px; } }
+.tabs { margin-bottom: 1rem; }
+.pick { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.55rem 0; border-bottom: 0.5px solid var(--separator); color: var(--text); font: var(--t-callout); margin: 0; cursor: pointer; }
+.pick .grow { flex: 1; min-width: 0; }
+
+/* ============================================================
+   Pending dues: the alert on the main page and the count in the menu
+   ============================================================ */
+.nav-count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--danger); color: #fff; font: var(--t-footnote); font-weight: 600; line-height: 20px; text-align: center; }
+.dues-alert { box-shadow: inset 0 0 0 1px var(--danger); }
+.dues-head { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.9rem 1.25rem; background: var(--danger-soft); color: var(--danger); }
+.dues-head svg { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; }
+.dues-alert .grow { flex: 1; min-width: 0; }
+.dues-alert ul { list-style: none; margin: 0; padding: 0; }
+.dues-alert li { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1.25rem; border-top: 0.5px solid var(--separator); }
+.dues-more { margin: 0.25rem 1.25rem 0.6rem; }
+@media (max-width: 560px) { .dues-alert li { flex-wrap: wrap; } .dues-alert li .grow { flex-basis: 100%; } }
+@media print { .dues-alert { display: none; } }
+input[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--danger); }
+.app-version { font: var(--t-footnote); color: var(--muted); padding: 0.35rem 0.25rem 0; }
+@media (max-width: 900px) { .app-version { display: none; } }
+
+/* ============================================================
+   Setup: the flow chart, its steps, and the step-by-step email guide
+   ============================================================ */
+.flow { display: flex; flex-wrap: wrap; gap: 0.6rem 1.6rem; margin: 1rem 0 0.25rem; }
+.flow button, .flow .end { position: relative; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.85rem; border-radius: 999px; border: 0; background: var(--warn-soft); color: var(--warn); font: var(--t-callout); font-weight: 500; }
+.flow button:not(:last-child)::after { content: "→"; position: absolute; right: -1.25rem; color: var(--muted); }
+.flow button.done, .flow .end.done { background: var(--ok-soft); color: var(--ok); }
+.flow button.problem { background: var(--danger-soft); color: var(--danger); }
+.flow button.skipped, .flow .end { background: var(--fill-2); color: var(--muted); }
+.step-no { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--fill); font: var(--t-footnote); font-weight: 600; }
+.step-no svg { width: 14px; height: 14px; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps > li { position: relative; display: flex; gap: 0.85rem; padding-bottom: 1.25rem; }
+.steps > li:not(:last-child)::before { content: ""; position: absolute; left: 12.5px; top: 30px; bottom: 4px; width: 1px; background: var(--separator-strong); }
+.steps > li:last-child { padding-bottom: 0; }
+.steps .grow, .setup-head .grow { flex: 1; min-width: 0; }
+.steps li.done > .step-no, .setup-step.done > .setup-head .step-no { background: var(--ok-soft); color: var(--ok); }
+.step-body { margin-top: 0.4rem; }
+.step-body p { margin: 0 0 0.6rem; }
+.step-body .disclosure { margin-top: 0.6rem; }
+.step-body .disclosure summary { font: var(--t-callout); color: var(--link); }
+.setup-list { list-style: none; margin: 0; padding: 0; }
+.setup-step + .setup-step { border-top: 0.5px solid var(--separator); }
+.setup-head { width: 100%; display: flex; align-items: center; gap: 0.85rem; padding: 0.85rem 1.25rem; background: none; border: 0; border-radius: 0; text-align: left; white-space: normal; min-height: 0; color: var(--text); }
+.setup-head .grow > span { display: block; color: var(--muted); font-weight: 400; }
+.setup-step.problem > .setup-head .step-no { background: var(--danger); color: #fff; }
+.setup-body { padding: 0 1.25rem 1.25rem calc(1.25rem + 26px + 0.85rem); }
+@media (max-width: 560px) { .setup-body { padding-left: 1.25rem; } }

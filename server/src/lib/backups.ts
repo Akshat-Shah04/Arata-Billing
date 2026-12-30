@@ -66,6 +66,20 @@ const inside = (child: string, parent: string) => {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
+/**
+ * A copy of the database as the earlier version left it, made just before an update changes it. It has its own name, so the
+ * daily backups never push it out; the last three are kept.
+ */
+export async function backupBeforeUpdate(db: Db, dir: string | null): Promise<string | null> {
+  if (!db.backup || !dir) return null;
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, `before-update-${stamp()}.tar.gz`);
+  await fs.writeFile(file, await db.backup());
+  const old = (await fs.readdir(dir)).filter((f) => /^before-update-.*\.tar\.gz$/.test(f)).sort().reverse().slice(3);
+  for (const f of old) await fs.rm(path.join(dir, f), { force: true });
+  return file;
+}
+
 export function createBackups(db: Db, o: { dir: string | null; clientFilesDir: string | null; protectedDirs?: (string | null)[] }): Backups {
   let running = false;
 
@@ -176,7 +190,7 @@ export function createBackups(db: Db, o: { dir: string | null; clientFilesDir: s
         await fs.writeFile(probe, "ok");
         await fs.rm(probe, { force: true });
       } catch (e) {
-        throw new HttpError(400, `Billing Software can't write to that folder (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). Check the drive is connected and the path is right.`);
+        throw new HttpError(400, `The billing software can't write to that folder (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}). Check the drive is connected and the path is right.`);
       }
       await setSetting("backup_copy_dir", target);
     },

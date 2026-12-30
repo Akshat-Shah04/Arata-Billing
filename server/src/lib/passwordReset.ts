@@ -49,13 +49,13 @@ export async function requestReset(db: Db, mailer: Mailer, login: string): Promi
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
   await mailer.send({
     to: user.email,
-    subject: "Reset your Billing Software password",
+    subject: "Reset your billing software password",
     text:
-      `Hello ${user.full_name},\n\nSomeone (hopefully you) asked to reset the password for the Billing Software account "${user.username}".\n\n` +
+      `Hello ${user.full_name},\n\nSomeone (hopefully you) asked to reset the password for the billing software account "${user.username}".\n\n` +
       `Open this link to choose a new password. It works once, for ${RESET_MINUTES} minutes:\n${link}\n\n` +
       `If you did not ask for this, ignore this email: your password stays as it is.`,
     html:
-      `<p>Hello ${esc(user.full_name)},</p><p>Someone (hopefully you) asked to reset the password for the Billing Software account <strong>${esc(user.username)}</strong>.</p>` +
+      `<p>Hello ${esc(user.full_name)},</p><p>Someone (hopefully you) asked to reset the password for the billing software account <strong>${esc(user.username)}</strong>.</p>` +
       `<p><a href="${esc(link)}" style="display:inline-block;padding:10px 18px;background:#0071e3;color:#fff;border-radius:8px;text-decoration:none;font-weight:600">Choose a new password</a></p>` +
       `<p>The link works once, for ${RESET_MINUTES} minutes. If the button does not work, copy this address into your browser:<br>${esc(link)}</p>` +
       `<p style="color:#6e6e73">If you did not ask for this, ignore this email: your password stays as it is.</p>`,

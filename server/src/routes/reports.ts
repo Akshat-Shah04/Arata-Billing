@@ -38,7 +38,7 @@ export function reportRoutes(db: Db): Router {
 
   const firm = async () => {
     const [org, logo] = await Promise.all([loadSettings(db), loadLogo(db)]);
-    return { org, logo: logo ? { contentType: logo.contentType, data: logo.data } : null };
+    return { org, logo: logo };
   };
   const ledgerFor = (query: Record<string, unknown>) =>
     buildLedger(db, { clientId: readId(query.client_id, "client_id"), groupId: readId(query.group_id, "group_id"), ...readRange(query) });

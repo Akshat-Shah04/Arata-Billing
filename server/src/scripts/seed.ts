@@ -31,7 +31,10 @@ const db = await connect(config.databaseUrl);
 await migrate(db);
 
 const existing = await db.query("SELECT 1 FROM users WHERE username = $1", [username]);
-if (existing.rowCount) {
+const anyAdmin = await db.query("SELECT 1 FROM users WHERE role = 'admin' AND is_active");
+if (config.app.singleAdmin && anyAdmin.rowCount) {
+  console.log("The administrator account already exists, and this copy has only one, so nothing was added.");
+} else if (existing.rowCount) {
   console.log(`User "${username}" already exists, nothing to do.`);
 } else {
   await db.query("INSERT INTO users (username, password_hash, full_name, role) VALUES ($1, $2, $3, 'admin')", [

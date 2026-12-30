@@ -106,14 +106,21 @@ export async function connect(url: string): Promise<Db> {
   return postgres(url);
 }
 
-/** Applies any migrations/*.sql files that have not been run yet, in order. */
-export async function migrate(db: Db): Promise<void> {
+/**
+ * Applies any migrations/*.sql files that have not been run yet, in order. When a database already in use is about to be
+ * changed (the program was updated), beforeUpdate runs first; if it fails, nothing is changed.
+ */
+export async function migrate(db: Db, beforeUpdate?: () => Promise<void>): Promise<void> {
   await db.query(
     "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
   );
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "migrations");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
   const done = new Set((await db.query<{ name: string }>("SELECT name FROM schema_migrations")).rows.map((r) => r.name));
+  // A newer version may have changed the tables in ways this one does not know: stop rather than work on them wrongly.
+  const unknown = [...done].filter((name) => !files.includes(name));
+  if (unknown.length) throw new Error(`This database was last used by a newer version of the software (it has ${unknown.sort().at(-1)}). Install that version or a later one.`);
+  if (beforeUpdate && done.size && files.some((f) => !done.has(f))) await beforeUpdate();
   for (const file of files) {
     if (done.has(file)) continue;
     const sql = fs.readFileSync(path.join(dir, file), "utf8");

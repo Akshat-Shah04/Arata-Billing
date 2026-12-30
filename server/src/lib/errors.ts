@@ -16,8 +16,11 @@ const FIELD_NAMES: Record<string, string> = {
   upi_id: "UPI ID", bank_ifsc: "IFSC code", bank_account_number: "Account number", bank_account_holder: "Account holder name",
   referred_by: "Referred by", client_id: "Client", bill_date: "Bill date", full_name: "Full name",
   price_paise: "Price", gst_rate_percent: "GST rate", payment_instructions: "Payment instructions",
-  phone: "Mobile", org_mobile: "Firm mobile", org_tagline: "Line under the firm name", org_state: "State",
+  phone: "Mobile", org_mobile: "Firm mobile", org_mobile2: "Second mobile", org_email: "Firm email", org_registration: "Registration line", org_tagline: "Line under the firm name", org_state: "State",
   signatory_name: "Signatory name", file_no: "File No.",
+  joined_on: "Joining date", left_on: "Leaving date", basic_paise: "Basic", hra_paise: "HRA", other_paise: "Other allowances", amount_paise: "Amount",
+  recovery_paise: "Recovery", bonus_paise: "Bonus", deduction_paise: "Other deductions", tds_paise: "TDS", entry_date: "Date", bill_ids: "Bills", to: "Email address",
+  days_before: "Days before the due date", every_days: "Days between reminders", max_per_bill: "Most reminders for a bill", current_password: "Current password", new_password: "New password",
   // Settings → Email, named as on the form
   smtp_host: "Mail server (SMTP)", smtp_port: "Port", smtp_secure: "Security", smtp_user: "Username", smtp_password: "Password",
   smtp_from: "Send from", app_url: "Address of this software",
@@ -94,6 +97,16 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // Malformed JSON body
   if (err?.type === "entity.parse.failed") {
     res.status(400).json({ error: "Invalid JSON" });
+    return;
+  }
+  // A number too big for the database, or text where a number belongs (such as a mistyped address): nothing was saved.
+  if (["22P02", "22003", "22008", "22007"].includes(err?.code)) {
+    res.status(400).json({ error: "That number or date is not valid" });
+    return;
+  }
+  // Something the web server itself refused, such as a broken address.
+  if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 500) {
+    res.status(err.status).json({ error: "The request is not valid" });
     return;
   }
   console.error(err);

@@ -7,13 +7,17 @@ import Bills from "./pages/Bills";
 import Clients from "./pages/Clients";
 import { ForgotPassword, ResetPassword } from "./pages/ForgotPassword";
 import Login from "./pages/Login";
+import Payroll from "./pages/Payroll";
+import Reminders from "./pages/Reminders";
 import Reports from "./pages/Reports";
 import Services from "./pages/Services";
+import Setup from "./pages/Setup";
 import SettingsPage from "./pages/SettingsPage";
+import Tally from "./pages/Tally";
 import Staff from "./pages/Staff";
 
 export default function App() {
-  const { user, loading } = useAuth();
+  const { app, user, loading } = useAuth();
   if (loading) return <p className="muted" style={{ padding: "2rem" }}>Loading…</p>;
   if (!user) {
     // Logged out: the login page, plus the two "forgot password" pages (the reset link from the email opens the second).
@@ -35,9 +39,13 @@ export default function App() {
         <Route path="/bills/:id" element={<BillView />} />
         <Route path="/bills/:id/edit" element={<BillForm />} />
         <Route path="/clients" element={<Clients />} />
+        <Route path="/reminders" element={<Reminders />} />
         <Route path="/services" element={<Services />} />
         {isAdmin && <Route path="/reports" element={<Reports />} />}
-        {isAdmin && <Route path="/staff" element={<Staff />} />}
+        {isAdmin && <Route path="/reports/tally" element={<Tally />} />}
+        {isAdmin && app.payroll && <Route path="/payroll" element={<Payroll />} />}
+        {isAdmin && !app.single_admin && <Route path="/staff" element={<Staff />} />}
+        {isAdmin && <Route path="/setup" element={<Setup />} />}
         {isAdmin && <Route path="/settings" element={<SettingsPage />} />}
         <Route path="*" element={<Navigate to="/bills" replace />} />
       </Route>

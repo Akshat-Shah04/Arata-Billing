@@ -21,7 +21,7 @@ export function documentRoutes(db: Db): Router {
 
   async function firm() {
     const [org, logo] = await Promise.all([loadSettings(db), loadLogo(db)]);
-    return { org, logo: logo ? { contentType: logo.contentType, data: logo.data } : null };
+    return { org, logo: logo };
   }
 
   router.get("/bills/:id/pdf", async (req, res) => {

@@ -15,6 +15,13 @@ How to use Billing Software day to day. Anything marked **(admin)** is only avai
 9. [Backups and restoring](#9-backups-and-restoring)
 10. [Light and dark theme](#10-light-and-dark-theme)
 11. [Troubleshooting](#11-troubleshooting)
+12. [Reminders](#12-reminders)
+13. [Payroll and partners (admin)](#13-payroll-and-partners-admin)
+14. [Setting up, and the setup alert (admin)](#14-setting-up-and-the-setup-alert-admin)
+15. [Pending dues alert](#15-pending-dues-alert)
+16. [Export to Tally (admin)](#16-export-to-tally-admin)
+17. [Financial year on a bill](#17-financial-year-on-a-bill)
+18. [Updating to a newer version](#18-updating-to-a-newer-version)
 
 ## 1. Logging in
 
@@ -177,3 +184,102 @@ browser. Bills always stay white, because they print on white.
 | Settings shows a client folder error | Check the folder exists, is writable and the disk is not full, then rebuild. |
 | Bill numbers skip (for example 8, 9, then 34) | Numbers are taken before a save finishes and are not given back if it fails. This is a known limit. |
 | The software will not start (installed version) | Look in `C:\ProgramData\BillingSoftware\logs`, or start "Billing Software" in Windows **Services**. |
+
+## 12. Reminders
+
+**Reminders** lists every client with an unpaid bill, the most overdue first.
+
+- **WhatsApp**: choose the bills, change the message if you like, then **Open WhatsApp** and press send there. The list says
+  *Opened*, because WhatsApp does not tell the software whether you sent it.
+- **Email**: the same, sent through the mail server in Settings, with up to five bills attached.
+- **Remind all by email**: one press sends a separate email to every ticked client. Overdue clients are ticked to begin with; anyone without
+  an email address, already reminded today, or switched off is not. You see each one marked Sent or Failed, and can stop. WhatsApp can't
+  be sent to many people at once: use the button beside each client.
+- **Automatic emails** (admin): once a day from the hour you choose, while the PC is on. One email before the due date, then one every
+  few days once overdue, up to your limit for each bill. A client who had a WhatsApp reminder waits the same number of days.
+- **Switch off** leaves a client out of automatic emails.
+- **Sent so far** shows every reminder, and why an email failed.
+
+## 13. Payroll and partners (admin)
+
+Shown only in copies where payroll is switched on.
+
+1. **Employees**: add each person with a full month's salary. Use *Change salary* for a raise; earlier months keep the old salary.
+   *Give advance* records an advance and how much to take back each month.
+2. **Attendance**: mark only absences (A), half days (H) and paid leave (L). Absences are only recorded:
+   they do not reduce pay unless *Cut the salary automatically* is switched on under Employees.
+3. **Salaries**: check the month, use *Edit* for a bonus, a **salary cut**, other deductions or your own TDS figure, then **Finalise**. After that make
+   payslips, email them, and mark salaries as paid. *Reopen* works until something is marked as paid.
+4. **Partners**: credit remuneration, bonus, commission or interest. TDS is 10% of the year's whole total once it crosses ₹20,000, or from
+   the first entry when you expect it to. Share of profit and drawings do not go here.
+5. **Register** (top right) is the year's Excel file: salary register, partners, month by month and checks.
+
+Profession tax can be changed under Employees. PF and ESI are not worked out. TDS under the old regime, and where surcharge applies, is typed in.
+
+## 14. Setting up, and the setup alert (admin)
+
+On a new installation the **Setup** page opens after you log in. In a copy made for one firm its name and logo are
+there already; the administrator types the address, phone numbers, email and who signs.
+What is typed here prints on every bill, credit note, receipt, statement and payslip, and on the payroll register; a change shows on the next
+print. The page shows the steps as a chart: firm details, where clients pay you,
+your own email, sending emails, and a second backup copy. Press a step, fill it in, and go to the next. Everything is saved as you go.
+
+Until the needed steps are done, a message at the top of every page names what is missing. **I don't need this** switches a step off.
+**Check everything** logs in to your mail server and makes a backup to prove that both work. If email or backups stop working later,
+the message comes back in red with the reason. Open the page again from **Settings → Setup check**.
+
+### Sending emails with Gmail
+
+1. Type the address that should send your emails. The software finds out who runs it.
+2. Turn on **2-Step Verification** in your Google account, if it is not on already.
+3. Open **App passwords**, type a name such as *Arata Billing*, and press **Create**. Google shows 16 letters, once.
+4. Paste them in the software. This is not your normal Gmail password.
+5. Press **Save and send a test**, and look for the email in that mailbox (also in Spam).
+
+Changing your Google password later cancels the app password. The software then shows an alert: make a new one and paste it in.
+
+### If the administrator's password is lost
+
+1. Press **Forgot password** on the login page. A link comes to the administrator's own email. It works once, for 30 minutes. It needs email
+   to be set up, and your address saved under **Your account**. If the software's address was saved as `localhost`, open the link on the
+   computer the software is installed on.
+2. No email? On the computer the software is installed on, open the **Start menu**, the software's folder, then **Reset administrator
+   password**. Windows asks for permission; then type a new password twice.
+
+## 15. Pending dues alert
+
+The day after a bill's due date, its client appears in a red panel at the top of **Bills**: a bill due on 29 December shows on
+30 December, marked **New**. **Remind** opens the message for that client. The client leaves the panel when the bill is paid.
+**Remind all** emails every client in the panel at once, each about their own bills. **Hide for today** closes the panel until tomorrow. The number beside **Reminders** in the menu counts the same clients.
+
+## 16. Export to Tally (admin)
+
+**Reports → Export to Tally**.
+
+1. Press **Ledger names** once, and type the names exactly as they are in your Tally company.
+2. Choose the dates. The table shows how many vouchers there are and their total, with anything to look at first.
+3. Download **1. Masters** and **2. Vouchers**.
+4. In TallyPrime take a backup, then press **Alt+O** (Import): first *Masters* with *Ignore Duplicates*, then *Transactions*.
+5. Compare the number of vouchers and the totals.
+
+Try it in a test company first. Cancelled bills and voided receipts are not exported; the page lists them, in case Tally already has them.
+
+## 17. Financial year on a bill
+
+Every line has its own financial year. Type it (2025-26, 25-26 or 2025) or pick it from the list. On an amount paid on the client's
+behalf, and on a credit note, it can be left blank; then nothing is printed.
+
+## 18. Updating to a newer version
+
+1. Download the newer setup file from the project's **Releases** page on GitHub.
+2. Ask everyone to save their work. The software is off for about two minutes.
+3. Run the setup file on the computer the software is installed on. Do not uninstall the old version first. The Arata copy asks
+   nothing: press **Install**, then **Finish**.
+4. Log in as before and look at the version number under the menu.
+
+Clients, bills, settings, passwords and the email set-up are kept. Before an update changes the database, a copy goes into the backups
+folder as `before-update-<date>.tar.gz` (the last three are kept). If the copy can't be made, nothing is changed and the software
+does not start; its log says why. The other computers need nothing: a page left open asks to be reloaded.
+
+To go back to the older version: install the older setup file, then bring back that copy with `tools\restore.cmd`
+(see [Backups and restoring](#9-backups-and-restoring)).

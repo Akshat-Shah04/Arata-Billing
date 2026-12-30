@@ -11,7 +11,7 @@
   Windows 10 and Windows 11 computer.
 
   Then compile the installer with Inno Setup 6.3 or newer:
-    ISCC.exe /DAppVersion=0.2.0 installer\billing.iss
+    ISCC.exe /DAppVersion=0.5.0 installer\billing.iss
 
   Options (mainly for testing):
     -NodeExe <path>   use this node.exe for every architecture instead of downloading Node.js
@@ -22,6 +22,8 @@ param(
   [int]$NodeX86Major = 22,
   [string]$NodeExe = "",
   [switch]$SkipService,
+  # "Standard" or "Arata" (the separate copy for Arata Associates LLP). Pass the same to ISCC.exe as /DEdition=Arata.
+  [ValidateSet("Standard", "Arata")][string]$Edition = "Standard",
   # The .NET Framework 4.6.1 build of WinSW runs natively on x64, x86 and ARM64. Windows 10 (1607+) and 11 include .NET 4.6.2 or newer.
   [string]$WinSwUrl = "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe",
   # The same file through GitHub's API (used when the link above is failing), and its SHA-256.
@@ -62,6 +64,15 @@ function Run($dir, $cmd) {
 Step "Cleaning staging folder"
 if (Test-Path $Staging) { Remove-Item $Staging -Recurse -Force }
 New-Item -ItemType Directory -Force $Staging, "$Staging\node", "$Staging\server", "$Staging\client", "$Staging\service", $Cache | Out-Null
+
+Step "Writing the $Edition edition's texts"
+New-Item -ItemType Directory -Force "$Staging\tools" | Out-Null
+$own = if ($Edition -eq "Arata") { "$Installer\arata" } else { $Installer }
+Copy-Item "$own\info-before.txt", "$own\info-after.txt" $Staging
+$restore = Get-Content "$Installer\tools\restore.cmd" -Raw
+if ($Edition -eq "Arata") { $restore = $restore.Replace("ProgramData\BillingSoftware", "ProgramData\ArataBilling").Replace("Billing Software", "Arata Billing") }
+[IO.File]::WriteAllText("$Staging\tools\restore.cmd", $restore, [Text.Encoding]::ASCII)
+Copy-Item "$Installer\tools\reset-password.cmd" "$Staging\tools"
 
 Step "Building the React app"
 Run "$Repo\client" "npm ci"

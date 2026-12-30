@@ -161,3 +161,152 @@ TOKEN=$(curl -s -X POST http://localhost:4000/api/auth/login \
 # bills for financial year 2025-26 matching "patel"
 curl -s "http://localhost:4000/api/bills?q=patel&fy=2025" -H "Authorization: Bearer $TOKEN"
 ```
+
+The tables below complete the list. A test (`flows.test.ts`) fails when a function is added to the code but not here.
+
+## This copy of the software
+
+| Method and path | Description |
+|---|---|
+| `GET /api/app` | No login needed. Version, name and which parts this copy has. |
+| `GET /api/app/mark` | No login needed. The firm's small mark. |
+
+## Setup check (admin)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/setup` | Everything the software needs, with its state: done, missing, problem or skipped. |
+| `POST /api/setup/check` | The same, after logging in to the mail server and making a backup. |
+| `PUT /api/setup/skip` | `{ key, skipped }`: a step this firm does not need. |
+| `GET /api/setup/places` | Drives and cloud folders that would do for the second backup copy. |
+
+## Password and own account
+
+| Method and path | Description |
+|---|---|
+| `POST /api/auth/forgot` | No login needed. Emails a reset link to an administrator; always answers the same. |
+| `POST /api/auth/reset` | No login needed. Sets a new password with the link's token. |
+| `GET /api/auth/account` | Your own name, email and username. |
+| `PUT /api/auth/account` | Change them, or the password. Needs `current_password`. |
+
+## Client groups
+
+| Method and path | Description |
+|---|---|
+| `GET /api/client-groups` | All groups. |
+| `GET /api/client-groups/:id` | One group with its clients. |
+| `POST /api/client-groups` | Create (201). |
+| `PUT /api/client-groups/:id` | Rename. |
+| `DELETE /api/client-groups/:id` | Delete the group; its clients stay. |
+
+## Bills: totals, history, cancelling, PDF
+
+| Method and path | Description |
+|---|---|
+| `GET /api/bills/summary` | Billed, received, to collect and overdue. `?fy=&group_id=` |
+| `GET /api/bills/:id/history` | Every change to the bill. |
+| `POST /api/bills/:id/cancel` | *Admin.* `{ reason }`. Only a bill with nothing recorded against it. |
+| `GET /api/bills/:id/pdf` | The bill as a PDF. |
+
+## Payments, discounts, receipts
+
+| Method and path | Description |
+|---|---|
+| `POST /api/bills/:id/payments` | Record a payment (201). `settle_rest` settles what is left. |
+| `POST /api/bills/:id/discounts` | Give a discount (201). |
+| `POST /api/bills/:id/settle` | Settle the rest by credit note or discount. |
+| `POST /api/payments/:id/void` | *Admin.* `{ reason }`. The amount is due again. |
+| `POST /api/discounts/:id/void` | *Admin.* `{ reason }`. |
+| `GET /api/payments/:id/receipt` | The receipt's details. |
+| `GET /api/payments/:id/receipt.pdf` | The receipt as a PDF. |
+| `POST /api/payments/:id/receipt/email` | Email it to the client, or to `{ to }`. |
+
+## Credit notes
+
+| Method and path | Description |
+|---|---|
+| `POST /api/bills/:id/credit-notes` | *Admin.* Issue one (201). Lines may carry `fy_start`. |
+| `GET /api/credit-notes/:id` | One credit note. |
+| `GET /api/credit-notes/:id/pdf` | As a PDF. |
+
+## Reminders
+
+| Method and path | Description |
+|---|---|
+| `GET /api/reminders` | Who owes money, and how many days overdue. Also feeds the pending dues alert on the main page. |
+| `POST /api/reminders/draft` | The message for some of a client's bills. |
+| `POST /api/reminders/email` | Send it by email. |
+| `POST /api/reminders/whatsapp` | Note that it was opened in WhatsApp. |
+| `GET /api/reminders/log` | Every reminder so far. |
+| `PUT /api/reminders/clients/:id` | `{ off }`: leave a client out. |
+| `PUT /api/reminders/bills/:id` | `{ off }`: leave a bill out. |
+| `GET /api/reminders/settings` | Automatic emails and wording. |
+| `PUT /api/reminders/settings` | *Admin.* Change them. |
+
+## Reports and exports
+
+| Method and path | Description |
+|---|---|
+| `GET /api/reports/ledger` | Statement of account of a client or group. |
+| `GET /api/reports/ledger.pdf` | As a PDF. |
+| `GET /api/reports/fees.xlsx` | *Admin.* Fees report in Excel. |
+| `GET /api/reports/fees.pdf` | *Admin.* Fees report as a PDF. |
+| `GET /api/exports/bills.csv` | The bills list as CSV. |
+| `GET /api/exports/statement.csv` | A client's statement as CSV. |
+
+## Export to Tally (admin)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/tally/preview` | What would be exported from `?from=&to=`, and what to look at first. |
+| `GET /api/tally/masters.xml` | Ledgers, for Tally's Import > Masters. |
+| `GET /api/tally/vouchers.xml` | Vouchers, for Tally's Import > Transactions. |
+| `GET /api/tally/ledgers` | The ledger names used in Tally. |
+| `PUT /api/tally/ledgers` | Change them. |
+
+## Settings: mark, email, backups (admin)
+
+| Method and path | Description |
+|---|---|
+| `PUT /api/settings/mark` | Upload the small mark. |
+| `DELETE /api/settings/mark` | Remove it. |
+| `GET /api/settings/mail` | Mail server settings, without the password. |
+| `PUT /api/settings/mail` | Change them. A password left out is kept. |
+| `POST /api/settings/mail/detect` | `{ email }`: who runs the mailbox, and its settings. |
+| `POST /api/settings/mail/test` | Send a test email to yourself, or to `{ to }`. |
+| `GET /api/backup/status` | Last backup, second location, last error. |
+| `PUT /api/backup/location` | `{ copy_dir }`: the second backup location. |
+| `POST /api/backup/run` | Back up now. |
+
+## Payroll (admin, when this copy has payroll)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/payroll/employees` | Employees with salaries and advances. |
+| `POST /api/payroll/employees` | Add one (201). |
+| `PUT /api/payroll/employees/:id` | Change details. |
+| `POST /api/payroll/employees/:id/salary` | A new salary from a month. |
+| `POST /api/payroll/advances` | Give an advance (201). |
+| `POST /api/payroll/advances/:id/void` | Remove one not yet recovered. |
+| `GET /api/payroll/attendance` | `?month=2026-06` |
+| `PUT /api/payroll/attendance` | Mark a day absent, half day or leave. |
+| `GET /api/payroll/months/:month` | A month's payroll. |
+| `PUT /api/payroll/months/:month/lines/:employeeId` | Bonus, salary cut, deductions, TDS, recovery. |
+| `POST /api/payroll/months/:month/finalise` | Fix the month. |
+| `POST /api/payroll/months/:month/reopen` | Undo that, if nothing is paid and no later month is finalised. |
+| `POST /api/payroll/lines/:id/pay` | Mark a salary as paid. |
+| `POST /api/payroll/lines/:id/unpay` | Undo that. |
+| `GET /api/payroll/lines/:id/payslip.pdf` | The payslip. |
+| `POST /api/payroll/lines/:id/email` | Email the payslip. |
+| `GET /api/payroll/settings` | Profession tax, and whether absence cuts salary. |
+| `PUT /api/payroll/settings` | Change them. |
+| `GET /api/payroll/events` | Who changed what. |
+| `GET /api/payroll/partners` | Partners and their entries. `?fy=` |
+| `POST /api/payroll/partners` | Add one (201). |
+| `PUT /api/payroll/partners/:id` | Change details. |
+| `POST /api/payroll/partner-entries/preview` | The TDS an entry would carry. |
+| `POST /api/payroll/partner-entries` | Credit remuneration or interest (201). |
+| `POST /api/payroll/partner-entries/:id/pay` | Mark as paid. |
+| `POST /api/payroll/partner-entries/:id/void` | Remove the last entry. |
+| `GET /api/payroll/partner-limit` | Limit on remuneration for a book profit. |
+| `GET /api/payroll/register.xlsx` | The year's register in Excel. |

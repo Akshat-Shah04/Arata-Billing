@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, downloadFile, qs } from "../api";
 import DateRange, { presetRange, type Range } from "../components/DateRange";
 import Icon from "../components/Icon";
@@ -53,6 +54,10 @@ export default function Reports() {
   return (
     <>
       <PageHeader title="Fees report" subtitle="Every bill in a period in brief, with a summary. Fees are your income; GST and amounts paid on clients' behalf are shown apart.">
+        <Link to="/reports/tally" className="btn">
+          <Icon name="download" />
+          Export to Tally
+        </Link>
         <button onClick={() => download("pdf")} disabled={busy !== "" || !d}>
           <Icon name="pdf" />
           {busy === "pdf" ? "Preparing…" : "PDF"}

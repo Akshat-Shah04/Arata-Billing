@@ -56,6 +56,10 @@ export interface Settings {
   org_address: string;
   /** The firm's 10-digit mobile number. */
   org_mobile: string;
+  org_mobile2: string;
+  org_email: string;
+  /** Printed after the firm name at the foot of the letterhead style. */
+  org_registration: string;
   org_gstin: string;
   /** e.g. "GUJARAT(24)", printed at the foot of the bill. */
   org_state: string;
@@ -77,8 +81,14 @@ export interface Settings {
   payment_terms_days: number;
   /** Put in front of a 10-digit phone number for WhatsApp (91 = India). */
   default_country_code: string;
+  /** How bills, receipts and statements look. */
+  document_style: "classic" | "royal" | "letterhead";
   has_logo: boolean;
+  /** The logo that came with this edition; there is nothing to remove. */
+  logo_built_in: boolean;
   logo_version: number; // changes whenever the logo does
+  has_mark: boolean;
+  mark_version: number;
 }
 
 /** open = still owes money; paid = settled by payments; credited = settled by credit notes. */
@@ -111,7 +121,7 @@ export interface BillSummary extends Settlement {
   client_city: string | null;
   client_deleted: boolean;
   /** The bill's lines, in order, for the Items column. */
-  items: { description: string; fy_start: number }[];
+  items: { description: string; fy_start: number | null }[];
   reimbursement_paise: number;
   group_id: number | null;
   group_name: string | null;
@@ -130,8 +140,8 @@ export interface BillItem {
   quantity: number;
   unit_price_paise: number;
   line_total_paise: number;
-  /** The financial year this line is for (2024 = FY 2024-25), shown on the bill. */
-  fy_start: number;
+  /** The financial year this line is for (2024 = FY 2024-25), shown on the bill. Null only on an amount paid on behalf. */
+  fy_start: number | null;
   /** "fee" or "reimbursement" (paid on the client's behalf: no GST, not income). */
   kind: "fee" | "reimbursement";
 }
@@ -176,7 +186,7 @@ export interface CreditNoteSummary {
 
 export interface HistoryEntry {
   id: number;
-  action: "created" | "edited" | "cancelled" | "payment_added" | "payment_voided" | "credit_note_issued" | "discount_given" | "discount_voided" | "receipt_emailed";
+  action: "created" | "edited" | "cancelled" | "payment_added" | "payment_voided" | "credit_note_issued" | "discount_given" | "discount_voided" | "receipt_emailed" | "reminder_sent";
   summary: string;
   before_data: unknown;
   changed_at: string;

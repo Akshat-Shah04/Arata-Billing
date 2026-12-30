@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import EmailGuide from "./EmailGuide";
 import Icon from "./Icon";
 import Message from "./Message";
 
@@ -27,10 +28,25 @@ export default function MailSettings() {
   const [error, setError] = useState("");
   const here = `${window.location.protocol}//${window.location.host}`;
 
+  const [guide, setGuide] = useState<boolean | null>(null); // null = shown until email is set up
+  const reload = () => api<Mail>("/settings/mail").then(setM).catch((e: Error) => setError(e.message));
+
   useEffect(() => {
-    api<Mail>("/settings/mail").then(setM).catch((e: Error) => setError(e.message));
+    void reload();
   }, []);
   if (!m) return error ? <Message kind="error">{error}</Message> : null;
+  if (guide ?? !m.configured)
+    return (
+      <>
+        <div className="section-label">Email (receipts, reminders and “Forgot password”)</div>
+        <div className="card">
+          <EmailGuide onDone={reload} />
+          <button type="button" className="link" style={{ marginTop: "1rem" }} onClick={() => setGuide(false)}>
+            I know my mail server’s details: let me type them
+          </button>
+        </div>
+      </>
+    );
 
   async function save() {
     if (!m) return;
@@ -68,15 +84,8 @@ export default function MailSettings() {
   const set = (patch: Partial<Mail>) => setM({ ...m, ...patch });
   return (
     <>
-      <div className="section-label">Email (payment receipts and “Forgot password”)</div>
+      <div className="section-label">Email (receipts, reminders and “Forgot password”)</div>
       <div className="card">
-        {!m.configured && (
-          <Message kind="info">
-            Not set up yet, so payment receipts can’t be emailed to clients and administrators can’t reset a forgotten password by email. Fill in your
-            email provider’s details. For Gmail: Mail server <strong>smtp.gmail.com</strong>, port 587, STARTTLS, your Gmail address as Username and
-            Send from, and a Gmail “app password” (not your normal password). For Outlook / Microsoft 365: <strong>smtp.office365.com</strong>, port 587.
-          </Message>
-        )}
         {error && <Message kind="error">{error}</Message>}
         {msg && <Message kind="notice">{msg}</Message>}
         <div className="grid two">
@@ -127,13 +136,13 @@ export default function MailSettings() {
           <div className="field">
             <label htmlFor="m-from">Send from</label>
             <input id="m-from" maxLength={200} placeholder="e.g. Shah & Associates <billing@yourfirm.in>" value={m.smtp_from} onChange={(e) => set({ smtp_from: e.target.value })} />
-            <div className="hint">The address clients see the receipt come from. With Gmail, use your Gmail address.</div>
+            <div className="hint">The address clients see the email come from. With Gmail, use your Gmail address.</div>
           </div>
           <div className="field">
             <label htmlFor="m-url">Address of this software (for links in emails)</label>
             <input id="m-url" maxLength={200} placeholder={here} value={m.app_url} onChange={(e) => set({ app_url: e.target.value.trim() })} />
             <div className="hint">
-              The address staff type to open Billing Software.{" "}
+              The address typed in the browser to open this software.{" "}
               {m.app_url !== here && (
                 <button type="button" className="link" style={{ padding: 0, minHeight: 0 }} onClick={() => set({ app_url: here })}>
                   Use {here}
@@ -150,9 +159,12 @@ export default function MailSettings() {
             <Icon name="mail" />
             {busy === "test" ? "Sending…" : "Send test email to me"}
           </button>
+          <button type="button" className="link" onClick={() => setGuide(true)}>
+            Set it up step by step
+          </button>
         </div>
       </div>
-      <p className="section-foot">Used to email payment receipts to clients and password reset links to administrators. The password is stored on this computer and never shown again.</p>
+      <p className="section-foot">Used to email receipts and payment reminders to clients, and password reset links to administrators. The password is stored on this computer and never shown again.</p>
     </>
   );
 }

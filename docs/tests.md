@@ -5,8 +5,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 
 ## Latest run
 
-- **Date:** 08 Nov 2026, 15:11
-- **Result:** 128 of 128 tests passed, 0 failed
+- **Date:** 30 Dec 2026
+- **Result:** 212 of 212 tests passed, 0 failed
 - **Command:** `cd server && npm test` (Vitest + Supertest). Each test file starts its own in-memory PostgreSQL
   (PGlite), so no database setup is needed and tests never touch real data.
 - **Also checked:** `npm run typecheck` in `server/` and `npm run build` in `client/` (TypeScript and production build) both pass.
@@ -18,7 +18,14 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/clientFiles.test.ts`](../server/test/clientFiles.test.ts) | Client folders on disk | 15 | 15 passed |
 | [`server/test/v02.test.ts`](../server/test/v02.test.ts) | v0.2 features | 61 | 61 passed |
 | [`server/test/v03.test.ts`](../server/test/v03.test.ts) | v0.3 features | 11 | 11 passed |
-| **Total** | | **128** | **128 passed** |
+| [`server/test/v04.test.ts`](../server/test/v04.test.ts) | v0.4 features (receipts) | 7 | 7 passed |
+| [`server/test/v05.test.ts`](../server/test/v05.test.ts) | v0.5: one administrator, letterhead, reminders, payroll, partners | 29 | 29 passed |
+| [`server/test/flows.test.ts`](../server/test/flows.test.ts) | Every process flow, end to end (see [flows.md](flows.md)) | 36 | 36 passed |
+| [`server/test/setup.test.ts`](../server/test/setup.test.ts) | Setup check, email help | 11 | 11 passed |
+| [`server/test/letterhead.test.ts`](../server/test/letterhead.test.ts) | The firm's phones, address and email on every document, in every style | 1 | 1 passed |
+| **Total** | | **212** | **212 passed** |
+
+The lists below describe the tests up to v0.3 one by one. For later versions, the test files themselves are written to be read.
 
 ## Money maths: `money.test.ts`
 

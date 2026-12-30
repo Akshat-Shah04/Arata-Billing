@@ -112,9 +112,9 @@ export async function settleShortfall(
     )
   ).rows[0];
   await q.query(
-    `INSERT INTO credit_note_items (credit_note_id, description, details, quantity, unit_price_paise, line_total_paise)
-     VALUES ($1, $2, $3, 1, $4, $4)`,
-    [cn.id, `Reduction in fees for bill ${bill.bill_no}`, reason, split.subtotal_paise],
+    `INSERT INTO credit_note_items (credit_note_id, description, details, quantity, unit_price_paise, line_total_paise, fy_start)
+     VALUES ($1, $2, $3, 1, $4, $4, $5)`,
+    [cn.id, `Reduction in fees for bill ${bill.bill_no}`, reason, split.subtotal_paise, bill.fy_start],
   );
   await addHistory(q, {
     billId: bill.id, userId, action: "credit_note_issued",

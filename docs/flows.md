@@ -1,0 +1,156 @@
+# Process flows
+
+How each part of the software works, step by step. Charts 3 to 9, and the setup check of chart 1, are walked by automated tests
+([`server/test/flows.test.ts`](../server/test/flows.test.ts) and [`setup.test.ts`](../server/test/setup.test.ts)): each function in each
+state, including the ones that must be refused. After each round the tests add up what is owed in seven places (the bills, the totals on
+the main page, the fees report, the reminders, the statements, the CSV file and the Tally files) and all must agree. The installer
+itself and a real Gmail login can only be tried on a real computer.
+
+## 1. Installing and setting up
+
+The setup file:
+
+```mermaid
+flowchart LR
+  A[Run the setup file] --> B[Client folders: press Next] --> C[Your name and username] --> D[Password] --> E[Install; a free port is chosen by itself] --> H[Browser opens: log in]
+```
+
+The Setup page, which opens after the first login:
+
+```mermaid
+flowchart TD
+  I[Setup page] --> J[1. Firm details: you type address, phones, email and who signs] --> K[2. Where clients pay] --> L[3. Your own email] --> M[4. Sending emails] --> N[5. Second backup copy]
+  N --> O{Check everything}
+  O -- something is empty --> P[Alert on every page, naming it] --> I
+  O -- email or backup fails --> Q[Red alert with the reason] --> I
+  O -- all in place --> R[Ready to bill]
+```
+
+## 2. Email with Gmail
+
+```mermaid
+flowchart TD
+  A[Type the email address] --> B{Who runs the mailbox?}
+  B -- Google --> C[Turn on 2-Step Verification] --> D[Make an app password] --> E[Paste the 16 letters]
+  B -- Zoho --> F[Make a Zoho app password] --> G[Paste it]
+  B -- Microsoft 365 --> H[Administrator must allow Authenticated SMTP] --> G2[Type the password]
+  B -- Outlook.com or Hotmail --> X[Not possible: use another address] --> A
+  B -- someone else --> I[Ask for server name and port] --> G2
+  E --> T[Save and send a test]
+  G --> T
+  G2 --> T
+  T -- arrives --> U[Email is on]
+  T -- refused --> V[The reason in plain words] --> D
+  U -- stops working later --> W[Red alert on every page] --> D
+```
+
+## 3. A bill
+
+```mermaid
+stateDiagram-v2
+  [*] --> Unpaid: new bill
+  Unpaid --> Unpaid: edit, part credit note, part discount
+  Unpaid --> PartPaid: part payment
+  PartPaid --> Paid: rest paid or settled
+  Unpaid --> Paid: full payment
+  Unpaid --> Credited: full credit note
+  Unpaid --> WrittenOff: full discount
+  Unpaid --> Cancelled: cancel (nothing recorded on it)
+  Paid --> PartPaid: a payment is voided
+  Paid --> Unpaid: every payment is voided
+  WrittenOff --> Unpaid: discount voided
+  Cancelled --> [*]
+```
+
+| State | Change items | Change notes | Payment | More than due | Credit note | Discount | Settle | Cancel | Remind | PDF |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Unpaid | yes | yes | yes | refused | yes | yes | yes | yes | yes | yes |
+| Part paid | refused | yes | yes | refused | yes | yes | yes | refused | yes | yes |
+| Paid | refused | yes | refused | refused | refused | refused | refused | refused | refused | yes |
+| Credited | refused | yes | refused | refused | refused | refused | refused | refused | refused | yes |
+| Written off | refused | yes | refused | refused | refused | refused | refused | refused | refused | yes |
+| Cancelled | refused | refused | refused | refused | refused | refused | refused | refused | refused | yes |
+| Client deleted | yes | yes | yes | refused | yes | yes | yes | yes | refused | yes |
+
+## 4. Pending dues
+
+```mermaid
+flowchart LR
+  A[Bill due 29 Dec] --> B{Paid by then?}
+  B -- yes --> Z[No alert]
+  B -- no --> C[30 Dec: alert on the main page, marked New] --> D[Remind: WhatsApp or email]
+  D --> E{Paid?}
+  E -- no --> F[Stays, with the days counted] --> D
+  E -- yes --> Z
+```
+
+## 5. A month of payroll
+
+```mermaid
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Draft: attendance, bonus, cut, advance, new salary
+  Draft --> Finalised: finalise (months in order)
+  Finalised --> Draft: reopen (nothing paid, no later month finalised)
+  Finalised --> SalaryPaid: mark as paid
+  SalaryPaid --> Finalised: undo payment
+```
+
+## 6. Export to Tally
+
+```mermaid
+flowchart LR
+  A[Choose the dates] --> B[Look at the counts and warnings] --> C[1. Masters file] --> D[Tally: Alt+O, Masters, Ignore Duplicates]
+  D --> E[2. Vouchers file] --> F[Tally: Alt+O, Transactions] --> G[Compare counts and totals]
+```
+
+| In this software | Voucher in Tally | Debit | Credit |
+|---|---|---|---|
+| Bill | Sales | Client | Professional fees, GST, paid on clients' behalf |
+| Payment | Receipt | Cash or bank | Client |
+| Credit note | Credit Note | Professional fees, GST | Client |
+| Discount | Journal | Discount | Client |
+| Finalised month | Journal | Salary | Salary payable, profession tax, TDS, advance recovered |
+| Salary paid | Payment | Salary payable | Cash or bank |
+| Advance | Payment | Salary advance | Cash or bank |
+| Partner's remuneration or interest | Journal | Remuneration or interest | TDS, partner's current account |
+
+## 7. Remind all
+
+```mermaid
+flowchart TD
+  A[Remind all] --> B[Overdue clients are ticked; those without an email, reminded today or switched off are not]
+  B --> C[Send] --> D[One email to each client, about their own bills]
+  D -- one address is refused --> E[Marked Failed with the reason; the rest go on]
+  D -- three failures in a row --> F[Stops by itself]
+  D -- Stop is pressed --> G[Finishes the one in hand, then stops]
+  D --> H[Each one is kept in Sent so far]
+```
+
+## 8. Lost administrator password
+
+```mermaid
+flowchart TD
+  A[Forgot password on the login page] --> B{Email set up, and your own email saved?}
+  B -- yes --> C[Link by email: works once, for 30 minutes] --> D[New password]
+  B -- no, or the mailbox is lost --> E[On the computer itself: Start menu, Reset administrator password]
+  E --> F[Windows asks for administrator permission] --> G[The software closes for a moment] --> D
+  D --> H[Every other login ends. Clients and bills are not touched]
+```
+
+## 9. Versions
+
+```mermaid
+flowchart TD
+  A[Change the version in server and client package.json] --> B{Tests: same number in both, their lock files and the readme?}
+  B -- no --> A
+  B -- yes --> C[Tag the release] --> D{Tag matches package.json?}
+  D -- no --> A
+  D -- yes --> E[Installer: asks nothing on an update] --> L{Copy of the database saved?}
+  L -- no --> M[Nothing is changed; the log says why]
+  L -- yes --> F[Database brought up to date, step by step]
+  F --> G{Page left open from the older version?}
+  G -- yes --> H[Asks to reload]
+  G -- no --> I[Version shown under the menu]
+  J[Older program on a newer database] --> K[Refuses to start]
+```

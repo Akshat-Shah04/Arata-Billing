@@ -1,5 +1,10 @@
-/** The app's mark: a receipt on a blue rounded square (the same artwork as the installer and desktop icon). */
+import { useAuth } from "../auth";
+
+/** The firm's own mark when one is uploaded in Settings, otherwise the app's: a receipt on a blue rounded square (the same artwork as the installer and desktop icon). */
 export default function BrandMark({ size = 28 }: { size?: number }) {
+  const { app } = useAuth();
+  if (app.mark_version)
+    return <img src={`/api/app/mark?v=${app.mark_version}`} width={size} height={size} alt="" style={{ flexShrink: 0, padding: size * 0.08, borderRadius: size * 0.22, background: "#fff", boxShadow: "0 0 0 0.5px rgba(0,0,0,0.14)" }} />;
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={{ flexShrink: 0 }}>
       <defs>

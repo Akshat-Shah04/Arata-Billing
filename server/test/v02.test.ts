@@ -197,17 +197,17 @@ describe("professional invoice details", () => {
     expect(before.jurisdiction).toBe("Ahmedabad"); // default
     const body = {
       gst_enabled: false, gst_rate_percent: 18,
-      org_tagline: "Tax Consultants", org_mobile: "98251 76666", org_state: "gujarat(24)", signatory_name: "Haresh Shah", jurisdiction: "Ahmedabad",
+      org_tagline: "Tax Consultants", org_mobile: "98250 12345", org_state: "gujarat(24)", signatory_name: "Asha Mehta", jurisdiction: "Ahmedabad",
     };
     const res = await api.put("/api/settings").set(auth(admin)).send(body);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ org_tagline: "Tax Consultants", org_mobile: "9825176666", org_state: "GUJARAT(24)", signatory_name: "Haresh Shah" });
+    expect(res.body).toMatchObject({ org_tagline: "Tax Consultants", org_mobile: "9825012345", org_state: "GUJARAT(24)", signatory_name: "Asha Mehta" });
     const bad = await api.put("/api/settings").set(auth(admin)).send({ ...body, org_mobile: "12345" });
     expect(bad.status).toBe(400);
     expect(bad.body.error).toBe("Firm mobile must be a 10-digit mobile number, for example 9825012345");
     // Fields that are not sent are kept.
     const kept = await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: false, gst_rate_percent: 18 });
-    expect(kept.body).toMatchObject({ org_mobile: "9825176666", signatory_name: "Haresh Shah", jurisdiction: "Ahmedabad" });
+    expect(kept.body).toMatchObject({ org_mobile: "9825012345", signatory_name: "Asha Mehta", jurisdiction: "Ahmedabad" });
   });
 });
 

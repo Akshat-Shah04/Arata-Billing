@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import BrandMark from "../components/BrandMark";
+import Icon from "../components/Icon";
 import Message from "../components/Message";
 import ThemeToggle from "../components/ThemeToggle";
 
@@ -23,6 +25,7 @@ function Frame({ title, lede, children }: { title: string; lede: string; childre
 
 /** Step 1: ask for the reset link. The reply never says whether the account exists. */
 export function ForgotPassword() {
+  const { app } = useAuth();
   const [login, setLogin] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -64,14 +67,25 @@ export function ForgotPassword() {
           <button className="primary" style={{ width: "100%", minHeight: 38 }} disabled={busy || !login.trim()}>
             {busy ? "Sending…" : "Send reset link"}
           </button>
-          <p className="small muted" style={{ margin: "1rem 0 0" }}>
-            Staff accounts: ask your administrator to reset your password under Staff.
-          </p>
+          {!app.single_admin && (
+            <p className="small muted" style={{ margin: "1rem 0 0" }}>
+              Staff accounts: ask your administrator to reset your password under Staff.
+            </p>
+          )}
           <p className="small" style={{ margin: "0.5rem 0 0", textAlign: "center" }}>
             <Link to="/">Back to log in</Link>
           </p>
         </form>
       )}
+      <details className="disclosure" style={{ textAlign: "left", marginTop: "1rem" }}>
+        <summary style={{ font: "var(--t-callout)" }}>
+          <Icon name="chevronRight" />
+          No email arrives, or you can’t open that mailbox?
+        </summary>
+        <p className="small">
+          Go to the computer this software is installed on. Open the Start menu, find the software’s folder, and choose <strong>Reset administrator password</strong>. It asks for a new password. Clients and bills are not touched.
+        </p>
+      </details>
     </Frame>
   );
 }

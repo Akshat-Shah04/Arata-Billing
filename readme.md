@@ -2,7 +2,7 @@
 
 **Developer:** Akshat Shah
 
-**Status:** v0.4: payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
+**Status:** v0.5: setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
 
 ## Description
 
@@ -96,6 +96,42 @@ A billing software for an accountancy firm to manage clients, services and bills
   Excel and a section in the PDF), *Collected in period* in the summary, a *Collected* column month by month, and the last
   payment date of each bill.
 
+## New in v0.5
+
+- **Reminders** for unpaid and overdue bills. One message covers all of a client's bills. *WhatsApp* opens with the message ready
+  and you press send; *email* is sent by hand or automatically once a day, with the bills attached. Automatic emails are off until an
+  administrator switches them on, and have a limit per bill. A client can be left out. Every reminder is kept in a list and in the
+  bill's history.
+- **Payroll** (when switched on for a copy): employees, attendance (only exceptions are marked), salary changes by month, advances
+  taken back monthly, profession tax, TDS under the new regime, payslips (PDF and email), and a year's register in Excel with live formulas.
+  A finalised month is fixed until it is reopened.
+- **Partners**: remuneration, bonus, commission and interest credited to partners with 10% TDS, and the section 35(e) limit.
+- **One administrator, no staff accounts** (when switched on for a copy), and *Your account* in Settings to change your own password.
+- **Letterhead style** for bills, receipts, statements and payslips: contact details left, logo right, watermark and registration line.
+- **Pending dues alert** on the main page: from the day after a bill's due date until it is paid, with a count in the menu.
+- **Remind all by email**: one press, a separate email to each chosen client, with progress and a reason for any that fails.
+- **Reset administrator password** in the Start menu of the computer it is installed on, for when the emailed link is no help.
+- **Export to Tally**: bills, receipts, credit notes, discounts, salaries and partners' entries as two XML files (masters, vouchers).
+- **Financial year** typed or picked on every billing line, including amounts paid on a client's behalf and credit notes.
+- **Setup page**: opens by itself on a new installation, takes the administrator through each step (with a guide to Gmail app passwords)
+  and checks that nothing needed is empty. An alert stays on every page until it is done, and comes back if email or backups stop working.
+- **Logo as shapes** (SVG) in the Arata copy: sharp on screen, in print and in PDFs at any size. Its firm name and logo are built in.
+- **A copy of the database before every update**, so an update can be undone.
+- **One version number**, shown under the menu. A page left open during an update asks to be reloaded, and an older program refuses to
+  open a database that a newer one has changed.
+- **Two editions from the same code**: the standard installer, and a separate copy for Arata Associates LLP that can be on the same PC.
+
+| Setting in `server/.env` | Effect |
+|---|---|
+| `APP_NAME` | Name on the login page, menu and browser tab |
+| `SINGLE_ADMIN=true` | Only the first administrator can log in; no accounts can be added |
+| `PAYROLL=true` | Shows Payroll and Partners (administrators only) |
+| `BRAND_DIR` | Folder with the firm's `logo.svg` and `mark.svg` (used until others are uploaded in Settings) and `firm.json` (fills in the firm name on the first start; phones, people's names and addresses are always typed in Setup) |
+| `DOCUMENT_STYLE` | `classic`, `royal` or `letterhead`, until one is chosen in Settings |
+
+**After each Budget**, add the new year's slabs to `NEW_REGIME` in `server/src/lib/tax.ts`. For a year without slabs the software asks
+for the TDS instead of guessing.
+
 ## Tech Stack
 
 | Area | Technology |
@@ -123,6 +159,9 @@ billing-software/
 │   └── src/pages/       one file per screen
 ├── installer/           Windows installer (Inno Setup script, build script, wizard text)
 ├── .github/workflows/   CI tests and the release build
+├── docs/flows.md        flow chart of every process, and what is allowed in each state
+├── docs/changes-v0.5.md what is different from 0.4.1
+├── docs/samples/        a sample bill and payslip
 └── docs/decisions.md    why things are the way they are
 ```
 
@@ -131,12 +170,16 @@ billing-software/
 | Document | For |
 |---|---|
 | [User guide](docs/user-guide.md) | Staff and administrators: every screen, step by step, backups and troubleshooting |
+| [Installation guide](docs/installation-guide.md) | Whoever installs Arata Billing: every step with a picture, and how to update |
+| [Process flows](docs/flows.md) | A flow chart of every process, and what is allowed in each state |
+| [What changed in 0.5](docs/changes-v0.5.md) | Version 0.4.1 and 0.5.0 side by side, and the faults corrected |
+| [Samples](docs/samples/readme.md) | A bill, a payslip and the payslip's layout |
 | [API reference](docs/api.md) | Every endpoint, field limit, status code and the GST/financial-year rules |
 | [Architecture and development](docs/architecture.md) | How it is built, data model, configuration, tests, installer and releases |
 | [Decision records](docs/decisions.md) | Why each important choice was made |
 | [Test catalogue](docs/tests.md) | Every automated test, the latest results, the checks done by hand, and what is not tested yet |
 
-**PDF copies** of all of these are in [docs/pdf](docs/pdf): one PDF per document, plus `Billing-Software-Documentation.pdf`,
+**PDF copies** of the main ones are in [docs/pdf](docs/pdf): one PDF per document, plus `Billing-Software-Documentation.pdf`,
 which has everything in one file with a cover page and clickable contents. They are built from the Markdown files, so after
 editing the docs regenerate them (needs Microsoft Edge or Google Chrome installed):
 
@@ -177,6 +220,8 @@ Either push a version tag from your PC:
 git tag v0.3.1
 git push origin v0.3.1
 ```
+
+(first raise the version in `server` and `client` with `npm version 0.3.1 --no-git-tag-version`; the workflow stops if they differ)
 
 or create the release on GitHub's website: **Releases → Draft a new release**, choose the tag (e.g. `v0.3.1`,
 "Create new tag on publish"), target `main`, write the notes and **Publish release**.

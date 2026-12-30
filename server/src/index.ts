@@ -1,26 +1,44 @@
 import { config } from "./config.js"; // first: it loads .env before anything reads NODE_ENV
 import { createApp } from "./app.js";
-import { createBackups } from "./lib/backups.js";
+import { backupBeforeUpdate, createBackups } from "./lib/backups.js";
 import { createClientFiles } from "./lib/clientFiles.js";
+import { applyFirmDetails } from "./lib/firmDetails.js";
+import { createSmtpMailer } from "./lib/mailer.js";
+import { startReminderSchedule } from "./lib/reminders.js";
 import { connect, migrate } from "./db/index.js";
 
 const db = await connect(config.databaseUrl);
-await migrate(db);
+await migrate(db, async () => {
+  const file = await backupBeforeUpdate(db, config.backupDir);
+  if (file) console.log(`updating the database; a copy from before is in ${file}`);
+});
+const filled = await applyFirmDetails(db, config.brandDir);
+if (filled.length) console.log(`firm details filled in: ${filled.join(", ")}`);
 
 const files = createClientFiles(db, config.clientFilesDir);
 const backups = createBackups(db, { dir: config.backupDir, clientFilesDir: config.clientFilesDir, protectedDirs: [config.dataDir] });
 
-const server = createApp(db, files, backups).listen(config.port, () => {
+const mailer = createSmtpMailer(db);
+const server = createApp(db, files, backups, mailer).listen(config.port, (err?: Error) => {
+  // Express hands a failed start (such as the port already being in use) to this callback. Stop, so that a second copy
+  // never carries on unseen in the background, sending the same reminder emails or writing to the same database.
+  if (err) {
+    console.error(`Could not start on port ${config.port}: ${err.message}`);
+    process.exit(1);
+  }
   console.log(`Billing API running on http://localhost:${config.port}`);
   if (config.clientFilesDir) console.log(`Client folders: ${config.clientFilesDir}`);
+
+  // Bring every client's folder up to date at startup (creates folders for existing clients,
+  // and repairs anything that was deleted or never written). Runs in the background.
+  void files.syncAll().then((n) => config.clientFilesDir && console.log(`client folders checked: ${n}`));
+
+  // Back up now if the last backup is about a day old, then every 24 hours.
+  backups.startSchedule();
+
+  // Payment reminder emails, once a day, when switched on under Reminders.
+  startReminderSchedule(db, mailer);
 });
-
-// Bring every client's folder up to date at startup (creates folders for existing clients,
-// and repairs anything that was deleted or never written). Runs in the background.
-void files.syncAll().then((n) => config.clientFilesDir && console.log(`client folders checked: ${n}`));
-
-// Back up now if the last backup is about a day old, then every 24 hours.
-backups.startSchedule();
 
 async function shutdown() {
   server.close();

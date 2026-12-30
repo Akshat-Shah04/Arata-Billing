@@ -45,8 +45,29 @@ th{font-size:.75rem;text-transform:uppercase;color:#667085;border-bottom:1.5px s
 @page{margin:0}
 @media print{body{margin:0;max-width:none;padding:14mm 16mm}.foot{display:none}}`;
 
+/** The page's CSS in the chosen style. Royal: the same layout with royal blue text on ivory and a gold rule. */
+export function cssFor(org: Settings): string {
+  if (org.document_style === "letterhead")
+    return CSS.replaceAll("#1d2733", "#142848").replaceAll("#667085", "#4f5d76").replaceAll("#d9dee6", "#d8dce4").replaceAll("#aab2c0", "#a9b2c2")
+      .concat(`.lh.own{display:flex;justify-content:space-between;align-items:flex-start;gap:1.5rem;text-align:left;border-bottom-width:3px}
+.lh.own .logo{margin:0;max-height:110px;max-width:230px} .regd{border-top:1.5px solid #b83420;margin-top:1.5rem;padding-top:.6rem;font-size:.8rem}`);
+  if (org.document_style !== "royal") return CSS;
+  return CSS.replaceAll("#1d2733", "#1b2f7f").replaceAll("#667085", "#51649f").replaceAll("#d9dee6", "#d5dbee").replaceAll("#aab2c0", "#9fadd6")
+    .replace(".lh{text-align:center;border-bottom:2px solid #1b2f7f", ".lh{text-align:center;border-bottom:2px solid #b08d3c")
+    .concat("html{background:#fdfbf4;-webkit-print-color-adjust:exact;print-color-adjust:exact}");
+}
+
+const spaced = (m: string) => `+91 ${m.slice(0, 5)} ${m.slice(5)}`;
+
 function letterhead(org: Settings, logoUri: string | null): string {
-  const contact = [org.org_mobile && `Mobile: ${esc(org.org_mobile)}`, org.org_gstin && `GSTIN: ${esc(org.org_gstin)}`].filter(Boolean).join(" &nbsp;·&nbsp; ");
+  if (org.document_style === "letterhead") {
+    const mobiles = [org.org_mobile, org.org_mobile2].filter(Boolean).map(spaced).join(" | ");
+    return `<div class="lh own"><div>${mobiles ? `<strong>${esc(mobiles)}</strong>` : ""}${org.org_address ? `<div class="addr">${esc(org.org_address)}</div>` : ""}
+${org.org_email ? `<div>${esc(org.org_email)}</div>` : ""}${org.org_gstin ? `<strong>GSTIN: ${esc(org.org_gstin)}</strong>` : ""}</div>
+${logoUri ? `<img class="logo" src="${logoUri}" alt="${esc(org.org_name)}">` : `<h1>${esc(org.org_name || "Invoice")}</h1>`}</div>`;
+  }
+  const mobiles = [org.org_mobile, org.org_mobile2].filter(Boolean).join(", ");
+  const contact = [mobiles && `Mobile: ${esc(mobiles)}`, org.org_email && `Email: ${esc(org.org_email)}`, org.org_gstin && `GSTIN: ${esc(org.org_gstin)}`].filter(Boolean).join(" &nbsp;·&nbsp; ");
   return `<div class="lh">${logoUri ? `<img class="logo" src="${logoUri}" alt="">` : ""}<h1>${esc(org.org_name || "Invoice")}</h1>
 ${org.org_tagline ? `<div class="tag-line">${esc(org.org_tagline)}</div>` : ""}
 ${org.org_address ? `<div class="addr">${esc(org.org_address)}</div>` : ""}
@@ -105,12 +126,13 @@ function signOff(org: Settings): string {
 ${j ? `<div class="juris">${esc(j)}</div>` : ""}`;
 }
 
-const page = (title: string, body: string) =>
+const page = (org: Settings, title: string, body: string) =>
   `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>${CSS}
+<style>${cssFor(org)}
 </style></head><body>
 ${body}
+${org.document_style === "letterhead" ? `<div class="regd"><strong>${esc([org.org_name.toUpperCase(), org.org_registration].filter(Boolean).join(" | "))}</strong>${org.org_address ? `<div>Regd. office: ${esc(org.org_address.replace(/\s*\n\s*/g, " "))}</div>` : ""}</div>` : ""}
 </body></html>
 `;
 
@@ -149,7 +171,7 @@ ${bill.discount_paise > 0 ? `<div><span>Discount</span><span>− ${money(bill.di
 ${letterhead(org, logoUri)}
 ${party(bill, "PROFESSIONAL INVOICE", rows, tag)}
 ${itemsTable(bill.items.filter((i: any) => i.kind !== "reimbursement"), { heading: "Being the charges for services rendered", year: true })}
-${bill.items.some((i: any) => i.kind === "reimbursement") ? `<div style="margin-top:1rem">${itemsTable(bill.items.filter((i: any) => i.kind === "reimbursement"), { heading: "Paid on your behalf (no GST)", year: false })}</div>` : ""}
+${bill.items.some((i: any) => i.kind === "reimbursement") ? `<div style="margin-top:1rem">${itemsTable(bill.items.filter((i: any) => i.kind === "reimbursement"), { heading: "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) })}</div>` : ""}
 ${totalsBlock(bill, "Total")}
 ${settleRows}
 ${cancelled ? `<div class="cancel">This bill was cancelled on ${prettyTimestamp(bill.cancelled_at)}${bill.cancelled_by_name ? ` by ${esc(bill.cancelled_by_name)}` : ""}: ${esc(bill.cancel_reason)}</div>` : ""}
@@ -159,8 +181,8 @@ ${creditsHtml}
 ${cancelled ? "" : paymentBox(org)}
 ${signOff(org)}
 <p class="m foot">Created by ${esc(bill.created_by_name)}${bill.updated_by_name ? `, last edited by ${esc(bill.updated_by_name)}` : ""}.
-This is an automatic copy kept for backup; the original is in Billing Software.</p>`;
-  return page(`${bill.bill_no} - ${bill.client_name}`, body);
+This is an automatic copy kept for backup; the original is in the billing software.</p>`;
+  return page(org, `${bill.bill_no} - ${bill.client_name}`, body);
 }
 
 export function renderCreditNoteHtml(cn: any, org: Settings, logoUri: string | null = null): string {
@@ -173,12 +195,12 @@ export function renderCreditNoteHtml(cn: any, org: Settings, logoUri: string | n
   if (cn.client_file_no) rows.push(["File No.", cn.client_file_no]);
   const body = `${letterhead(org, logoUri)}
 ${party(cn, "CREDIT NOTE", rows)}
-${itemsTable(cn.items, { heading: "Particulars", year: false })}
+${itemsTable(cn.items, { heading: "Particulars", year: cn.items.some((i: any) => i.fy_start) })}
 ${totalsBlock(cn, "Credit total")}
 ${remarks([`Reason: ${cn.reason}`, `This credit note reduces the amount due on bill ${cn.bill_no}.`])}
 ${signOff(org)}
-<p class="m foot">Issued by ${esc(cn.created_by_name)}. This is an automatic copy kept for backup; the original is in Billing Software.</p>`;
-  return page(`${cn.cn_no} - ${cn.client_name}`, body);
+<p class="m foot">Issued by ${esc(cn.created_by_name)}. This is an automatic copy kept for backup; the original is in the billing software.</p>`;
+  return page(org, `${cn.cn_no} - ${cn.client_name}`, body);
 }
 
 /** The acknowledgement receipt for one payment, as a self-contained page (the client-folder copy). */
@@ -205,6 +227,6 @@ ${remarks([
     r.notes ?? "",
   ])}
 ${signOff(org)}
-<p class="m foot">Recorded by ${esc(r.created_by_name)}. This is an automatic copy kept for backup; the original is in Billing Software.</p>`;
-  return page(`${r.receipt_no} - ${r.client_name}`, body);
+<p class="m foot">Recorded by ${esc(r.created_by_name)}. This is an automatic copy kept for backup; the original is in the billing software.</p>`;
+  return page(org, `${r.receipt_no} - ${r.client_name}`, body);
 }

@@ -10,6 +10,7 @@ import Sheet from "../components/Sheet";
 import StatusBadge from "../components/StatusBadge";
 import { useLoad, useLogoUrl } from "../hooks";
 import { amountInWords } from "../words";
+import YearInput, { YEAR_HINT, YearList } from "../components/YearInput";
 import { calculateTotals, formatDate, formatRupees, fyLabel, paiseToInput, rupeesToPaise, todayISO } from "../money";
 import type { Bill, Discount, HistoryEntry, Payment, PaymentMethod, Receipt, Settings } from "../types";
 
@@ -114,15 +115,16 @@ export default function BillView() {
 
       <div className="bill-layout">
         {/* ---------- The document, laid out like the firm's professional invoice, exactly as it prints ---------- */}
-        <article className="card paper invoice">
-          <header className="letterhead">
+        <article className={`card paper invoice${org && org.document_style !== "classic" ? ` ${org.document_style}` : ""}`}>
+          {org?.document_style === "letterhead" && <FirmLetterhead org={org} logoUrl={logoUrl} />}
+          <header className="letterhead" hidden={org?.document_style === "letterhead"}>
             {logoUrl && <img className="org-logo" src={logoUrl} alt="" />}
             <h1>{org?.org_name || "Invoice"}</h1>
             {org?.org_tagline && <div className="lh-tagline">{org.org_tagline}</div>}
             {org?.org_address && <div className="pre">{org.org_address}</div>}
-            {(org?.org_mobile || org?.org_gstin) && (
+            {org && (org.org_mobile || org.org_mobile2 || org.org_email || org.org_gstin) && (
               <div className="lh-contact">
-                {[org.org_mobile && `Mobile: ${org.org_mobile}`, org.org_gstin && `GSTIN: ${org.org_gstin}`].filter(Boolean).join("   ·   ")}
+                {[[org.org_mobile, org.org_mobile2].filter(Boolean).length > 0 && `Mobile: ${[org.org_mobile, org.org_mobile2].filter(Boolean).join(", ")}`, org.org_email && `Email: ${org.org_email}`, org.org_gstin && `GSTIN: ${org.org_gstin}`].filter(Boolean).join("   ·   ")}
               </div>
             )}
           </header>
@@ -181,7 +183,7 @@ export default function BillView() {
                         </div>
                       )}
                     </td>
-                    <td className="num">FY {i.fy_start}-{i.fy_start + 1}</td>
+                    <td className="num">{longYear(i.fy_start)}</td>
                     <td className="num">
                       <strong>{formatRupees(i.line_total_paise)}</strong>
                     </td>
@@ -198,6 +200,7 @@ export default function BillView() {
                   <tr>
                     <th style={{ width: "2.5rem" }}>Sr.</th>
                     <th>Paid on your behalf (no GST)</th>
+                    {b.items.some((i) => i.kind === "reimbursement" && i.fy_start !== null) && <th className="num">Year</th>}
                     <th className="num">Amount (₹)</th>
                   </tr>
                 </thead>
@@ -211,6 +214,7 @@ export default function BillView() {
                           <div className="item-title">{i.description}</div>
                           {i.details && <div className="item-text">{i.details}</div>}
                         </td>
+                        {b.items.some((x) => x.kind === "reimbursement" && x.fy_start !== null) && <td className="num">{longYear(i.fy_start)}</td>}
                         <td className="num">
                           <strong>{formatRupees(i.line_total_paise)}</strong>
                         </td>
@@ -288,6 +292,7 @@ export default function BillView() {
             </div>
           </footer>
           {org?.jurisdiction?.trim() && <div className="jurisdiction">Subject to {org.jurisdiction.trim()} jurisdiction.</div>}
+          {org?.document_style === "letterhead" && <FirmFooter org={org} />}
         </article>
 
         {/* ---------- Status and actions ---------- */}
@@ -576,6 +581,9 @@ export default function BillView() {
 
 type SettleAs = "credit_note" | "discount";
 
+/** 2025 -> "FY 2025-2026", as printed on the bill. */
+const longYear = (fy: number | null) => (fy === null ? "" : `FY ${fy}-${fy + 1}`);
+
 /** Last day a GST credit note can still reduce the GST of a financial year's bills: 30 November after it ends. */
 const creditNoteDeadline = (fyStart: number) => `${fyStart + 1}-11-30`;
 
@@ -788,6 +796,8 @@ interface CnLine {
   description: string;
   quantity: string;
   price: string;
+  /** Financial year; null = none, undefined = being typed. */
+  fy: number | null | undefined;
 }
 let cnKey = 1;
 
@@ -804,7 +814,7 @@ function CreditNoteSheet({ open, bill, onClose, onDone }: { open: boolean; bill:
     if (open) {
       setReason("");
       setCnDate(todayISO());
-      setLines([{ key: cnKey++, description: "", quantity: "1", price: "" }]);
+      setLines([{ key: cnKey++, description: "", quantity: "1", price: "", fy: bill.fy_start }]);
       setError("");
     }
   }
@@ -819,19 +829,21 @@ function CreditNoteSheet({ open, bill, onClose, onDone }: { open: boolean; bill:
   const update = (key: number, patch: Partial<CnLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   function copyItems() {
-    setLines(bill.items.map((i) => ({ key: cnKey++, description: i.description, quantity: String(i.quantity), price: paiseToInput(i.unit_price_paise) })));
+    setLines(bill.items.map((i) => ({ key: cnKey++, description: i.description, quantity: String(i.quantity), price: paiseToInput(i.unit_price_paise), fy: i.fy_start })));
   }
 
   async function submit() {
     const bad = parsed.findIndex((p) => !p.ok);
     if (bad >= 0) return setError(`Line ${bad + 1}: needs a description, a whole-number quantity and a valid price`);
+    const badYear = lines.findIndex((l) => l.fy === undefined);
+    if (badYear >= 0) return setError(`Line ${badYear + 1}: ${YEAR_HINT}, or leave it blank`);
     if (tooMuch) return setError(`A credit note can be for at most the unpaid balance (${formatRupees(bill.balance_paise)}).`);
     setBusy(true);
     setError("");
     try {
       const cn = await api<{ cn_no: string }>(`/bills/${bill.id}/credit-notes`, {
         method: "POST",
-        body: { reason, cn_date: cnDate, items: lines.map((l, i) => ({ description: l.description, quantity: parsed[i].quantity, unit_price_paise: parsed[i].unit_price_paise })) },
+        body: { reason, cn_date: cnDate, items: lines.map((l, i) => ({ description: l.description, quantity: parsed[i].quantity, unit_price_paise: parsed[i].unit_price_paise, fy_start: l.fy })) },
       });
       onDone(cn.cn_no);
     } catch (e) {
@@ -871,11 +883,13 @@ function CreditNoteSheet({ open, bill, onClose, onDone }: { open: boolean; bill:
           Copy the bill's items
         </button>
       </div>
+      <YearList />
       <div className="table-wrap">
         <table className="items-table">
           <thead>
             <tr>
               <th>Description</th>
+              <th style={{ width: 110 }}>FY</th>
               <th style={{ width: 80 }}>Qty</th>
               <th style={{ width: 130 }}>Price (₹)</th>
               <th className="num">Amount</th>
@@ -887,6 +901,9 @@ function CreditNoteSheet({ open, bill, onClose, onDone }: { open: boolean; bill:
               <tr key={l.key} className="item-main">
                 <td data-label="Description">
                   <input aria-label={`Description for line ${i + 1}`} maxLength={300} value={l.description} onChange={(e) => update(l.key, { description: e.target.value })} />
+                </td>
+                <td data-label="FY">
+                  <YearInput optional aria-label={`Financial year for line ${i + 1}`} value={l.fy} onChange={(fy) => update(l.key, { fy })} />
                 </td>
                 <td data-label="Qty">
                   <input aria-label={`Quantity for line ${i + 1}`} inputMode="numeric" maxLength={6} value={l.quantity} onChange={(e) => update(l.key, { quantity: e.target.value })} />
@@ -907,7 +924,7 @@ function CreditNoteSheet({ open, bill, onClose, onDone }: { open: boolean; bill:
           </tbody>
         </table>
       </div>
-      <button type="button" style={{ marginTop: "0.6rem" }} onClick={() => setLines((ls) => [...ls, { key: cnKey++, description: "", quantity: "1", price: "" }])}>
+      <button type="button" style={{ marginTop: "0.6rem" }} onClick={() => setLines((ls) => [...ls, { key: cnKey++, description: "", quantity: "1", price: "", fy: bill.fy_start }])}>
         <Icon name="plus" />
         Add line
       </button>
@@ -1003,6 +1020,33 @@ function VoidSheet({ open, payment, onClose, onDone }: { open: boolean; payment:
 }
 
 /* ====================================================================== */
+
+const spaced = (m: string) => `+91 ${m.slice(0, 5)} ${m.slice(5)}`;
+
+/** The firm's own letterhead at the top of the bill, as on the PDF. */
+function FirmLetterhead({ org, logoUrl }: { org: Settings; logoUrl: string | null }) {
+  return (
+    <header className="own-letterhead">
+      <div>
+        <strong>{[org.org_mobile, org.org_mobile2].filter(Boolean).map(spaced).join("  |  ")}</strong>
+        <div className="pre">{org.org_address}</div>
+        <div>{org.org_email}</div>
+        {org.org_gstin && <strong>GSTIN: {org.org_gstin}</strong>}
+      </div>
+      {logoUrl ? <img src={logoUrl} alt={org.org_name} /> : <h1>{org.org_name}</h1>}
+    </header>
+  );
+}
+
+/** The firm's registration line at the foot of the bill, in the letterhead style. */
+function FirmFooter({ org }: { org: Settings }) {
+  return (
+    <footer className="own-footer">
+      <strong>{[org.org_name.toUpperCase(), org.org_registration].filter(Boolean).join(" | ")}</strong>
+      {org.org_address && <div>Regd. office: {org.org_address.replace(/\s*\n\s*/g, " ")}</div>}
+    </footer>
+  );
+}
 
 function WhatsAppSheet({ open, bill, org, onClose }: { open: boolean; bill: Bill; org: Settings | null; onClose: () => void }) {
   const [error, setError] = useState("");

@@ -198,7 +198,7 @@ export async function getCreditNote(q: Queryable, id: number) {
   if (!cn) return null;
   const items = (
     await q.query(
-      `SELECT id, description, details, quantity, unit_price_paise, line_total_paise
+      `SELECT id, description, details, quantity, unit_price_paise, line_total_paise, fy_start
        FROM credit_note_items WHERE credit_note_id = $1 ORDER BY id`,
       [id],
     )

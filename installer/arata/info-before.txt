@@ -1,0 +1,22 @@
+WELCOME TO ARATA BILLING
+========================
+
+This puts the billing and payroll software of Arata Associates LLP on this computer.
+It takes about five minutes. You will be asked three things:
+
+  1. Where to keep the client folders      (just press Next if you are not sure)
+  2. Your name and a username              ("admin" is already filled in)
+  3. A password                            (at least 8 characters; write it down)
+
+
+GOOD TO KNOW
+------------
+ * If "Billing Software" is already on this computer, it is not touched. This is a separate copy
+   with its own clients, bills and backups.
+ * Install it on one computer only, the one that stays on during office hours. Other computers
+   in the office open it in their web browser. Reminder emails go out only while it is on.
+ * You need Windows 10 or 11, and about 500 MB of free space.
+ * Do not open it to the internet. Salaries and PANs are kept in it.
+ * The firm's name and logo are already in it. You type the address, phone numbers and email after
+   logging in, so keep the letterhead at hand.
+ * To update later, just run the newer setup file. It asks nothing and keeps your data.

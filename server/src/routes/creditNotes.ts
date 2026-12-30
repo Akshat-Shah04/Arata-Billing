@@ -72,9 +72,9 @@ export function creditNoteRoutes(db: Db, files: ClientFiles): Router {
       ).rows[0];
       for (const i of input.items) {
         await q.query(
-          `INSERT INTO credit_note_items (credit_note_id, description, details, quantity, unit_price_paise, line_total_paise)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [cn.id, i.description, i.details, i.quantity, i.unit_price_paise, i.quantity * i.unit_price_paise],
+          `INSERT INTO credit_note_items (credit_note_id, description, details, quantity, unit_price_paise, line_total_paise, fy_start)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [cn.id, i.description, i.details, i.quantity, i.unit_price_paise, i.quantity * i.unit_price_paise, i.fy_start ?? null],
         );
       }
       await addHistory(q, {

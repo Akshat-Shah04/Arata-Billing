@@ -6,7 +6,7 @@ import Message from "../components/Message";
 import ThemeToggle from "../components/ThemeToggle";
 
 export default function Login() {
-  const { login } = useAuth();
+  const { app, login } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -31,8 +31,8 @@ export default function Login() {
       </div>
       <div className="card login-card">
         <BrandMark size={64} />
-        <h1>Billing Software</h1>
-        <p className="lede">Log in with the account your administrator created for you.</p>
+        <h1>{app.name}</h1>
+        <p className="lede">{app.single_admin ? "Log in as the administrator." : "Log in with the account your administrator created for you."}</p>
         <form onSubmit={submit}>
           {error && <Message kind="error">{error}</Message>}
           <div className="field" style={{ marginBottom: "0.85rem" }}>

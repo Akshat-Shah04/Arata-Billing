@@ -193,7 +193,7 @@ export function createClientFiles(db: Db, dir: string | null): ClientFiles {
       "CLIENT DETAILS",
       "==============",
       `Name:         ${client.name}`,
-      `Status:       ${client.is_deleted ? "DELETED in Billing Software (kept here as a record)" : "Active"}`,
+      `Status:       ${client.is_deleted ? "DELETED in the billing software (kept here as a record)" : "Active"}`,
       `Mobile:       ${client.phone ?? ""}`,
       `File No.:     ${client.file_no ?? ""}`,
       `Email:        ${client.email ?? ""}`,

@@ -62,12 +62,19 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          if ("$env:RELEASE_TAG") { $v = "$env:RELEASE_TAG".TrimStart("v") } else { $v = "0.0.0-dev" }
+          if ("$env:RELEASE_TAG") {
+            $v = "$env:RELEASE_TAG".TrimStart("v")
+            # The program shows the version in package.json, so the installer must carry the same one.
+            foreach ($part in "server", "client") {
+              $own = (Get-Content "$part/package.json" -Raw | ConvertFrom-Json).version
+              if ($own -ne $v) { throw "The tag is $v but $part/package.json says $own. Change the version there first (npm version $v --no-git-tag-version)." }
+            }
+          } else { $v = "0.0.0-dev" }
           "value=$v" >> $env:GITHUB_OUTPUT
 
       - name: Build the app and gather Node.js and the service wrapper
         shell: pwsh
-        run: ./installer/build.ps1
+        run: ./installer/build.ps1 -Edition Standard
 
       - name: Install Inno Setup
         shell: pwsh
@@ -79,12 +86,21 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.version.outputs.value }}" installer\billing.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
-      - name: Create a checksum file
+      # The separate copy for Arata Associates LLP, from the same code.
+      - name: Build and compile the Arata edition
         shell: pwsh
         run: |
-          $f = Get-ChildItem installer\output\BillingSoftware-Setup-*.exe
-          $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
-          "$h  $($f.Name)" | Out-File -Encoding ascii "$($f.FullName).sha256"
+          ./installer/build.ps1 -Edition Arata
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.version.outputs.value }}" "/DEdition=Arata" installer\billing.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Create the checksum files
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem installer\output\*-Setup-*.exe) {
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($f.Name)" | Out-File -Encoding ascii "$($f.FullName).sha256"
+          }
 
       - uses: actions/upload-artifact@v4
         with:

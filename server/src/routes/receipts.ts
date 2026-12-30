@@ -48,7 +48,7 @@ export function receiptRoutes(db: Db, mailer: Mailer): Router {
   }
   async function pdfOf(r: Receipt) {
     const [org, logo] = await Promise.all([loadSettings(db), loadLogo(db)]);
-    return { org, pdf: await renderReceiptPdf(r, org, logo ? { contentType: logo.contentType, data: logo.data } : null) };
+    return { org, pdf: await renderReceiptPdf(r, org, logo) };
   }
 
   router.get("/payments/:id/receipt", async (req, res) => {

@@ -1,0 +1,26 @@
+WHAT HAPPENS NEXT
+=================
+
+Press Next, then Finish. Your browser opens the login page.
+
+Log in, and the Setup page shows what is still needed, one step at a time:
+
+  1. Your firm's details      Type the address, phone numbers, email and who signs. The name and
+                              logo are there already
+  2. Where clients pay you    UPI ID or bank account
+  3. Your own email           So that "Forgot password" can reach you
+  4. Sending emails           It takes you through making a Gmail app password, and sends a test
+  5. A second backup copy     A pen drive, or a OneDrive or Google Drive folder
+
+Until these are done, a message at the top of every page says what is missing. Press
+"Check everything" on the Setup page at any time to try out email and backups.
+
+
+IF SOMETHING GOES WRONG LATER
+-----------------------------
+ * The page does not open: restart the computer and wait two minutes.
+ * You forgot the password: press "Forgot password" on the login page and a link is emailed to you.
+   No email? On this computer open the Start menu, Arata Billing, "Reset administrator password".
+ * To bring back a backup, open Command Prompt as administrator and run, with the real file name:
+
+   "C:\Program Files\Arata Billing\tools\restore.cmd" "C:\ProgramData\ArataBilling\backups\billing-YYYYMMDD-HHMMSS.tar.gz"

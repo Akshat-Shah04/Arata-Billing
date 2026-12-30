@@ -26,7 +26,34 @@ function loadJwtSecret(): string {
   return "dev-only-change-me";
 }
 
+const on = (v: string | undefined) => v === "true" || v === "1";
+
+/**
+ * "classic": centred heading, black on white. "royal": the same in royal blue on ivory with a gold rule.
+ * "letterhead": the firm's printed letterhead (contact details left, logo right, watermark, registration line at the foot).
+ */
+export const DOCUMENT_STYLES = ["classic", "royal", "letterhead"] as const;
+export type DocumentStyle = (typeof DOCUMENT_STYLES)[number];
+
+export interface AppOptions {
+  /** The name on the login page, the menu and the browser tab. */
+  name: string;
+  /** One administrator account and no staff accounts: only the first administrator can log in, and no account can be added. */
+  singleAdmin: boolean;
+  /** Payroll (employees, salaries, partners' remuneration) is shown and available. */
+  payroll: boolean;
+  /** How bills look until an administrator chooses in Settings. */
+  documentStyle: DocumentStyle;
+}
+
 export const config = {
+  // What differs between one installed copy and another. The installer writes these for each firm's edition.
+  app: {
+    name: process.env.APP_NAME?.trim() || "Billing Software",
+    singleAdmin: on(process.env.SINGLE_ADMIN),
+    payroll: on(process.env.PAYROLL),
+    documentStyle: DOCUMENT_STYLES.find((d) => d === process.env.DOCUMENT_STYLE) ?? "classic",
+  } as AppOptions,
   port: Number(process.env.PORT ?? 4000),
   databaseUrl: process.env.DATABASE_URL ?? "pglite:./.data",
   dataDir,
@@ -36,6 +63,8 @@ export const config = {
     : process.env.CLIENT_FILES_DIR || (dataDir ? path.join(dataDir, "ClientFiles") : path.resolve("client-files")),
   // Where database backups are written first (then copied to the second location chosen in Settings).
   backupDir: isTest ? null : process.env.BACKUP_DIR || (dataDir ? path.join(dataDir, "backups") : path.resolve("backups")),
+  // A folder with the firm's logo.svg, mark.svg and firm.json, put there by its own edition's installer. Used until others are uploaded.
+  brandDir: process.env.BRAND_DIR || null,
   jwtSecret: loadJwtSecret(),
   jwtExpiresIn: "8h" as const,
 };

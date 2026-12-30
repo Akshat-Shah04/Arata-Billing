@@ -261,7 +261,7 @@ describe("forgot password (administrators, by email)", () => {
     expect((await api.post("/api/auth/forgot").send({ login: "boss@example.com" })).body).toEqual({ ok: true });
     await waitForMail(1);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: "boss@example.com", subject: "Reset your Billing Software password" });
+    expect(sent[0]).toMatchObject({ to: "boss@example.com", subject: "Reset your billing software password" });
     const token = /reset-password\?token=([\w-]+)/.exec(sent[0].text)![1];
     expect(sent[0].text).toContain(`http://OFFICE-PC:4000/reset-password?token=${token}`);
 

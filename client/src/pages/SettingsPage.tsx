@@ -1,5 +1,9 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, apiUpload } from "../api";
+import { useAuth } from "../auth";
+import AccountCard from "../components/AccountCard";
+import BrandMark from "../components/BrandMark";
 import Icon from "../components/Icon";
 import MailSettings from "../components/MailSettings";
 import Message from "../components/Message";
@@ -32,6 +36,7 @@ interface FilesStatus {
 }
 
 export default function SettingsPage() {
+  const { setMark } = useAuth();
   const [form, setForm] = useState<Settings | null>(null);
   const [rate, setRate] = useState("18");
   const [terms, setTerms] = useState("15");
@@ -81,8 +86,28 @@ export default function SettingsPage() {
     setLogoError("");
     try {
       const s = await apiUpload<Settings>("/settings/logo", await prepareLogo(file));
-      setForm((f) => (f ? { ...f, has_logo: s.has_logo, logo_version: s.logo_version } : f));
+      setForm((f) => (f ? { ...f, has_logo: s.has_logo, logo_built_in: s.logo_built_in, logo_version: s.logo_version } : f));
       setLogoMsg("Logo saved. It now appears on every bill.");
+    } catch (err) {
+      setLogoError((err as Error).message);
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  // The small mark, for the menu, the browser tab and the letterhead's watermark. Saved the moment it is chosen.
+  async function chooseMark(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setLogoBusy(true);
+    setLogoMsg("");
+    setLogoError("");
+    try {
+      const s = await apiUpload<Settings>("/settings/mark", await prepareLogo(file));
+      setForm((f) => (f ? { ...f, has_mark: s.has_mark, mark_version: s.mark_version } : f));
+      setMark(s.mark_version);
+      setLogoMsg("Mark saved.");
     } catch (err) {
       setLogoError((err as Error).message);
     } finally {
@@ -97,7 +122,7 @@ export default function SettingsPage() {
     setLogoError("");
     try {
       const s = await api<Settings>("/settings/logo", { method: "DELETE" });
-      setForm((f) => (f ? { ...f, has_logo: s.has_logo, logo_version: s.logo_version } : f));
+      setForm((f) => (f ? { ...f, has_logo: s.has_logo, logo_built_in: s.logo_built_in, logo_version: s.logo_version } : f));
       setLogoMsg("Logo removed.");
     } catch (err) {
       setLogoError((err as Error).message);
@@ -185,6 +210,10 @@ export default function SettingsPage() {
     <>
       <form onSubmit={save}>
         <PageHeader title="Settings" subtitle="Your firm's details, what prints on bills, and backups.">
+          <Link to="/setup" className="btn">
+            <Icon name="check" />
+            Setup check
+          </Link>
           <button className="primary" disabled={saving}>
             {saving ? "Saving…" : "Save changes"}
           </button>
@@ -210,7 +239,7 @@ export default function SettingsPage() {
           </div>
           <div className="field" style={{ marginTop: ".85rem" }}>
             <label htmlFor="o-addr">Address</label>
-            <textarea id="o-addr" rows={2} maxLength={300} value={form.org_address} onChange={(e) => setForm({ ...form, org_address: e.target.value })} />
+            <textarea id="o-addr" rows={3} maxLength={300} value={form.org_address} onChange={(e) => setForm({ ...form, org_address: e.target.value })} />
           </div>
           <div className="grid two" style={{ marginTop: ".85rem" }}>
             <div className="field">
@@ -220,11 +249,24 @@ export default function SettingsPage() {
                 type="tel"
                 inputMode="numeric"
                 maxLength={10}
-                placeholder="10 digits, e.g. 9825176666"
+                placeholder="10 digits, e.g. 9825012345"
                 value={form.org_mobile}
                 onChange={(e) => setForm({ ...form, org_mobile: e.target.value.replace(/\D/g, "").slice(0, 10) })}
               />
               {form.org_mobile && form.org_mobile.length !== 10 && <div className="hint">{10 - form.org_mobile.length} more digits needed</div>}
+            </div>
+            <div className="field">
+              <label htmlFor="o-mobile2">Second mobile number (optional)</label>
+              <input id="o-mobile2" type="tel" inputMode="numeric" maxLength={10} value={form.org_mobile2} onChange={(e) => setForm({ ...form, org_mobile2: e.target.value.replace(/\D/g, "").slice(0, 10) })} />
+            </div>
+            <div className="field">
+              <label htmlFor="o-email">Firm email</label>
+              <input id="o-email" type="email" maxLength={150} placeholder="office@yourfirm.in" value={form.org_email} onChange={(e) => setForm({ ...form, org_email: e.target.value.trim() })} />
+            </div>
+            <div className="field">
+              <label htmlFor="o-reg">Registration line</label>
+              <input id="o-reg" maxLength={200} placeholder="e.g. LLPIN: AAA-0000 | Registered with limited liability" value={form.org_registration} onChange={(e) => setForm({ ...form, org_registration: e.target.value })} />
+              <div className="hint">Printed at the foot of the letterhead style, after the firm name.</div>
             </div>
             <div className="field">
               <label htmlFor="o-state">State (with GST state code)</label>
@@ -259,12 +301,20 @@ export default function SettingsPage() {
                     aria-label="Choose logo file"
                   />
                 </label>
-                {form.has_logo && (
+                {form.has_logo && !form.logo_built_in && (
                   <button type="button" className="danger" onClick={removeLogo} disabled={logoBusy}>
                     Remove
                   </button>
                 )}
               </div>
+            </div>
+            <div className="row" style={{ marginTop: "0.9rem" }}>
+              <BrandMark size={44} />
+              <label className="btn" style={{ margin: 0, cursor: logoBusy ? "wait" : "pointer", color: "var(--text)", font: "var(--t-callout)", fontWeight: 500 }}>
+                  {form.has_mark ? "Change mark…" : "Upload small mark…"}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseMark} disabled={logoBusy} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} aria-label="Choose mark file" />
+                </label>
+              <span className="muted small">A square symbol for the menu, the browser tab and the letterhead’s watermark.</span>
             </div>
           </div>
         </div>
@@ -282,6 +332,14 @@ export default function SettingsPage() {
               <label htmlFor="o-cc">WhatsApp country code</label>
               <input id="o-cc" inputMode="numeric" maxLength={4} value={form.default_country_code} onChange={(e) => setForm({ ...form, default_country_code: e.target.value.replace(/\D/g, "") })} />
               <div className="hint">Added in front of 10-digit phone numbers. 91 is India.</div>
+            </div>
+            <div className="field">
+              <label htmlFor="o-style">Look of bills and receipts</label>
+              <select id="o-style" value={form.document_style} onChange={(e) => setForm({ ...form, document_style: e.target.value as Settings["document_style"] })}>
+                <option value="letterhead">Your letterhead (logo at the right)</option>
+                <option value="royal">Royal blue on ivory</option>
+                <option value="classic">Black on white</option>
+              </select>
             </div>
           </div>
           <div style={{ marginTop: "1.1rem", paddingTop: "1rem", borderTop: "0.5px solid var(--separator)" }}>
@@ -322,6 +380,7 @@ export default function SettingsPage() {
         <p className="section-foot">Anything left empty is not printed. If everything is empty, bills show no payment section.</p>
       </form>
 
+      <AccountCard />
       <MailSettings />
 
       {backup && (
@@ -360,7 +419,7 @@ export default function SettingsPage() {
                       {backupBusy === "save" ? "Checking…" : "Save"}
                     </button>
                   </div>
-                  <div className="hint">A full folder path on the computer running Billing Software. Leave empty and save to turn the second copy off.</div>
+                  <div className="hint">A full folder path on the computer this software is installed on. Leave empty and save to turn the second copy off.</div>
                 </div>
                 <button type="button" style={{ marginTop: "1rem" }} onClick={runBackup} disabled={backupBusy !== "" || backup.running}>
                   <Icon name="backup" />

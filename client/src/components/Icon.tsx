@@ -34,6 +34,18 @@ const PATHS = {
       <circle cx="12" cy="12" r="6.6" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
+      <path d="M10 21h4" />
+    </>
+  ),
+  payroll: (
+    <>
+      <rect x="3" y="6" width="18" height="12.5" rx="2.5" />
+      <path d="M9 10h6M9 12.5h6M10 10c3.5 0 3.5 4.5 0 4.5l3.5 2" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   report: (
     <>

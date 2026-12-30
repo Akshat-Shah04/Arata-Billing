@@ -169,7 +169,8 @@ server with production dependencies, the built React app and WinSW (which runs t
 The wizard shows an information page, asks for the port, the client-folder location and the first administrator, shows a full
 summary, then: writes `server\.env`, creates the administrator (the password goes through a temporary file, never a command
 line), adds a firewall rule for private and domain networks, installs and starts the service, and creates shortcuts.
-Re-running it upgrades in place and keeps all data. The uninstaller asks before deleting data, and never deletes client folders.
+Re-running it upgrades in place and keeps all data; the server copies the database (`before-update-*.tar.gz`) before it applies new
+migrations. The Arata edition skips its questions on an update. The uninstaller asks before deleting data, and never deletes client folders.
 
 `installer/build.ps1` assembles the pieces into `installer/staging` (options: `-NodeExe` to use an existing `node.exe`,
 `-SkipService` to skip the WinSW download). `.github/workflows/release.yml` runs the tests, builds, compiles the installer
