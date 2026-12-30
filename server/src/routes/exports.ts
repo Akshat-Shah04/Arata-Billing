@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { Db } from "../db/index.js";
 import { BILL_LIST_COLUMNS, billFilterSql, withSettlement } from "../lib/billData.js";
-import { rupees, text, toCsv } from "../lib/csv.js";
+import { rupees, text, sendCsv } from "../lib/csv.js";
 import { HttpError } from "../lib/errors.js";
 import { METHOD_LABELS, fyLabelOf, safeFileName, type PaymentMethod } from "../lib/format.js";
 import { likePattern } from "../lib/paging.js";
@@ -9,12 +9,6 @@ import { likePattern } from "../lib/paging.js";
 const stateText = (b: { state: string; part_paid: boolean }) =>
   b.state === "cancelled" ? "Cancelled" : b.state === "paid" ? "Paid" : b.state === "credited" ? "Credited" : b.state === "written_off" ? "Written off" : b.part_paid ? "Part paid" : "Unpaid";
 
-function sendCsv(res: import("express").Response, filename: string, rows: string[][]) {
-  res
-    .set("Content-Type", "text/csv; charset=utf-8")
-    .set("Content-Disposition", `attachment; filename="${filename.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`)
-    .send(toCsv(rows));
-}
 
 function readFy(value: unknown): number | null {
   if (!value) return null;

@@ -13,6 +13,7 @@ import { LINE_COLUMNS, advancesOf, cutsAbsence, getPayroll, monthEnd, monthLabel
 import { leaveBalance } from "../lib/leave.js";
 import { payrollXlsx } from "../lib/payrollXlsx.js";
 import { PARTNER_TDS, partnerRemunerationLimit, partnerTds } from "../lib/tax.js";
+import { signed } from "../lib/signature.js";
 import { loadLogo, loadSettings } from "./settings.js";
 
 const MAX = 100_000_000_00; // ten crore rupees: a typing slip, not a salary
@@ -394,7 +395,7 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   async function payslip(id: number, locked = false) {
     const l = await line(id);
     const [org, logo] = await Promise.all([loadSettings(db), loadLogo(db)]);
-    return { l, org, pdf: await renderPayslipPdf(l, org, logo, locked && l.born_on ? l.born_on.split("-").reverse().join("") : null), name: `Payslip ${safeFileName(monthLabel(l.month))} - ${safeFileName(l.employee_name)}.pdf` };
+    return { l, org, pdf: await renderPayslipPdf(l, await signed(db, org, { kind: "payslip", no: l.month, name: l.employee_name, on: monthEnd(l.month), paise: l.net_paise }), logo, locked && l.born_on ? l.born_on.split("-").reverse().join("") : null), name: `Payslip ${safeFileName(monthLabel(l.month))} - ${safeFileName(l.employee_name)}.pdf` };
   }
 
   router.get("/lines/:id/payslip.pdf", async (req, res) => {

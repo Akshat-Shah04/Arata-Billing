@@ -65,6 +65,8 @@ export const config = {
   backupDir: isTest ? null : process.env.BACKUP_DIR || (dataDir ? path.join(dataDir, "backups") : path.resolve("backups")),
   // A folder with the firm's logo.svg, mark.svg and firm.json, put there by its own edition's installer. Used until others are uploaded.
   brandDir: process.env.BRAND_DIR || null,
+  // Address of a small public file with the newest version's number (lib/updates.ts). Empty: the software does not look.
+  updateUrl: process.env.UPDATE_URL?.trim() || null,
   jwtSecret: loadJwtSecret(),
   jwtExpiresIn: "8h" as const,
 };

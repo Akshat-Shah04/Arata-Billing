@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
+import { logActivity } from "../lib/activity.js";
 import { HttpError } from "../lib/errors.js";
 import type { Mailer } from "../lib/mailer.js";
 import { optionalText } from "../lib/paging.js";
@@ -80,6 +81,7 @@ export function authRoutes(db: Db, mailer: Mailer, singleAdmin = false): Router 
     const { token, password } = resetSchema.parse(req.body);
     const { username } = await completeReset(db, token, password);
     failures.forEach((_v, k) => k.endsWith(`|${username}`) && failures.delete(k)); // a fresh start after a reset
+    await logActivity(db, null, "Password changed by the reset link", `User name ${username}`);
     res.json({ ok: true, username });
   });
 
@@ -97,11 +99,13 @@ export function authRoutes(db: Db, mailer: Mailer, singleAdmin = false): Router 
     const ok = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok || !user.is_active) {
       recordFailure(key);
+      await logActivity(db, null, "Wrong password at login", `User name ${name.slice(0, 60)}`);
       throw new HttpError(401, "Incorrect username or password");
     }
     if (singleAdmin && user.id !== (await soleAdminId(db))) throw new HttpError(403, "Only the administrator can log in to this software");
     failures.delete(key);
     const authUser: AuthUser = { id: user.id, username: user.username, full_name: user.full_name, role: user.role };
+    await logActivity(db, authUser, "Logged in");
     res.json({ token: signToken(authUser), user: authUser });
   });
 

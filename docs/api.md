@@ -277,6 +277,26 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `GET /api/backup/status` | Last backup, second location, last error. |
 | `PUT /api/backup/location` | `{ copy_dir }`: the second backup location. |
 | `POST /api/backup/run` | Back up now. |
+| `PUT /api/backup/password` | `{ new_password, password }`: lock backups. `password` is the login password. |
+| `POST /api/backup/password/off` | `{ password }`: stop locking new backups. |
+| `GET /api/backup/files` | Backups in both places. |
+| `PUT /api/backup/upload` | A backup file from elsewhere, as the request body. |
+| `POST /api/backup/check` | `{ place, name, backup_password? }`: what it holds. |
+| `POST /api/backup/restore` | `{ place, name, backup_password?, password }`: put it in place of the present data, which is saved first. |
+
+## Signature, activity log, new version (admin)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/signature` | Whether one is saved, and where it prints. Never the picture. |
+| `PUT /api/signature` | `{ image: base64 of a PNG or JPEG, password }` |
+| `POST /api/signature/view` | `{ password }`: the picture, to look at. |
+| `POST /api/signature/remove` | `{ password }` |
+| `PUT /api/signature/where` | `{ where: ["bill", "credit_note", "receipt", "statement", "payslip"] }` |
+| `GET /api/signature/check` | `?no=&code=`: is this bill, credit note or receipt genuine? |
+| `GET /api/activity` | Who did what, newest first. `?q=&from=&to=&page=` |
+| `GET /api/activity.csv` | The same for Excel. |
+| `GET /api/update` | Is a newer version out? `?now=1` looks again. |
 
 ## Advances, repeat bills, TDS, dues by age
 

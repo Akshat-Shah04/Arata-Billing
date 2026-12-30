@@ -1,3 +1,4 @@
+import { logActivity } from "./activity.js";
 import type { Db, Queryable } from "../db/index.js";
 import type { ClientFiles } from "./clientFiles.js";
 import { createBill } from "./createBill.js";
@@ -59,7 +60,10 @@ export async function runRepeats(db: Db, files: ClientFiles, today: string = tod
           // Locked and read again, so two runs at the same moment can never make the same bill twice.
           await q.query("SELECT 1 FROM repeat_bills WHERE id = $1 FOR UPDATE", [id]);
           const r = (await q.query<RepeatBill>(`SELECT ${REPEAT_COLUMNS} FROM repeat_bills r JOIN clients c ON c.id = r.client_id WHERE r.id = $1 AND r.active AND r.automatic AND r.next_on <= $2::date`, [id, today])).rows[0];
-          return r ? makeNext(q, r, r.created_by) : null;
+          if (!r) return null;
+          const made = await makeNext(q, r, r.created_by);
+          await logActivity(q, null, "Repeat bill made by itself", (await q.query<{ d: string }>("SELECT 'Bill ' || b.bill_no || ', ' || c.name AS d FROM bills b JOIN clients c ON c.id = b.client_id WHERE b.id = $1", [made])).rows[0].d);
+          return made;
         });
         if (bill === null) break;
         result.made++;

@@ -8,6 +8,7 @@ import { METHOD_LABELS, money, prettyDate, safeFileName, type PaymentMethod } fr
 import { addHistory } from "../lib/history.js";
 import type { Mailer } from "../lib/mailer.js";
 import { getReceipt, receivedHow, type Receipt } from "../lib/receipt.js";
+import { signed } from "../lib/signature.js";
 import { loadLogo, loadSettings, type Settings } from "./settings.js";
 
 const emailSchema = z.object({
@@ -48,7 +49,7 @@ export function receiptRoutes(db: Db, mailer: Mailer): Router {
   }
   async function pdfOf(r: Receipt) {
     const [org, logo] = await Promise.all([loadSettings(db), loadLogo(db)]);
-    return { org, pdf: await renderReceiptPdf(r, org, logo) };
+    return { org, pdf: await renderReceiptPdf(r, await signed(db, org, r.voided_at ? null : { kind: "receipt", no: r.receipt_no, name: r.client_name, on: r.paid_on, paise: r.amount_paise }), logo) };
   }
 
   router.get("/payments/:id/receipt", async (req, res) => {

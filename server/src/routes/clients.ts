@@ -107,9 +107,10 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
 
   // Soft delete: the row stays so old bills still point at a real client.
   router.delete("/:id", async (req, res) => {
-    const { rowCount } = await db.query("UPDATE clients SET is_deleted = TRUE, updated_at = now() WHERE id = $1", [
+    const { rowCount, rows } = await db.query<{ name: string }>("UPDATE clients SET is_deleted = TRUE, updated_at = now() WHERE id = $1 RETURNING name", [
       Number(req.params.id),
     ]);
+    req.logDetail = rows[0]?.name;
     if (!rowCount) throw new HttpError(404, "Client not found");
     await files.syncClient(Number(req.params.id)); // the folder stays; its details file now says "DELETED"
     res.status(204).end();

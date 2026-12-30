@@ -23,3 +23,10 @@ const quote = (cell: string) => (/[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, 
 export function toCsv(rows: string[][]): string {
   return `﻿${rows.map((r) => r.map(quote).join(",")).join("\r\n")}\r\n`;
 }
+
+export function sendCsv(res: import("express").Response, filename: string, rows: string[][]) {
+  res
+    .set("Content-Type", "text/csv; charset=utf-8")
+    .set("Content-Disposition", `attachment; filename="${filename.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(filename)}`)
+    .send(toCsv(rows));
+}

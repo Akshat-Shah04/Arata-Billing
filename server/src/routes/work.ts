@@ -139,8 +139,9 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     res.json(await oneTask(db, id));
   });
   router.delete("/work/:id", async (req, res) => {
-    const r = await db.query("UPDATE tasks SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL", [Number(req.params.id)]);
+    const r = await db.query<{ title: string; name: string }>("UPDATE tasks t SET deleted_at = now() FROM clients c WHERE c.id = t.client_id AND t.id = $1 AND t.deleted_at IS NULL RETURNING t.title, c.name", [Number(req.params.id)]);
     if (!r.rowCount) throw new HttpError(404, "That work was not found");
+    req.logDetail = `${r.rows[0].title}, ${r.rows[0].name}`;
     res.status(204).end();
   });
 

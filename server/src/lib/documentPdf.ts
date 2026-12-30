@@ -409,17 +409,20 @@ function remarks(pen: Pen, lines: string[]) {
  * (The jurisdiction line goes in the footer of the last page, so this block stays compact.)
  */
 function signOff(pen: Pen, org: Settings) {
-  pen.ensure(66);
+  const sign = org.signature;
+  pen.ensure(sign ? 92 : 66);
   pen.y += 2;
   const right = PAGE.width - PAGE.margin;
   const top = pen.y;
   pen.draw(`For, ${org.org_name || "the firm"}`, right, top, { size: 10, bold: true, align: "right" });
-  const signY = top + 36; // room for the signature
+  const signY = top + (sign ? 56 : 36); // room for the signature
+  if (sign) pen.doc.image(sign.data, right - 165, top + 14, { fit: [165, 36], align: "right", valign: "bottom" });
   pen.rule(signY - 4, right - 170, right, BOX, 0.7);
   pen.draw(org.signatory_name || "Authorised Signatory", right, signY, { size: 9.5, bold: !!org.signatory_name, align: "right" });
   if (org.signatory_name) pen.draw("Authorised Signatory", right, signY + 13, { size: 8, color: MUTED, align: "right" });
   if (org.org_state) pen.draw(`State: ${org.org_state}`, PAGE.margin, signY, { size: 9.5, bold: true });
-  pen.y = signY + 26;
+  if (sign) pen.draw(`Check code ${sign.code}`, right, signY + (org.signatory_name ? 24 : 13), { size: 7.5, color: MUTED, align: "right" });
+  pen.y = signY + (sign ? 36 : 26);
 }
 
 function totals(pen: Pen, rows: { label: string; value: string; strong?: boolean; color?: string }[]) {
@@ -538,7 +541,7 @@ function build(
 ): Promise<Buffer> {
   setLayout(layout);
   setStyle(org.document_style);
-  const doc = new PDFDocument({ ...(password ? { userPassword: password, ownerPassword: randomBytes(24).toString("hex"), pdfVersion: "1.7" as const, permissions: { printing: "highResolution" as const, copying: true } } : {}), size: "A4", layout, margin: PAGE.margin, bufferPages: true, info: { Title: title, Author: org.org_name || "Billing Software" } });
+  const doc = new PDFDocument({ ...(password || org.signature ? { ...(password ? { userPassword: password } : {}), ownerPassword: randomBytes(24).toString("hex"), pdfVersion: "1.7" as const, permissions: { printing: "highResolution" as const, copying: true, modifying: false, annotating: false, fillingForms: false, contentAccessibility: true, documentAssembly: false } } : {}), size: "A4", layout, margin: PAGE.margin, bufferPages: true, info: { Title: title, Author: org.org_name || "Billing Software" } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve, reject) => {

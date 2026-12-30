@@ -9,6 +9,7 @@ import { HttpError } from "../lib/errors.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { optionalText } from "../lib/paging.js";
 import { readShapes, type Picture } from "../lib/picture.js";
+import type { Signature } from "../lib/signature.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 export interface Settings {
@@ -46,6 +47,8 @@ export interface Settings {
   default_country_code: string;
   /** How bills, receipts and statements look. */
   document_style: DocumentStyle;
+  /** Only while a signed PDF is being drawn (lib/signature.ts). */
+  signature?: Signature;
 }
 
 const TEXT_KEYS = [

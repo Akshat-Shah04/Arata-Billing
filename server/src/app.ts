@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express from "express";
 import { config, type AppOptions } from "./config.js";
+import { recordActivity } from "./lib/activity.js";
 import type { Db } from "./db/index.js";
 import { createBackups, type Backups } from "./lib/backups.js";
 import { createClientFiles, type ClientFiles } from "./lib/clientFiles.js";
@@ -26,6 +27,7 @@ import { payrollRoutes } from "./routes/payroll.js";
 import { receiptRoutes } from "./routes/receipts.js";
 import { reminderRoutes } from "./routes/reminders.js";
 import { reportRoutes } from "./routes/reports.js";
+import { securityRoutes } from "./routes/security.js";
 import { serviceRoutes } from "./routes/services.js";
 import { mailSettingsRoutes } from "./routes/mailSettings.js";
 import { loadImage, settingsRoutes } from "./routes/settings.js";
@@ -48,6 +50,7 @@ export function createApp(
 ) {
   const app = express();
   app.use(cors());
+  app.use("/api/signature", express.json({ limit: "2mb" })); // a picture
   app.use(express.json({ limit: "100kb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -68,6 +71,7 @@ export function createApp(
   // Everything below needs a login (checked once, here, for all of it).
   const api = express.Router();
   api.use(requireAuth(db, options.singleAdmin));
+  api.use(recordActivity(db)); // who changed what
   api.use("/clients", clientRoutes(db, files));
   api.use("/client-groups", clientGroupRoutes(db));
   api.use("/reports", reportRoutes(db)); // ledger (everyone), fees report (admins)
@@ -83,9 +87,11 @@ export function createApp(
   api.use("/settings/mail", requireAdmin, mailSettingsRoutes(db, mailer));
   api.use("/settings", settingsRoutes(db, files));
   api.use("/client-files", requireAdmin, clientFilesRoutes(files));
-  api.use("/backup", requireAdmin, backupRoutes(backups));
+  api.use("/backup", requireAdmin, backupRoutes(db, backups, files));
   api.use("/reminders", reminderRoutes(db, mailer));
   api.use("/setup", requireAdmin, setupRoutes(db, options, files, backups, mailer));
+  for (const p of ["/signature", "/activity", "/activity.csv", "/update"]) api.use(p, requireAdmin);
+  api.use(securityRoutes(db, config.updateUrl)); // signature, activity log, new version
   for (const p of ["/expenses", "/bank", "/profit", "/profit.xlsx"]) api.use(p, requireAdmin);
   api.use(bookRoutes(db, files, options.payroll)); // office expenses, bank statements, profit summary
   api.use("/tally", requireAdmin, tallyRoutes(db, options.payroll));

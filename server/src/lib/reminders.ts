@@ -1,12 +1,14 @@
 import type { Db, Queryable } from "../db/index.js";
 import { loadLogo, loadSettings, type Settings } from "../routes/settings.js";
 import { BALANCE_SQL, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, UNUSED_ADVANCE_SQL, getBill } from "./billData.js";
+import { logActivity } from "./activity.js";
 import { esc } from "./documentHtml.js";
 import { renderBillPdf } from "./documentPdf.js";
 import { HttpError } from "./errors.js";
 import { money, paymentLines, prettyDate, safeFileName } from "./format.js";
 import { todayISO } from "./fy.js";
 import { addHistory } from "./history.js";
+import { signed } from "./signature.js";
 import { qrPng, upiLink } from "./upi.js";
 import { loadMailSettings, mailConfigured, type Mail, type Mailer } from "./mailer.js";
 
@@ -264,7 +266,7 @@ export async function emailReminder(db: Db, mailer: Mailer, o: { client: DueClie
   const attachments: NonNullable<Mail["attachments"]> = [];
   for (const b of o.bills.slice(0, MAX_PDFS)) {
     const bill = await getBill(db, b.id);
-    if (bill) attachments.push({ filename: `Bill ${safeFileName(b.bill_no)}.pdf`, content: await renderBillPdf(bill, org, logo), contentType: "application/pdf" });
+    if (bill) attachments.push({ filename: `Bill ${safeFileName(b.bill_no)}.pdf`, content: await renderBillPdf(bill, await signed(db, org, { kind: "bill", no: bill.bill_no, name: bill.client_name, on: bill.bill_date, paise: bill.total_paise }), logo), contentType: "application/pdf" });
   }
   const due = o.bills.reduce((t, b) => t + b.balance_paise, 0);
   const link = upiLink(org, due, o.bills.length === 1 ? `Bill ${o.bills[0].bill_no}` : `${o.bills.length} bills`);
@@ -328,6 +330,7 @@ export async function runAutomaticReminders(db: Db, mailer: Mailer, now: Date = 
     }
   }
   await setSetting(db, "reminder_last_run", JSON.stringify(run));
+  if (run.sent || run.failed) await logActivity(db, null, "Automatic reminders sent", `${run.sent} sent${run.failed ? `, ${run.failed} failed` : ""}`);
   return run;
 }
 

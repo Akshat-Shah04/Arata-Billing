@@ -6,6 +6,7 @@ import { applyFirmDetails } from "./lib/firmDetails.js";
 import { createSmtpMailer } from "./lib/mailer.js";
 import { startRepeatSchedule } from "./lib/repeats.js";
 import { startReminderSchedule } from "./lib/reminders.js";
+import { startUpdateSchedule } from "./lib/updates.js";
 import { connect, migrate } from "./db/index.js";
 
 const db = await connect(config.databaseUrl);
@@ -42,6 +43,9 @@ const server = createApp(db, files, backups, mailer).listen(config.port, (err?: 
 
   // Payment reminder emails, once a day, when switched on under Reminders.
   startReminderSchedule(db, mailer);
+
+  // Looks once a day whether a newer version is out, when an address for that is set.
+  startUpdateSchedule(db, config.updateUrl);
 });
 
 async function shutdown() {
