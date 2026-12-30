@@ -28,6 +28,8 @@ export interface FeesReportRow {
   balance_paise: number;
   status: string;
   cancelled: boolean;
+  /** Made by a repeat bill. */
+  repeat: boolean;
 }
 
 /** One payment received in the period, with its receipt number. */
@@ -48,7 +50,7 @@ export interface FeesReport {
   to: string;
   group_name: string | null;
   rows: FeesReportRow[];
-  /** Payments received in the period (by payment date), oldest first. Voided payments are left out. */
+  /** Money received in the period, bill payments and advances, oldest first. Voided ones, TDS and advances set off are left out. */
   receipts: FeesReportReceipt[];
   summary: {
     bills: number;
@@ -119,6 +121,7 @@ export async function buildFeesReport(q: Queryable, o: { from: string; to: strin
       balance_paise: Math.max(0, b.balance_paise),
       status: STATUS_TEXT[b.state] ?? (b.overdue ? "Overdue" : b.part_paid ? "Part paid" : "Unpaid"),
       cancelled,
+      repeat: b.repeat_id !== null,
     };
     if (cancelled) {
       summary.cancelled++;
@@ -150,13 +153,15 @@ export async function buildFeesReport(q: Queryable, o: { from: string; to: strin
     await q.query<FeesReportReceipt>(
       `SELECT p.receipt_no, p.paid_on::text AS paid_on, c.name AS client_name,
               (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name,
-              b.bill_no, b.bill_date::text AS bill_date, p.method, p.reference, p.amount_paise
-       FROM payments p
-       JOIN bills b ON b.id = p.bill_id
-       JOIN clients c ON c.id = b.client_id
-       WHERE p.voided_at IS NULL AND p.paid_on BETWEEN $1::date AND $2::date
+              x.bill_no, x.bill_date::text AS bill_date, p.method, p.reference, p.amount_paise
+       FROM (SELECT id, receipt_no, paid_on, method, reference, amount_paise, bill_id, NULL::int AS client_id FROM payments WHERE voided_at IS NULL AND method NOT IN ('tds', 'advance')
+             UNION ALL SELECT id, adv_no, received_on, method, reference, amount_paise, NULL, client_id FROM advances WHERE voided_at IS NULL) p
+       LEFT JOIN bills b ON b.id = p.bill_id
+       CROSS JOIN LATERAL (SELECT COALESCE(b.bill_no, 'Advance') AS bill_no, COALESCE(b.bill_date, p.paid_on) AS bill_date) x
+       JOIN clients c ON c.id = COALESCE(b.client_id, p.client_id)
+       WHERE p.paid_on BETWEEN $1::date AND $2::date
          AND ($3::int IS NULL OR c.group_id = $3::int)
-       ORDER BY p.paid_on, p.id`,
+       ORDER BY p.paid_on, p.receipt_no`,
       [o.from, o.to, o.groupId ?? null],
     )
   ).rows.map((r) => ({ ...r, method: METHOD_LABELS[r.method as PaymentMethod] ?? r.method }));

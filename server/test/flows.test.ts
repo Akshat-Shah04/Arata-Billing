@@ -198,7 +198,7 @@ describe("flow 0: every function answers sensibly to anyone, with anything", () 
     const standard = request(createApp(db, undefined, undefined, mailer, { ...options, singleAdmin: false }));
     const staff = (await standard.post("/api/auth/login").send({ username: "asha", password: "first-password" })).body.token;
     const closed = routes.filter((r) =>
-      /^\/api\/(settings\/mail|client-files|backup|setup|tally|payroll|users)/.test(r.path) || /^\/api\/reports\/fees/.test(r.path) ||
+      /^\/api\/(settings\/mail|client-files|backup|setup|tally|payroll|users|tds|ages)/.test(r.path) || /^\/api\/reports\/fees/.test(r.path) ||
       (r.method !== "GET" && /^\/api\/(settings|reminders\/settings)/.test(r.path)) || /(void|cancel|credit-notes)$/.test(r.path));
     expect(closed.length).toBeGreaterThan(50);
     for (const r of closed) {

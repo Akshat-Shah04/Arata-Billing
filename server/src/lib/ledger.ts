@@ -29,6 +29,8 @@ export interface LedgerEntry {
   debit_paise: number;
   credit_paise: number;
   balance_paise: number;
+  /** A bill made by a repeat bill. */
+  repeat?: boolean;
 }
 
 export interface Ledger {
@@ -106,7 +108,7 @@ export async function buildLedger(q: Queryable, o: { clientId?: number | null; g
                 c.name AS client_name,
                 (SELECT string_agg(bi.description, ', ' ORDER BY bi.id) FROM bill_items bi WHERE bi.bill_id = b.id) AS items,
                 (SELECT string_agg(DISTINCT bi.fy_start::text, ',') FROM bill_items bi WHERE bi.bill_id = b.id AND bi.kind = 'fee') AS fys,
-                b.reimbursement_paise
+                b.reimbursement_paise, b.repeat_id
          FROM bills b JOIN clients c ON c.id = b.client_id
          WHERE b.client_id = ANY($1::int[])`,
         [clientIds],
@@ -120,16 +122,20 @@ export async function buildLedger(q: Queryable, o: { clientId?: number | null; g
       const fees = `Professional fees${named(b.client_name)}${years.length ? `, FY ${years.join(", ")}` : ""}`;
       const onBehalf = b.reimbursement_paise > 0 ? `${years.length || b.total_paise > b.reimbursement_paise ? " + " : ""}paid on your behalf ${money(b.reimbursement_paise)}` : "";
       const particulars = b.total_paise === b.reimbursement_paise ? `Paid on your behalf${named(b.client_name)}` : `${fees}${onBehalf}`;
-      all.push({ date: b.bill_date, type: "Bill", number: b.bill_no, client_name: b.client_name, details: b.items ?? "", particulars, ref: b.bill_no, debit_paise: b.total_paise, credit_paise: 0 });
+      all.push({ date: b.bill_date, type: "Bill", number: b.bill_no, client_name: b.client_name, details: b.items ?? "", particulars, ref: b.bill_no, debit_paise: b.total_paise, credit_paise: 0, repeat: b.repeat_id !== null });
       if (b.status === "cancelled") {
         all.push({ date: b.cancelled_on ?? b.bill_date, type: "Cancelled", number: b.bill_no, client_name: b.client_name, details: "Bill cancelled", particulars: `Bill ${b.bill_no} cancelled${named(b.client_name)}`, ref: b.bill_no, debit_paise: 0, credit_paise: b.total_paise });
       }
     }
     if (billIds.length) {
-      for (const p of (await q.query<any>("SELECT bill_id, receipt_no, paid_on::text AS paid_on, amount_paise, method, reference FROM payments WHERE bill_id = ANY($1::int[]) AND voided_at IS NULL", [billIds])).rows) {
+      for (const p of (await q.query<any>("SELECT bill_id, receipt_no, paid_on::text AS paid_on, amount_paise, method, reference FROM payments WHERE bill_id = ANY($1::int[]) AND voided_at IS NULL AND method <> 'advance'", [billIds])).rows) {
         const b = byId.get(p.bill_id);
         const how = METHOD_LABELS[p.method as PaymentMethod] ?? p.method;
         // "Received, UTR 5357..." for a bank transfer; "Received by UPI, ..." / "Received by cheque, 000123" otherwise.
+        if (p.method === "tds") {
+          all.push({ date: p.paid_on, type: "Payment", number: b.bill_no, client_name: b.client_name, details: "TDS deducted by client", particulars: `TDS deducted${named(b.client_name)} on bill ${b.bill_no}`, ref: p.receipt_no, debit_paise: 0, credit_paise: p.amount_paise });
+          continue;
+        }
         const said = `Received${p.method === "bank_transfer" ? "" : p.method === "cash" ? " in cash" : ` by ${how}`}${p.reference ? `, ${p.reference}` : ""}`;
         all.push({ date: p.paid_on, type: "Payment", number: b.bill_no, client_name: b.client_name, details: said, particulars: `${said}${named(b.client_name)} against bill ${b.bill_no}`, ref: p.receipt_no, debit_paise: 0, credit_paise: p.amount_paise });
       }
@@ -143,6 +149,14 @@ export async function buildLedger(q: Queryable, o: { clientId?: number | null; g
         all.push({ date: d.given_on, type: "Discount", number: b.bill_no, client_name: b.client_name, details: d.reason, particulars: `Discount allowed on bill ${b.bill_no}${named(b.client_name)}: ${d.reason}`, ref: b.bill_no, debit_paise: 0, credit_paise: d.amount_paise });
         reductions.set(d.bill_id, [...(reductions.get(d.bill_id) ?? []), { paise: d.amount_paise, date: d.given_on }]);
       }
+    }
+  }
+
+  // An advance counts from the day it was received; setting it off against a bill later moves no money.
+  if (clientIds.length) {
+    for (const a of (await q.query<any>("SELECT a.adv_no, a.received_on::text AS received_on, a.amount_paise, a.method, a.reference, c.name AS client_name FROM advances a JOIN clients c ON c.id = a.client_id WHERE a.client_id = ANY($1::int[]) AND a.voided_at IS NULL", [clientIds])).rows) {
+      const said = `Advance received${a.method === "cash" ? " in cash" : ` by ${METHOD_LABELS[a.method as PaymentMethod]}`}${a.reference ? `, ${a.reference}` : ""}`;
+      all.push({ date: a.received_on, type: "Payment", number: a.adv_no, client_name: a.client_name, details: said, particulars: `${said}${named(a.client_name)}`, ref: a.adv_no, debit_paise: 0, credit_paise: a.amount_paise });
     }
   }
 

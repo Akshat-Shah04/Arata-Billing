@@ -117,7 +117,7 @@ Body for create and replace:
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/bills/:id/payments` | `{ amount_paise, paid_on?, method, reference?, notes?, settle_rest?, settle_as?, discount_reason? }`. Returns the bill; the new payment carries its `receipt_no` |
+| POST | `/api/bills/:id/payments` | `{ amount_paise, tds_paise?, paid_on?, method, reference?, notes?, settle_rest?, settle_as?, discount_reason? }`. Returns the bill; the new payment carries its `receipt_no` |
 | POST | `/api/payments/:id/void` | Admin. `{ reason }`. The payment and its receipt number are kept |
 | GET | `/api/payments/:id/receipt` | The receipt: `receipt_no`, `paid_on`, `amount_paise`, `method`, `reference`, bill and client details, `reduced_paise` (credit notes and discounts up to the payment date), `received_before_paise`, `balance_after_paise`, `kind` (`full` or `part`), `voided_at` |
 | GET | `/api/payments/:id/receipt.pdf` | The receipt as a PDF (`?inline=1` to view in the browser) |
@@ -277,6 +277,25 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `GET /api/backup/status` | Last backup, second location, last error. |
 | `PUT /api/backup/location` | `{ copy_dir }`: the second backup location. |
 | `POST /api/backup/run` | Back up now. |
+
+## Advances, repeat bills, TDS, dues by age
+
+| Method and path | Description |
+|---|---|
+| `GET /api/advances` | Money received before a bill. `?client_id=` |
+| `POST /api/advances` | `{ client_id, amount_paise, received_on?, method, reference?, notes? }` (201). Numbered `ADV/2026-27/0001`. |
+| `POST /api/advances/use` | `{ bill_id, amount_paise, on? }`: set off against a bill of the same client, oldest advance first. |
+| `POST /api/advances/:id/void` | Remove one that is not used (admin). |
+| `GET /api/repeat-bills` | All repeat bills, and how many wait for approval. |
+| `POST /api/repeat-bills` | `{ client_id, items, every_months: 1, 3, 6 or 12, next_on, ends_on?, automatic }` (201). |
+| `PUT /api/repeat-bills/:id` | Change, stop (`active: false`) or start it again. |
+| `POST /api/repeat-bills/:id/make` | Approve the bill that is due (201). It is dated the day it fell due. |
+| `POST /api/repeat-bills/:id/skip` | Leave this one out. |
+| `GET /api/tds` | TDS deducted by clients (admin). `?fy=` |
+| `GET /api/tds.xlsx` | The same in Excel, for matching with Form 26AS. |
+| `PUT /api/tds/:id/seen` | `{ seen }`: found in 26AS, or not. |
+| `GET /api/ages` | Dues by days past the due date (admin). |
+| `GET /api/ages.xlsx` | The same in Excel. |
 
 ## Payroll (admin, when this copy has payroll)
 

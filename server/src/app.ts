@@ -19,6 +19,7 @@ import { clientRoutes } from "./routes/clients.js";
 import { creditNoteRoutes } from "./routes/creditNotes.js";
 import { documentRoutes } from "./routes/documents.js";
 import { exportRoutes } from "./routes/exports.js";
+import { moneyRoutes } from "./routes/money.js";
 import { paymentRoutes } from "./routes/payments.js";
 import { payrollRoutes } from "./routes/payroll.js";
 import { receiptRoutes } from "./routes/receipts.js";
@@ -72,6 +73,7 @@ export function createApp(
   api.use("/bills", billRoutes(db, files));
   api.use("/exports", exportRoutes(db));
   api.use(paymentRoutes(db, files)); // /bills/:id/payments and /payments/:id/void
+  api.use(moneyRoutes(db, files)); // advances, repeat bills, TDS deducted by clients, dues by age
   api.use(receiptRoutes(db, mailer)); // /payments/:id/receipt, .pdf and /email
   api.use(creditNoteRoutes(db, files)); // /bills/:id/credit-notes and /credit-notes/:id
   api.use(documentRoutes(db)); // /bills/:id/pdf and /credit-notes/:id/pdf

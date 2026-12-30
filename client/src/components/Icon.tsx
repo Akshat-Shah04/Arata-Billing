@@ -46,6 +46,7 @@ const PATHS = {
       <path d="M9 10h6M9 12.5h6M10 10c3.5 0 3.5 4.5 0 4.5l3.5 2" />
     </>
   ),
+  repeat: <path d="M4 11V9a3 3 0 0 1 3-3h12m0 0-3-3m3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m0 0 3-3m-3 3 3 3" />,
   plus: <path d="M12 5v14M5 12h14" />,
   report: (
     <>

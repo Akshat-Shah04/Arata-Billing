@@ -125,6 +125,8 @@ export interface BillSummary extends Settlement {
   reimbursement_paise: number;
   group_id: number | null;
   group_name: string | null;
+  /** Made by a repeat bill. */
+  repeat_id: number | null;
 }
 
 export interface FinancialYear {
@@ -146,6 +148,8 @@ export interface BillItem {
   kind: "fee" | "reimbursement";
 }
 
+/** TDS kept back by the client and an advance set off also settle a bill; they are not ways of paying to pick from. */
+export type SettledBy = PaymentMethod | "tds" | "advance";
 export type PaymentMethod = "cash" | "upi" | "bank_transfer" | "cheque" | "card" | "other";
 
 export interface Payment {
@@ -154,7 +158,7 @@ export interface Payment {
   receipt_no: string;
   amount_paise: number;
   paid_on: string;
-  method: PaymentMethod;
+  method: SettledBy;
   reference: string | null;
   notes: string | null;
   created_at: string;
@@ -238,6 +242,9 @@ export interface Bill extends Settlement {
   /** Paid on the client's behalf (no GST, not income); total = subtotal (fees) + GST + this. */
   reimbursement_paise: number;
   group_name: string | null;
+  repeat_id: number | null;
+  /** The client's advances not used yet. */
+  client_advance_paise: number;
   payments: Payment[];
   credit_notes: CreditNoteSummary[];
   discounts: Discount[];

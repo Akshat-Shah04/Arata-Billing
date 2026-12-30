@@ -5,6 +5,7 @@ import DateRange, { presetRange, type Range } from "../components/DateRange";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import { ReportTabs } from "./MoneyReports";
 import Sheet from "../components/Sheet";
 import { useDebounced, useLoad } from "../hooks";
 import { formatDate, formatRupees } from "../money";
@@ -56,6 +57,7 @@ export default function Tally() {
           Ledger names
         </button>
       </PageHeader>
+      <ReportTabs />
       {(error || preview.error) && <Message kind="error">{error || preview.error}</Message>}
       {notice && <Message kind="notice">{notice}</Message>}
 

@@ -93,6 +93,12 @@ export function exportRoutes(db: Db): Router {
     for (const c of credits) entries.push({ date: c.cn_date, order: 1, type: "Credit note", number: c.cn_no, details: `${c.reason} (against ${billNo.get(c.bill_id)})`, debit: 0, credit: c.total_paise });
     for (const p of payments) entries.push({ date: p.paid_on, order: 2, type: "Payment", number: p.receipt_no, details: `${METHOD_LABELS[p.method as PaymentMethod] ?? p.method}${p.reference ? ` - ${p.reference}` : ""} (bill ${billNo.get(p.bill_id) ?? ""})`, debit: 0, credit: p.amount_paise });
     for (const d of discounts) entries.push({ date: d.given_on, order: 2.5, type: "Discount", number: billNo.get(d.bill_id) ?? "", details: d.reason, debit: 0, credit: d.amount_paise });
+    if (fy === null) {
+      // Kept apart from the bills until it is used, so the balance is what the client really owes.
+      const free = (await db.query<any>(`SELECT a.adv_no, a.received_on::text AS on, a.amount_paise - COALESCE((SELECT SUM(x.amount_paise) FROM payments x WHERE x.advance_id = a.id AND x.voided_at IS NULL), 0) AS left_paise
+        FROM advances a WHERE a.client_id = $1 AND a.voided_at IS NULL`, [clientId])).rows;
+      for (const a of free) if (a.left_paise > 0) entries.push({ date: a.on, order: 2, type: "Advance", number: a.adv_no, details: "Advance not used yet", debit: 0, credit: Number(a.left_paise) });
+    }
     entries.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.number.localeCompare(b.number));
 
     let balance = 0;

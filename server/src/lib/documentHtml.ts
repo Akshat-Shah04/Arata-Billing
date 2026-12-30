@@ -216,7 +216,7 @@ ${party(r, "PAYMENT RECEIPT", rows, tag)}
 <p style="font-size:1.05rem">Received with thanks from <strong>${esc(r.client_name)}</strong> the sum of <strong>${money(r.amount_paise)}</strong>
 (${esc(amountInWords(r.amount_paise))}) ${esc(how)} on ${prettyDate(r.paid_on)}, towards bill No. ${esc(r.bill_no)} dated ${prettyDate(r.bill_date)}.</p>
 <div class="t"><div><span>Bill ${esc(r.bill_no)}</span><span>${money(r.bill_total_paise)}</span></div>
-${r.reduced_paise > 0 ? `<div><span>Credit notes / discount</span><span>− ${money(r.reduced_paise)}</span></div>` : ""}
+${r.reduced_paise > 0 ? `<div><span>Credit notes / discount / TDS</span><span>− ${money(r.reduced_paise)}</span></div>` : ""}
 ${r.received_before_paise > 0 ? `<div><span>Received earlier</span><span>− ${money(r.received_before_paise)}</span></div>` : ""}
 <div><span>Received now (this receipt)</span><span>− ${money(r.amount_paise)}</span></div>
 <div class="g"><span>Balance due on the bill</span><span>${money(r.balance_after_paise)}</span></div></div>

@@ -4,6 +4,7 @@ import { backupBeforeUpdate, createBackups } from "./lib/backups.js";
 import { createClientFiles } from "./lib/clientFiles.js";
 import { applyFirmDetails } from "./lib/firmDetails.js";
 import { createSmtpMailer } from "./lib/mailer.js";
+import { startRepeatSchedule } from "./lib/repeats.js";
 import { startReminderSchedule } from "./lib/reminders.js";
 import { connect, migrate } from "./db/index.js";
 
@@ -35,6 +36,9 @@ const server = createApp(db, files, backups, mailer).listen(config.port, (err?: 
 
   // Back up now if the last backup is about a day old, then every 24 hours.
   backups.startSchedule();
+
+  // Repeat bills that have fallen due.
+  startRepeatSchedule(db, files);
 
   // Payment reminder emails, once a day, when switched on under Reminders.
   startReminderSchedule(db, mailer);

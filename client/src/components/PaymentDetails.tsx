@@ -1,4 +1,5 @@
 import type { Settings } from "../types";
+import UpiQr from "./UpiQr";
 
 /** True when Settings has at least one payment detail filled in (otherwise bills print no payment section). */
 export function hasPaymentDetails(org: Settings): boolean {
@@ -8,7 +9,7 @@ export function hasPaymentDetails(org: Settings): boolean {
 }
 
 /** The firm's bank / UPI details, shown on a bill so the client knows where to pay. Shows nothing if empty. */
-export default function PaymentDetails({ org }: { org: Settings | null }) {
+export default function PaymentDetails({ org, paise = 0, note = "" }: { org: Settings | null; paise?: number; note?: string }) {
   if (!org) return null;
   const lines: [string, string][] = (
     [
@@ -23,7 +24,8 @@ export default function PaymentDetails({ org }: { org: Settings | null }) {
   if (lines.length === 0 && !org.payment_instructions) return null;
 
   return (
-    <div className="pay-box">
+    <div className="pay-box with-qr">
+      <div>
       <div className="muted small">Payment details: please pay to</div>
       <table className="pay-table">
         <tbody>
@@ -38,6 +40,8 @@ export default function PaymentDetails({ org }: { org: Settings | null }) {
         </tbody>
       </table>
       {org.payment_instructions && <div style={{ whiteSpace: "pre-line" }}>{org.payment_instructions}</div>}
+      </div>
+      <UpiQr org={org} paise={paise} note={note} />
     </div>
   );
 }

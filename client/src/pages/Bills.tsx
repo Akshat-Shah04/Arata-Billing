@@ -5,6 +5,7 @@ import DuesAlert from "../components/DuesAlert";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import RepeatTag from "../components/RepeatTag";
 import Pager from "../components/Pager";
 import Segmented from "../components/Segmented";
 import StatusBadge from "../components/StatusBadge";
@@ -65,6 +66,7 @@ export default function Bills() {
 
   const years = useLoad(() => api<{ items: FinancialYear[] }>("/bills/financial-years"), "years");
   const totals = useLoad(() => api<BillsTotals>(`/bills/summary${qs({ fy, group_id: groupId })}`), `sum|${fy}|${groupId}`);
+  const repeats = useLoad(() => api<{ waiting: number }>("/repeat-bills"), "repeats");
   const groups = useLoad(() => api<{ items: ClientGroup[] }>("/client-groups"), "groups");
   const client = useLoad(() => (clientId ? api<Client>(`/clients/${clientId}`) : Promise.resolve(null)), `client|${clientId}`);
   const { data, error, loading } = useLoad(
@@ -94,6 +96,14 @@ export default function Bills() {
           <Icon name="download" />
           <span className="btn-label-sm">{exporting ? "Preparing…" : "Export"}</span>
         </button>
+        <Link to="/repeat-bills" className="btn">
+          <Icon name="repeat" />
+          <span className="btn-label-sm">Repeat bills</span>
+        </Link>
+        <Link to="/advances" className="btn">
+          <Icon name="payment" />
+          <span className="btn-label-sm">Advances</span>
+        </Link>
         <Link to="/bills/new" className="btn primary">
           <Icon name="plus" />
           New bill
@@ -101,6 +111,14 @@ export default function Bills() {
       </PageHeader>
 
       <DuesAlert />
+      {(repeats.data?.waiting ?? 0) > 0 && (
+        <Message kind="info">
+          <strong>
+            {repeats.data!.waiting} repeat {repeats.data!.waiting === 1 ? "bill is" : "bills are"} waiting for your approval.
+          </strong>{" "}
+          <Link to="/repeat-bills">Look at {repeats.data!.waiting === 1 ? "it" : "them"}</Link>
+        </Message>
+      )}
 
       {t && (
         <div className="tiles">
@@ -208,12 +226,13 @@ export default function Bills() {
             </thead>
             <tbody>
               {data?.items.map((b) => (
-                <tr key={b.id} className={`clickable${b.state === "cancelled" ? " dim" : ""}`} onClick={() => navigate(`/bills/${b.id}`)}>
+                <tr key={b.id} className={`clickable${b.state === "cancelled" ? " dim" : ""}${b.repeat_id ? " repeat-line" : ""}`} onClick={() => navigate(`/bills/${b.id}`)}>
                   <td className="c-bill nowrap">
                     <div className="bill-id">
                       <Link to={`/bills/${b.id}`} onClick={(e) => e.stopPropagation()}>
                         {b.bill_no}
-                      </Link>
+                      </Link>{" "}
+                      <RepeatTag on={!!b.repeat_id} />
                     </div>
                     <div className="muted tiny">
                       {formatDate(b.bill_date)} · FY {fyLabel(b.fy_start)}

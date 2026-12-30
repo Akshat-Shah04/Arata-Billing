@@ -8,6 +8,7 @@ import PageHeader from "../components/PageHeader";
 import Pager from "../components/Pager";
 import Segmented from "../components/Segmented";
 import RemindAll from "../components/RemindAll";
+import RepeatTag from "../components/RepeatTag";
 import Sheet from "../components/Sheet";
 import { useLoad } from "../hooks";
 import { formatDate, formatRupees } from "../money";
@@ -16,12 +17,12 @@ import { whatsappNumber } from "./BillView";
 
 export interface DueBill {
   id: number; bill_no: string; bill_date: string; due_date: string | null; total_paise: number; balance_paise: number;
-  overdue: boolean; days_overdue: number; reminders_off: boolean;
+  overdue: boolean; days_overdue: number; reminders_off: boolean; repeat_id: number | null;
 }
 export interface DueClient {
   client_id: number; client_name: string; client_phone: string | null; client_email: string | null; group_name: string | null; reminders_off: boolean;
   bills: DueBill[]; balance_paise: number; overdue_paise: number; days_overdue: number;
-  last_reminder_on: string | null; last_reminder_channel: "email" | "whatsapp" | null; reminders_sent: number;
+  last_reminder_on: string | null; last_reminder_channel: "email" | "whatsapp" | null; reminders_sent: number; advance_paise: number;
   automatic: string; automatic_bill_ids: number[];
 }
 export interface Queue {
@@ -156,6 +157,7 @@ export default function Reminders() {
                       {c.bills.slice(0, 3).map((b) => (
                         <div key={b.id} className="small nowrap">
                           <Link to={`/bills/${b.id}`}>{b.bill_no}</Link>{" "}
+                          <RepeatTag on={!!b.repeat_id} />{" "}
                           <span className="muted">{b.overdue ? `${plural(b.days_overdue, "day")} overdue` : b.due_date ? `due ${formatDate(b.due_date)}` : "no due date"}</span>
                         </div>
                       ))}
@@ -163,6 +165,7 @@ export default function Reminders() {
                     </td>
                     <td className="num">
                       <strong style={{ fontWeight: 600 }}>{formatRupees(c.balance_paise)}</strong>
+                      {c.advance_paise > 0 && <div className="tiny" style={{ color: "var(--warn)" }}>has {formatRupees(c.advance_paise)} advance to use first</div>}
                       <div style={{ marginTop: 2 }}>{c.overdue_paise > 0 ? <span className="badge danger">Overdue</span> : <span className="badge info">Unpaid</span>}</div>
                     </td>
                     <td className="nowrap">
@@ -318,7 +321,7 @@ function SendSheet({ target, onClose, onDone }: { target: { client: DueClient; c
           <label key={b.id} className="pick">
             <input type="checkbox" checked={ids.includes(b.id)} onChange={(e) => setIds(c.bills.map((x) => x.id).filter((id) => (id === b.id ? e.target.checked : ids.includes(id))))} />
             <span className="grow">
-              {b.bill_no} <span className="muted">dated {formatDate(b.bill_date)}</span>
+              {b.bill_no} <RepeatTag on={!!b.repeat_id} /> <span className="muted">dated {formatDate(b.bill_date)}</span>
               {b.overdue && <span className="badge danger" style={{ marginLeft: 6 }}>{plural(b.days_overdue, "day")} overdue</span>}
             </span>
             <span className="num-text">{formatRupees(b.balance_paise)}</span>

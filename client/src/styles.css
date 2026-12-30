@@ -530,6 +530,21 @@ input[type="checkbox"], input[type="radio"] { width: 1.05rem; height: 1.05rem; m
 .badge.danger::before { border-radius: 1px; }
 .badge.warn::before { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 7px; }
 .badge.info { background: var(--accent-soft); color: var(--link); }
+.badge.repeat { background: rgba(142, 68, 173, 0.13); color: #7d3aa0; }
+:root[data-theme="dark"] .badge.repeat { background: rgba(191, 122, 224, 0.2); color: #d6a3ef; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .badge.repeat { background: rgba(191, 122, 224, 0.2); color: #d6a3ef; } }
+.badge.repeat::before { display: none; }
+.badge.repeat svg { width: 11px; height: 11px; }
+/* A repeat bill's row: a purple edge as well as the mark, so it stands out while scrolling. */
+tr.repeat-line > td:first-child { box-shadow: inset 3px 0 0 #9b51c4; }
+.repeat-row { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem 8rem auto; gap: 0.5rem; margin-bottom: 0.5rem; align-items: center; }
+@media (max-width: 640px) { .repeat-row { grid-template-columns: 1fr 1fr; } .repeat-row > :first-child { grid-column: 1 / -1; } }
+.report-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 1rem; }
+.report-tabs a { padding: 0.35rem 0.8rem; border-radius: 99px; background: var(--neutral-soft); color: var(--text); font-weight: 500; }
+.report-tabs a.active { background: var(--accent); color: #fff; }
+.pay-box.with-qr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; }
+.upi-qr { margin: 0; text-align: center; font-size: 0.72rem; color: #555; }
+.upi-qr svg { width: 108px; height: 108px; display: block; }
 .badge.neutral::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 
 /* ============================================================

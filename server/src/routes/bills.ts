@@ -5,15 +5,14 @@ import {
   BALANCE_SQL, BILL_ITEMS_SUMMARY, BILL_LIST_COLUMNS, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, billFilterSql, billSnapshot, FY_START_SQL, getBill, withSettlement,
 } from "../lib/billData.js";
 import { assertClientUsable, assertReasonableTotal, assertServicesExist, insertItems, itemSchema, lineYear } from "../lib/billInput.js";
+import { createBill } from "../lib/createBill.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
 import { HttpError } from "../lib/errors.js";
-import { addDays, fyLabel, fyStartOf, todayISO } from "../lib/fy.js";
+import { fyLabel, fyStartOf, todayISO } from "../lib/fy.js";
 import { addHistory, itemsDiffer, rupeesText, summarizeEdit, type BillSnapshot } from "../lib/history.js";
 import { calculateTotals } from "../lib/money.js";
-import { nextDocumentNumber } from "../lib/numbering.js";
 import { likePattern, optionalText, parsePaging } from "../lib/paging.js";
 import { requireAdmin } from "../middleware/auth.js";
-import { loadSettings } from "./settings.js";
 
 const billSchema = z.object({
   client_id: z.number().int().positive(),
@@ -130,29 +129,7 @@ export function billRoutes(db: Db, files: ClientFiles): Router {
     // A chosen year can be any earlier year, or next year (advance billing), but not further ahead than that.
     if (input.fy_start != null && fyStart > fyStartOf(todayISO()) + 1) throw new HttpError(400, `Financial year ${fyLabel(fyStart)} is too far in the future`);
     const id = await db.tx(async (q) => {
-      // Everything that can reject the bill is checked BEFORE a number is taken.
-      await assertClientUsable(q, input.client_id);
-      await assertServicesExist(q, input.items);
-      // GST is read once, here, and stored on the bill as a snapshot.
-      const settings = await loadSettings(q);
-      const rate = settings.gst_enabled ? settings.gst_rate_percent : 0;
-      const totals = calculateTotals(input.items, rate);
-      const dueDate = input.due_date ?? addDays(billDate, settings.payment_terms_days);
-      if (dueDate < billDate) throw new HttpError(400, "The due date cannot be before the bill date");
-
-      const billNo = await nextDocumentNumber(q, "INV", fyStart);
-      const bill = (
-        await q.query<{ id: number }>(
-          `INSERT INTO bills (bill_no, fy_start, client_id, bill_date, due_date, notes, subtotal_paise,
-                              gst_rate_percent, gst_paise, reimbursement_paise, total_paise, created_by)
-           VALUES ($1, $2, $3, $4::date, $5::date, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-          [billNo, fyStart, input.client_id, billDate, dueDate, input.notes, totals.subtotal_paise,
-           rate, totals.gst_paise, totals.reimbursement_paise, totals.total_paise, req.user!.id],
-        )
-      ).rows[0];
-      await insertItems(q, bill.id, input.items, fyStart);
-      await addHistory(q, { billId: bill.id, userId: req.user!.id, action: "created", summary: `Bill ${billNo} created for ${rupeesText(totals.total_paise)}` });
-      return bill.id;
+      return createBill(q, { clientId: input.client_id, billDate, fyStart, dueDate: input.due_date, notes: input.notes, items: input.items, userId: req.user!.id });
     });
     await files.syncBill(id);
     res.status(201).json(await getBill(db, id));

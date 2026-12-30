@@ -8,6 +8,9 @@ import Clients from "./pages/Clients";
 import { ForgotPassword, ResetPassword } from "./pages/ForgotPassword";
 import Login from "./pages/Login";
 import Payroll from "./pages/Payroll";
+import Advances from "./pages/Advances";
+import { AgesReport, TdsReport } from "./pages/MoneyReports";
+import RepeatBills from "./pages/RepeatBills";
 import Reminders from "./pages/Reminders";
 import Reports from "./pages/Reports";
 import Services from "./pages/Services";
@@ -40,8 +43,12 @@ export default function App() {
         <Route path="/bills/:id/edit" element={<BillForm />} />
         <Route path="/clients" element={<Clients />} />
         <Route path="/reminders" element={<Reminders />} />
+        <Route path="/repeat-bills" element={<RepeatBills />} />
+        <Route path="/advances" element={<Advances />} />
         <Route path="/services" element={<Services />} />
         {isAdmin && <Route path="/reports" element={<Reports />} />}
+        {isAdmin && <Route path="/reports/ages" element={<AgesReport />} />}
+        {isAdmin && <Route path="/reports/tds" element={<TdsReport />} />}
         {isAdmin && <Route path="/reports/tally" element={<Tally />} />}
         {isAdmin && app.payroll && <Route path="/payroll" element={<Payroll />} />}
         {isAdmin && !app.single_admin && <Route path="/staff" element={<Staff />} />}

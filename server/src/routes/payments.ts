@@ -4,7 +4,7 @@ import type { Db } from "../db/index.js";
 import { billSums, getBill } from "../lib/billData.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
 import { HttpError } from "../lib/errors.js";
-import { METHOD_LABELS, PAYMENT_METHODS } from "../lib/format.js";
+import { METHOD_LABELS, PAYMENT_METHODS, type SettledBy } from "../lib/format.js";
 import { todayISO } from "../lib/fy.js";
 import { addHistory, rupeesText } from "../lib/history.js";
 import { nextDocumentNumber } from "../lib/numbering.js";
@@ -13,7 +13,9 @@ import { optionalText } from "../lib/paging.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 const paymentSchema = z.object({
-  amount_paise: z.number().int().min(1, "must be more than zero").max(1_000_000_000_000),
+  amount_paise: z.number().int().min(0).max(1_000_000_000_000),
+  /** Income tax the client kept back from this payment. It settles the bill like money, and is listed for matching with 26AS. */
+  tds_paise: z.number().int().min(0).max(1_000_000_000_000).default(0),
   paid_on: z.iso.date().nullish(),
   method: z.enum(PAYMENT_METHODS, "Choose how it was paid: cash, UPI, bank transfer, cheque, card or other"),
   reference: optionalText(100),
@@ -30,7 +32,7 @@ const paymentSchema = z.object({
    * Left out: a credit note when the bill charged GST, otherwise a discount.
    */
   settle_as: z.enum(["discount", "credit_note"]).optional(),
-});
+}).refine((p) => p.amount_paise + p.tds_paise > 0, { path: ["amount_paise"], message: "must be more than zero" });
 
 const settleSchema = z.object({
   settle_as: z.enum(["discount", "credit_note"]).optional(),
@@ -60,28 +62,34 @@ export function paymentRoutes(db: Db, files: ClientFiles): Router {
     if (paidOn > todayISO()) throw new HttpError(400, "The payment date can't be in the future");
 
     await db.tx(async (q) => {
-      const bill = (await q.query<{ status: string; total_paise: number; bill_no: string }>("SELECT status, total_paise, bill_no FROM bills WHERE id = $1 FOR UPDATE", [id])).rows[0];
+      const bill = (await q.query<{ status: string; total_paise: number; subtotal_paise: number }>("SELECT status, total_paise, subtotal_paise FROM bills WHERE id = $1 FOR UPDATE", [id])).rows[0];
       if (!bill) throw new HttpError(404, "Bill not found");
       if (bill.status === "cancelled") throw new HttpError(409, "A cancelled bill can't take payments");
 
       const sums = await billSums(q, id);
       const balance = bill.total_paise - sums.credited - sums.paid - sums.discounted;
       if (balance <= 0) throw new HttpError(400, "This bill has nothing left to pay");
-      if (input.amount_paise > balance) throw new HttpError(400, `That is more than the balance due (${rupeesText(balance)})`);
-      const rest = balance - input.amount_paise;
+      const settled = input.amount_paise + input.tds_paise;
+      if (settled > balance) throw new HttpError(400, `That is more than the balance due (${rupeesText(balance)})`);
+      // Tax is deducted from fees only, not from GST or from amounts paid on the client's behalf.
+      if (input.tds_paise > bill.subtotal_paise) throw new HttpError(400, `TDS can't be more than the fees on this bill (${rupeesText(bill.subtotal_paise)})`);
+      const rest = balance - settled;
 
       // Every payment gets an acknowledgement receipt, numbered by the date the money came in. The number is taken after
       // every check has passed and rolls back with this transaction if anything fails, so the series has no gaps.
-      const receiptNo = await nextDocumentNumber(q, "RCT", paidOn);
-      await q.query(
-        `INSERT INTO payments (bill_id, amount_paise, paid_on, method, reference, notes, created_by, receipt_no)
-         VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8)`,
-        [id, input.amount_paise, paidOn, input.method, input.reference, input.notes, req.user!.id, receiptNo],
-      );
-      await addHistory(q, {
-        billId: id, userId: req.user!.id, action: "payment_added",
-        summary: `Payment of ${rupeesText(input.amount_paise)} by ${METHOD_LABELS[input.method]}${input.reference ? ` (${input.reference})` : ""}, receipt ${receiptNo}`,
-      });
+      const parts: ["RCT" | "TDS", SettledBy, number][] = [["RCT", input.method, input.amount_paise], ["TDS", "tds", input.tds_paise]];
+      for (const [series, method, paise] of parts.filter(([, , p]) => p > 0)) {
+        const no = await nextDocumentNumber(q, series, paidOn);
+        await q.query(
+          `INSERT INTO payments (bill_id, amount_paise, paid_on, method, reference, notes, created_by, receipt_no)
+           VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8)`,
+          [id, paise, paidOn, method, series === "TDS" ? null : input.reference, series === "TDS" ? null : input.notes, req.user!.id, no],
+        );
+        await addHistory(q, {
+          billId: id, userId: req.user!.id, action: "payment_added",
+          summary: series === "TDS" ? `TDS of ${rupeesText(paise)} deducted by the client, ${no}` : `Payment of ${rupeesText(paise)} by ${METHOD_LABELS[method]}${input.reference ? ` (${input.reference})` : ""}, receipt ${no}`,
+        });
+      }
       // Settling: the client paid less and the firm accepts it. The rest is settled the way the user chose, dated with the payment.
       if (input.settle_rest && rest > 0) {
         const full = await billForSettling(q, id);
@@ -177,7 +185,7 @@ export function paymentRoutes(db: Db, files: ClientFiles): Router {
       if (!p) throw new HttpError(404, "Payment not found");
       if (p.voided_at) throw new HttpError(409, "This payment has already been voided");
       await q.query("UPDATE payments SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1", [id, req.user!.id, reason]);
-      await addHistory(q, { billId: p.bill_id, userId: req.user!.id, action: "payment_voided", summary: `Payment of ${rupeesText(p.amount_paise)} (receipt ${p.receipt_no}) voided: ${reason}` });
+      await addHistory(q, { billId: p.bill_id, userId: req.user!.id, action: "payment_voided", summary: `${p.receipt_no.startsWith("TDS") ? "TDS" : p.receipt_no.startsWith("ADJ") ? "Advance used" : "Payment"} of ${rupeesText(p.amount_paise)} (${p.receipt_no}) voided: ${reason}` });
       return p.bill_id;
     });
     await files.syncBill(billId);

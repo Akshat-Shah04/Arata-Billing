@@ -7,6 +7,7 @@ import { METHOD_LABELS, dueLine, fyLongLabel, jurisdictionLine, money, paymentLi
 import type { FeesReport } from "./feesReport.js";
 import type { Ledger } from "./ledger.js";
 import { monthLabel, type PayLine } from "./payroll.js";
+import { qrShape, upiLink } from "./upi.js";
 import { drawPicture, pictureSize, type Picture } from "./picture.js";
 import { receivedHow, type Receipt } from "./receipt.js";
 import { amountInWords } from "./words.js";
@@ -463,11 +464,12 @@ function fitText(pen: Pen, text: string, width: number): string {
   return `${t}...`;
 }
 
-function paymentBox(pen: Pen, org: Settings) {
+/** Where to pay, with a UPI code for the exact balance at the right when there is a UPI ID. */
+function paymentBox(pen: Pen, org: Settings, link: string | null = null) {
   const lines = paymentLines(org);
   if (!lines.length && !org.payment_instructions) return;
-  const instructions = org.payment_instructions ? pen.lines(org.payment_instructions, 9, false, CONTENT_WIDTH - 24) : [];
-  const height = 26 + lines.length * 14 + (instructions.length ? 6 + instructions.length * 12.2 : 0) + 10;
+  const instructions = org.payment_instructions ? pen.lines(org.payment_instructions, 9, false, CONTENT_WIDTH - 24 - (link ? 100 : 0)) : [];
+  const height = Math.max(26 + lines.length * 14 + (instructions.length ? 6 + instructions.length * 12.2 : 0) + 10, link ? 106 : 0);
   pen.ensure(height + 6);
   const top = pen.y;
   pen.doc.roundedRect(PAGE.margin, top, CONTENT_WIDTH, height, 5).lineWidth(0.8).strokeColor(BOX).stroke();
@@ -481,6 +483,16 @@ function paymentBox(pen: Pen, org: Settings) {
   if (instructions.length) {
     y += 6;
     instructions.forEach((l, n) => pen.draw(l, PAGE.margin + 12, y + n * 12.2, { size: 9 }));
+  }
+  if (link) {
+    // On white with a clear edge around it, whatever the page's tint: some apps can't read a code without one.
+    const side = 76, x = PAGE.margin + CONTENT_WIDTH - side - 14, qr = qrShape(link);
+    pen.doc.rect(x - 4, top + 6, side + 8, side + 8).fill("#ffffff");
+    pen.doc.save();
+    pen.doc.translate(x, top + 10).scale(side / qr.size);
+    pen.doc.path(qr.d).fill("#000000");
+    pen.doc.restore();
+    pen.draw("Scan to pay by UPI", x - 4, top + side + 16, { size: 7.5, bold: true, color: MUTED, align: "center", width: side + 8 });
   }
   pen.y = top + height + 12;
 }
@@ -593,7 +605,7 @@ export function renderBillPdf(bill: any, org: Settings, logo: Logo | null): Prom
     if ((bill.credit_notes ?? []).length) {
       section(pen, "Credit notes", bill.credit_notes.map((c: any) => [c.cn_no, prettyDate(c.cn_date), money(c.total_paise)]), [150, CONTENT_WIDTH - 150 - 110, 110], ["left", "left", "right"]);
     }
-    if (!cancelled) paymentBox(pen, org);
+    if (!cancelled) paymentBox(pen, org, upiLink(org, bill.balance_paise, `Bill ${bill.bill_no}`));
     signOff(pen, org);
     return { footer: bill.bill_no, stamp: cancelled ? "CANCELLED" : null, note: jurisdictionLine(org) };
   });
@@ -652,7 +664,7 @@ export function renderReceiptPdf(r: Receipt, org: Settings, logo: Logo | null): 
     );
 
     const rows: Parameters<typeof totals>[1] = [{ label: `Bill ${r.bill_no}`, value: money(r.bill_total_paise) }];
-    if (r.reduced_paise > 0) rows.push({ label: "Credit notes / discount", value: `- ${money(r.reduced_paise)}` });
+    if (r.reduced_paise > 0) rows.push({ label: "Credit notes / discount / TDS", value: `- ${money(r.reduced_paise)}` });
     if (r.received_before_paise > 0) rows.push({ label: "Received earlier", value: `- ${money(r.received_before_paise)}` });
     rows.push({ label: "Received now (this receipt)", value: `- ${money(r.amount_paise)}`, color: GREEN });
     rows.push({ label: "Balance due on the bill", value: money(r.balance_after_paise), strong: true });
