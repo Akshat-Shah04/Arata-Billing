@@ -108,7 +108,7 @@ export async function buildLedger(q: Queryable, o: { clientId?: number | null; g
                 c.name AS client_name,
                 (SELECT string_agg(bi.description, ', ' ORDER BY bi.id) FROM bill_items bi WHERE bi.bill_id = b.id) AS items,
                 (SELECT string_agg(DISTINCT bi.fy_start::text, ',') FROM bill_items bi WHERE bi.bill_id = b.id AND bi.kind = 'fee') AS fys,
-                b.reimbursement_paise, b.repeat_id
+                b.reimbursement_paise, b.repeat_id, b.is_opening
          FROM bills b JOIN clients c ON c.id = b.client_id
          WHERE b.client_id = ANY($1::int[])`,
         [clientIds],
@@ -121,7 +121,7 @@ export async function buildLedger(q: Queryable, o: { clientId?: number | null; g
       const years = String(b.fys ?? "").split(",").filter(Boolean).map(Number).sort((x, y) => x - y).map((y) => fyLabelOf(y));
       const fees = `Professional fees${named(b.client_name)}${years.length ? `, FY ${years.join(", ")}` : ""}`;
       const onBehalf = b.reimbursement_paise > 0 ? `${years.length || b.total_paise > b.reimbursement_paise ? " + " : ""}paid on your behalf ${money(b.reimbursement_paise)}` : "";
-      const particulars = b.total_paise === b.reimbursement_paise ? `Paid on your behalf${named(b.client_name)}` : `${fees}${onBehalf}`;
+      const particulars = b.is_opening ? `Opening balance brought forward${named(b.client_name)}` : b.total_paise === b.reimbursement_paise ? `Paid on your behalf${named(b.client_name)}` : `${fees}${onBehalf}`;
       all.push({ date: b.bill_date, type: "Bill", number: b.bill_no, client_name: b.client_name, details: b.items ?? "", particulars, ref: b.bill_no, debit_paise: b.total_paise, credit_paise: 0, repeat: b.repeat_id !== null });
       if (b.status === "cancelled") {
         all.push({ date: b.cancelled_on ?? b.bill_date, type: "Cancelled", number: b.bill_no, client_name: b.client_name, details: "Bill cancelled", particulars: `Bill ${b.bill_no} cancelled${named(b.client_name)}`, ref: b.bill_no, debit_paise: 0, credit_paise: b.total_paise });

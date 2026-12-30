@@ -41,6 +41,7 @@ interface BillRow {
   subtotal_paise: number;
   gst_paise: number;
   reimbursement_paise: number;
+  is_opening: boolean;
 }
 
 /**
@@ -57,7 +58,7 @@ export async function feesStillDue(q: Queryable, bill: BillRow): Promise<number>
 export async function billForSettling(q: Queryable, billId: number): Promise<BillRow> {
   return (
     await q.query<BillRow>(
-      "SELECT id, bill_no, bill_date::text AS bill_date, fy_start, gst_rate_percent, subtotal_paise, gst_paise, reimbursement_paise FROM bills WHERE id = $1",
+      "SELECT id, bill_no, bill_date::text AS bill_date, fy_start, gst_rate_percent, subtotal_paise, gst_paise, reimbursement_paise, is_opening FROM bills WHERE id = $1",
       [billId],
     )
   ).rows[0];
@@ -73,6 +74,8 @@ export async function settleShortfall(
 ): Promise<{ cn_no: string | null }> {
   const { bill, amount, reason, userId } = o;
 
+  // An opening balance was billed elsewhere, so this software can't issue the credit note for it.
+  if (bill.is_opening && o.as === "credit_note") return settleShortfall(q, { ...o, as: "discount" });
   if (o.as === "discount") {
     await q.query(
       "INSERT INTO discounts (bill_id, amount_paise, given_on, reason, created_by) VALUES ($1, $2, $3::date, $4, $5)",

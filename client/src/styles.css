@@ -539,6 +539,11 @@ input[type="checkbox"], input[type="radio"] { width: 1.05rem; height: 1.05rem; m
 tr.repeat-line > td:first-child { box-shadow: inset 3px 0 0 #9b51c4; }
 .repeat-row { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem 8rem auto; gap: 0.5rem; margin-bottom: 0.5rem; align-items: center; }
 @media (max-width: 640px) { .repeat-row { grid-template-columns: 1fr 1fr; } .repeat-row > :first-child { grid-column: 1 / -1; } }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 0.1rem 0.8rem; }
+.doc-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem; }
+.doc-chip { font-size: 0.78rem; padding: 0.15rem 0.6rem; min-height: 0; border-radius: 99px; border: 1px dashed var(--warn); background: transparent; color: var(--text); font-weight: 500; }
+.doc-chip.got { border: 1px solid transparent; background: var(--neutral-soft); color: var(--muted); }
+.doc-chip.got::before { content: "✓ "; color: var(--ok, #1c8a4b); font-weight: 700; }
 .report-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 1rem; }
 .report-tabs a { padding: 0.35rem 0.8rem; border-radius: 99px; background: var(--neutral-soft); color: var(--text); font-weight: 500; }
 .report-tabs a.active { background: var(--accent); color: #fff; }

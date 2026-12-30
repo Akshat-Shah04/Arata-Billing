@@ -96,6 +96,7 @@ export default function Layout() {
   const links: [string, string, IconName][] = [
     ["/bills", "Bills", "bills"],
     ["/clients", "Clients", "clients"],
+    ["/work", "Work", "work"],
     ["/reminders", "Reminders", "bell"],
     ["/services", "Services", "services"],
   ];

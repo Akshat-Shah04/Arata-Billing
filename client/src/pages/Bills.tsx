@@ -5,6 +5,7 @@ import DuesAlert from "../components/DuesAlert";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import WorkAlert from "../components/WorkAlert";
 import RepeatTag from "../components/RepeatTag";
 import Pager from "../components/Pager";
 import Segmented from "../components/Segmented";
@@ -111,6 +112,7 @@ export default function Bills() {
       </PageHeader>
 
       <DuesAlert />
+      <WorkAlert />
       {(repeats.data?.waiting ?? 0) > 0 && (
         <Message kind="info">
           <strong>
@@ -233,6 +235,7 @@ export default function Bills() {
                         {b.bill_no}
                       </Link>{" "}
                       <RepeatTag on={!!b.repeat_id} />
+                      {b.is_opening && <span className="badge neutral">Opening balance</span>}
                     </div>
                     <div className="muted tiny">
                       {formatDate(b.bill_date)} · FY {fyLabel(b.fy_start)}

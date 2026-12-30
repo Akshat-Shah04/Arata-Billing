@@ -25,6 +25,8 @@ const billSchema = z.object({
   /** Create: left out means bill date plus the payment terms. Edit: left out keeps it, null clears it. */
   due_date: z.iso.date().nullish(),
   notes: optionalText(1000),
+  /** Create only: the work this bill is for, which is then marked as billed. */
+  task_id: z.number().int().positive().nullish(),
   items: z.array(itemSchema).min(1, "Add at least one item to the bill").max(100, "A bill can have at most 100 items"),
 });
 
@@ -69,14 +71,15 @@ export function billRoutes(db: Db, files: ClientFiles): Router {
     const { fy, groupId } = readFilters(req.query);
     const late = `${BALANCE_SQL} > 0 AND b.due_date IS NOT NULL AND b.due_date < $2::date`;
     const { rows } = await db.query(
-      `SELECT COALESCE(SUM(b.total_paise), 0)::bigint AS billed_paise,
+      `SELECT COALESCE(SUM(b.total_paise) FILTER (WHERE NOT b.is_opening), 0)::bigint AS billed_paise,
+              COALESCE(SUM(b.total_paise) FILTER (WHERE b.is_opening), 0)::bigint AS opening_paise,
               COALESCE(SUM(cn.credited), 0)::bigint AS credited_paise,
-              COALESCE(SUM(d.discounted), 0)::bigint AS discount_paise,
+              COALESCE(SUM(d.discounted) FILTER (WHERE NOT b.is_opening), 0)::bigint AS discount_paise,
               COALESCE(SUM(p.paid), 0)::bigint AS collected_paise,
               COALESCE(SUM(b.subtotal_paise), 0)::bigint AS fees_paise,
               COALESCE(SUM(b.gst_paise), 0)::bigint AS gst_paise,
-              COALESCE(SUM(b.reimbursement_paise), 0)::bigint AS reimbursement_paise,
-              COALESCE(SUM(LEAST(COALESCE(p.paid, 0), b.reimbursement_paise)), 0)::bigint AS reimbursed_paise,
+              COALESCE(SUM(b.reimbursement_paise) FILTER (WHERE NOT b.is_opening), 0)::bigint AS reimbursement_paise,
+              COALESCE(SUM(LEAST(COALESCE(p.paid, 0), b.reimbursement_paise)) FILTER (WHERE NOT b.is_opening), 0)::bigint AS reimbursed_paise,
               COALESCE(SUM(GREATEST(${BALANCE_SQL}, 0)), 0)::bigint AS outstanding_paise,
               COUNT(*) FILTER (WHERE ${BALANCE_SQL} > 0)::int AS outstanding_count,
               COALESCE(SUM(GREATEST(${BALANCE_SQL}, 0)) FILTER (WHERE ${late}), 0)::bigint AS overdue_paise,
@@ -129,7 +132,12 @@ export function billRoutes(db: Db, files: ClientFiles): Router {
     // A chosen year can be any earlier year, or next year (advance billing), but not further ahead than that.
     if (input.fy_start != null && fyStart > fyStartOf(todayISO()) + 1) throw new HttpError(400, `Financial year ${fyLabel(fyStart)} is too far in the future`);
     const id = await db.tx(async (q) => {
-      return createBill(q, { clientId: input.client_id, billDate, fyStart, dueDate: input.due_date, notes: input.notes, items: input.items, userId: req.user!.id });
+      const bill = await createBill(q, { clientId: input.client_id, billDate, fyStart, dueDate: input.due_date, notes: input.notes, items: input.items, userId: req.user!.id });
+      if (input.task_id) {
+        const r = await q.query("UPDATE tasks SET bill_id = $1 WHERE id = $2 AND client_id = $3 AND deleted_at IS NULL", [bill, input.task_id, input.client_id]);
+        if (!r.rowCount) throw new HttpError(400, "That work belongs to another client, or was removed");
+      }
+      return bill;
     });
     await files.syncBill(id);
     res.status(201).json(await getBill(db, id));
@@ -142,14 +150,15 @@ export function billRoutes(db: Db, files: ClientFiles): Router {
 
     const result = await db.tx(async (q) => {
       const row = (
-        await q.query<{ client_id: number; gst_rate_percent: number; status: string; bill_date: string; due_date: string | null; fy_start: number }>(
-          `SELECT client_id, gst_rate_percent, status, bill_date::text AS bill_date, due_date::text AS due_date, fy_start
+        await q.query<{ client_id: number; gst_rate_percent: number; status: string; bill_date: string; due_date: string | null; fy_start: number; is_opening: boolean }>(
+          `SELECT client_id, gst_rate_percent, status, bill_date::text AS bill_date, due_date::text AS due_date, fy_start, is_opening
            FROM bills WHERE id = $1 FOR UPDATE`,
           [id],
         )
       ).rows[0];
       if (!row) throw new HttpError(404, "Bill not found");
       if (row.status === "cancelled") throw new HttpError(409, "This bill has been cancelled and cannot be edited");
+      if (row.is_opening) throw new HttpError(409, "This is an opening balance. To change it, cancel it and import the right amount again.");
 
       const newDate = input.bill_date ?? row.bill_date;
       // The bill number belongs to its financial year's series, so the year can't change. (The bill date can.)

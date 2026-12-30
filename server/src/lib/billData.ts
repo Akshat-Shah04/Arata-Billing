@@ -68,7 +68,7 @@ export const BILL_LIST_COLUMNS = `
   COALESCE(d.discounted, 0)::bigint AS discount_paise,
   b.client_id, c.name AS client_name, c.phone AS client_phone, c.city AS client_city,
   c.gstin AS client_gstin, c.is_deleted AS client_deleted, b.created_at, cu.full_name AS created_by_name,
-  c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, b.repeat_id`;
+  c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, b.repeat_id, b.is_opening`;
 
 /** The bill's lines (name and financial year, in order) for the Items column of the bills list. */
 export const BILL_ITEMS_SUMMARY = `
@@ -88,7 +88,7 @@ export async function getBill(q: Queryable, id: number) {
               b.subtotal_paise, b.gst_rate_percent, b.gst_paise, b.reimbursement_paise, b.total_paise,
               b.client_id, c.name AS client_name, c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, c.phone AS client_phone, c.city AS client_city,
               c.address AS client_address, c.gstin AS client_gstin, c.pan AS client_pan, c.file_no AS client_file_no, c.email AS client_email,
-              b.created_at, b.updated_at, b.repeat_id, (${UNUSED_ADVANCE_SQL}) AS client_advance_paise,
+              b.created_at, b.updated_at, b.repeat_id, b.is_opening, (${UNUSED_ADVANCE_SQL}) AS client_advance_paise,
               cu.full_name AS created_by_name, uu.full_name AS updated_by_name
        FROM bills b
        JOIN clients c ON c.id = b.client_id

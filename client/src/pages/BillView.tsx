@@ -109,6 +109,7 @@ export default function BillView() {
             <span className="row" style={{ gap: "0.5rem" }}>
               <StatusBadge bill={b} />
               <RepeatTag on={!!b.repeat_id} />
+              {b.is_opening && <span className="badge neutral">Opening balance</span>}
               <span>
                 {b.client_name} · {formatDate(b.bill_date)}
               </span>

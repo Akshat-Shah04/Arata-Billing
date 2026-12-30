@@ -8,6 +8,8 @@ import Clients from "./pages/Clients";
 import { ForgotPassword, ResetPassword } from "./pages/ForgotPassword";
 import Login from "./pages/Login";
 import Payroll from "./pages/Payroll";
+import Dsc from "./pages/Dsc";
+import Work from "./pages/Work";
 import Advances from "./pages/Advances";
 import { AgesReport, TdsReport } from "./pages/MoneyReports";
 import RepeatBills from "./pages/RepeatBills";
@@ -44,6 +46,8 @@ export default function App() {
         <Route path="/clients" element={<Clients />} />
         <Route path="/reminders" element={<Reminders />} />
         <Route path="/repeat-bills" element={<RepeatBills />} />
+        <Route path="/work" element={<Work />} />
+        <Route path="/work/dsc" element={<Dsc />} />
         <Route path="/advances" element={<Advances />} />
         <Route path="/services" element={<Services />} />
         {isAdmin && <Route path="/reports" element={<Reports />} />}

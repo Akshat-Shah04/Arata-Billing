@@ -297,6 +297,47 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `GET /api/ages` | Dues by days past the due date (admin). |
 | `GET /api/ages.xlsx` | The same in Excel. |
 
+## Clients from Excel, work, documents, DSC
+
+| Method and path | Description |
+|---|---|
+| `GET /api/clients/import/sheet.xlsx` | The empty Excel sheet to fill. |
+| `PUT /api/clients/import` | The filled `.xlsx` as the request body. Answers what each row will do; `?save=true` saves it, all rows or none. |
+| `GET /api/work` | Work in hand. `?show=open`, `to_bill`, `done` or `all`, `&client_id=`, `&q=` |
+| `GET /api/work/alerts` | Late, due within 7 days, done but not billed, DSCs expiring within 30 days. |
+| `GET /api/work/kinds` | Kinds of work used before, with the documents each needed. |
+| `POST /api/work` | `{ client_ids, title, fy_start?, due_on?, notes?, no_bill?, docs }` (201): one for each client. |
+| `PUT /api/work/:id` | Change it. |
+| `PUT /api/work/:id/status` | `{ status: "todo" }`, `"doing"` or `"done"` |
+| `PUT /api/work/:id/docs/:doc` | `{ received }`. A shared document is ticked for the client, so on all their work. |
+| `DELETE /api/work/:id` | Remove it (204). |
+| `GET /api/work/:id/ask` | The message asking for the documents still to come. |
+| `POST /api/work/:id/ask` | `{ channel: "email" or "whatsapp", message, to? }` |
+| `GET /api/doc-types` | The list of documents. |
+| `POST /api/doc-types` | `{ name, shared }` (201) |
+| `PUT /api/doc-types/:id` | `{ name, shared, is_active }` |
+| `GET /api/dsc` | Digital signature tokens, with who has each. |
+| `POST /api/dsc` | `{ client_id, holder, expires_on, label?, kept_at?, held_by?, notes? }` (201) |
+| `PUT /api/dsc/:id` | Change it, or mark it as not in use. |
+| `POST /api/dsc/:id/move` | `{ held_by, on?, note? }`: given to someone; empty `held_by`: back in the office. |
+
+## Expenses, bank statement, profit (admin)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/expenses` | Office expenses of a year. `?fy=` |
+| `POST /api/expenses` | `{ spent_on, category, paid_to?, amount_paise, method, reference?, notes? }` (201) |
+| `POST /api/expenses/:id/void` | Cross out a wrong one, with a reason. |
+| `PUT /api/bank/import` | The statement (CSV or `.xlsx`) as the request body. Answers what is new; `?save=true` keeps it. |
+| `GET /api/bank/lines` | `?show=open`, `done` or `ignored`. Open lines come with likely bills. |
+| `POST /api/bank/lines/:id/settle` | `{ bills: [{ bill_id, amount_paise, tds_paise? }], advance_client_id? }`: record the money received. |
+| `POST /api/bank/lines/:id/link` | `{ kind, id }`: the same as an entry already made by hand. |
+| `POST /api/bank/lines/:id/expense` | `{ category, paid_to?, notes? }`: record money paid out. |
+| `POST /api/bank/lines/:id/ignore` | `{ reason }`: nothing to do with bills or expenses. |
+| `POST /api/bank/lines/:id/reopen` | Open the line again. |
+| `GET /api/profit` | Income, costs and profit, month by month. `?fy=` |
+| `GET /api/profit.xlsx` | The same in Excel, with formulas. |
+
 ## Payroll (admin, when this copy has payroll)
 
 | Method and path | Description |
@@ -309,14 +350,17 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `POST /api/payroll/advances/:id/void` | Remove one not yet recovered. |
 | `GET /api/payroll/attendance` | `?month=2026-06` |
 | `PUT /api/payroll/attendance` | Mark a day absent, half day or leave. |
+| `GET /api/payroll/leave` | Paid leave allowed, used and left. `?fy=` |
+| `PUT /api/payroll/leave/:employeeId` | `{ fy, quota_days, carry_days, brought_days }` |
 | `GET /api/payroll/months/:month` | A month's payroll. |
+| `POST /api/payroll/months/:month/bonus` | `{ employee_ids, how: "fixed", "month" or "year_basic", amount_paise?, percent?, note? }` |
 | `PUT /api/payroll/months/:month/lines/:employeeId` | Bonus, salary cut, deductions, TDS, recovery. |
 | `POST /api/payroll/months/:month/finalise` | Fix the month. |
 | `POST /api/payroll/months/:month/reopen` | Undo that, if nothing is paid and no later month is finalised. |
 | `POST /api/payroll/lines/:id/pay` | Mark a salary as paid. |
 | `POST /api/payroll/lines/:id/unpay` | Undo that. |
 | `GET /api/payroll/lines/:id/payslip.pdf` | The payslip. |
-| `POST /api/payroll/lines/:id/email` | Email the payslip. |
+| `POST /api/payroll/lines/:id/email` | Email the payslip. It opens with the date of birth, DDMMYYYY. |
 | `GET /api/payroll/settings` | Profession tax, and whether absence cuts salary. |
 | `PUT /api/payroll/settings` | Change them. |
 | `GET /api/payroll/events` | Who changed what. |

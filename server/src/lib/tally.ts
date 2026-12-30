@@ -122,7 +122,7 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
       `SELECT b.id, b.bill_no, b.bill_date::text AS date, b.client_id, b.subtotal_paise, b.gst_paise, b.reimbursement_paise, b.total_paise,
               (SELECT string_agg(i.description || COALESCE(' (FY ' || i.fy_start || '-' || lpad(((i.fy_start + 1) % 100)::text, 2, '0') || ')', ''), '; ' ORDER BY i.id)
                FROM bill_items i WHERE i.bill_id = b.id) AS items
-       FROM bills b WHERE b.status = 'active' AND b.total_paise > 0 AND b.bill_date BETWEEN $1::date AND $2::date ORDER BY b.bill_date, b.id`,
+       FROM bills b WHERE b.status = 'active' AND NOT b.is_opening AND b.total_paise > 0 AND b.bill_date BETWEEN $1::date AND $2::date ORDER BY b.bill_date, b.id`,
       range,
     )
   ).rows;

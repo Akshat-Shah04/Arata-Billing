@@ -10,6 +10,7 @@ import type { Mailer } from "../lib/mailer.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { optionalText } from "../lib/paging.js";
 import { LINE_COLUMNS, advancesOf, cutsAbsence, getPayroll, monthEnd, monthLabel, monthStart, profTax, type PayLine } from "../lib/payroll.js";
+import { leaveBalance } from "../lib/leave.js";
 import { payrollXlsx } from "../lib/payrollXlsx.js";
 import { PARTNER_TDS, partnerRemunerationLimit, partnerTds } from "../lib/tax.js";
 import { loadLogo, loadSettings } from "./settings.js";
@@ -35,6 +36,8 @@ const employeeSchema = z.object({
   joined_on: day,
   left_on: day.nullish().transform((v) => v ?? null),
   tax_regime: z.enum(["new", "old"]),
+  /** The password of an emailed payslip, as DDMMYYYY. */
+  born_on: day.nullish().transform((v) => v || null).refine((v) => v === null || (v >= "1920-01-01" && v < todayISO()), "is not a date of birth"),
   bank_account_number: optionalText(30),
   bank_ifsc: optionalText(15).transform((v) => v?.toUpperCase() ?? null),
   upi_id: optionalText(100),
@@ -108,6 +111,7 @@ export async function partnersFor(q: Queryable, fy: number) {
  * Mounted at /api/payroll for administrators, when payroll is switched on for this copy.
  *   employees, employees/:id/salary, advances      who is paid, how much, and advances given
  *   attendance                                     absences and leave (a day with no mark is a normal paid day)
+ *   leave                                          paid leave allowed, used and left
  *   months/:month                                  a month's payroll: draft, inputs, finalise, reopen, payments
  *   lines/:id/payslip.pdf, lines/:id/email         payslips
  *   partners, partner-entries                      partners' remuneration and interest, with TDS
@@ -117,7 +121,7 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   const router = Router();
 
   /* ---- Employees ---------------------------------------------------- */
-  const EMPLOYEE = `e.id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on::text AS joined_on, e.left_on::text AS left_on, e.tax_regime,
+  const EMPLOYEE = `e.id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on::text AS joined_on, e.left_on::text AS left_on, e.tax_regime, e.born_on::text AS born_on,
     e.bank_account_number, e.bank_ifsc, e.upi_id`;
 
   async function employee(id: number) {
@@ -148,9 +152,9 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     const salary = salarySchema.omit({ month: true }).parse(req.body?.salary);
     const id = await db.tx(async (q) => {
       const { rows } = await q.query<{ id: number }>(
-        `INSERT INTO employees (name, employee_code, designation, mobile, email, pan, joined_on, left_on, tax_regime, bank_account_number, bank_ifsc, upi_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-        [e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id],
+        `INSERT INTO employees (name, employee_code, designation, mobile, email, pan, joined_on, left_on, tax_regime, bank_account_number, bank_ifsc, upi_id, born_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date) RETURNING id`,
+        [e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id, e.born_on],
       );
       await q.query("INSERT INTO salary_structures (employee_id, effective_month, basic_paise, hra_paise, other_paise) VALUES ($1, $2, $3, $4, $5)",
         [rows[0].id, monthStart(e.joined_on.slice(0, 7)), salary.basic_paise, salary.hra_paise, salary.other_paise]);
@@ -168,8 +172,8 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     await db.tx(async (q) => {
       await q.query(
         `UPDATE employees SET name = $2, employee_code = $3, designation = $4, mobile = $5, email = $6, pan = $7, joined_on = $8, left_on = $9, tax_regime = $10,
-                bank_account_number = $11, bank_ifsc = $12, upi_id = $13 WHERE id = $1`,
-        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id],
+                bank_account_number = $11, bank_ifsc = $12, upi_id = $13, born_on = $14::date WHERE id = $1`,
+        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id, e.born_on],
       );
       await log(q, req.user!.id, `${e.name}'s details changed`);
     });
@@ -251,6 +255,23 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     res.json({ ok: true });
   });
 
+  /* ---- Paid leave: what is allowed, used and left ------------------------- */
+  const leaveFor = async (fy: number) => {
+    const people = (await db.query<any>("SELECT id, name, joined_on::text AS joined_on, left_on::text AS left_on FROM employees WHERE joined_on <= $2::date AND (left_on IS NULL OR left_on >= $1::date) ORDER BY lower(name), id", [`${fy}-04-01`, `${fy + 1}-03-31`])).rows;
+    const items = [];
+    for (const e of people) items.push({ employee_id: e.id, name: e.name, joined_on: e.joined_on, balance: await leaveBalance(db, e, fy) });
+    return { fy, label: fyLabel(fy), items };
+  };
+  router.get("/leave", async (req, res) => { res.json(await leaveFor(readFy(req.query.fy))); });
+  router.put("/leave/:employeeId", async (req, res) => {
+    const days = z.number().min(0).max(366).refine((n) => Number.isInteger(n * 2), "must be in whole or half days");
+    const i = z.object({ fy: z.number().int().min(2000).max(2100), quota_days: days, carry_days: days.default(0), brought_days: days.nullable().default(null) }).parse(req.body);
+    const e = await employee(Number(req.params.employeeId));
+    await db.query("INSERT INTO leave_years (employee_id, fy_start, quota_days, carry_days, brought_days) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (employee_id, fy_start) DO UPDATE SET quota_days = EXCLUDED.quota_days, carry_days = EXCLUDED.carry_days, brought_days = EXCLUDED.brought_days", [e.id, i.fy, i.quota_days, i.carry_days, i.brought_days]);
+    await log(db, req.user!.id, `${e.name}: ${i.quota_days} days of paid leave a year from FY ${fyLabel(i.fy)}`);
+    res.json(await leaveFor(i.fy));
+  });
+
   /* ---- A month's payroll ---------------------------------------------- */
   router.get("/months/:month", async (req, res) => {
     res.json(await getPayroll(db, monthField.parse(req.params.month)));
@@ -267,6 +288,31 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
          recovery_paise = EXCLUDED.recovery_paise, note = EXCLUDED.note, cut_paise = EXCLUDED.cut_paise`,
       [monthStart(month), Number(req.params.employeeId), i.bonus_paise, i.deduction_paise, i.tds_paise, i.recovery_paise, i.note, i.cut_paise],
     );
+    res.json(await getPayroll(db, month));
+  });
+
+  // The same bonus for several people at once. It takes the place of any bonus already typed for that month.
+  router.post("/months/:month/bonus", async (req, res) => {
+    const month = monthField.parse(req.params.month);
+    const i = z.object({
+      employee_ids: z.array(z.number().int().positive()).min(1, "Choose at least one employee").max(500),
+      how: z.enum(["fixed", "month", "year_basic"]), amount_paise: amount.default(0), percent: z.number().min(0).max(1000).default(0), note: optionalText(200),
+    }).parse(req.body);
+    await db.tx(async (q) => {
+      await assertOpen(q, month);
+      const p = await getPayroll(q, month);
+      for (const id of new Set(i.employee_ids)) {
+        const l = p.lines.find((x) => x.employee_id === id);
+        if (!l) throw new HttpError(400, `One of the employees was not employed in ${p.label}`);
+        const s = (await q.query<{ basic: number; full: number }>("SELECT basic_paise AS basic, (basic_paise + hra_paise + other_paise)::bigint AS full FROM salary_structures WHERE employee_id = $1 AND effective_month <= $2::date ORDER BY effective_month DESC LIMIT 1", [id, monthStart(month)])).rows[0];
+        if (!s && i.how !== "fixed") throw new HttpError(409, `${l.employee_name}: no salary is set for this month`);
+        const bonus = i.how === "fixed" ? i.amount_paise : Math.round(((i.how === "month" ? s.full : s.basic * 12) * i.percent) / 100 / 100) * 100;
+        if (bonus > MAX) throw new HttpError(400, "The bonus is too large");
+        await q.query(`INSERT INTO payroll_inputs (month, employee_id, bonus_paise, deduction_paise, note) VALUES ($1, $2, $3, 0, $4)
+          ON CONFLICT (month, employee_id) DO UPDATE SET bonus_paise = EXCLUDED.bonus_paise, note = COALESCE(EXCLUDED.note, payroll_inputs.note)`, [monthStart(month), id, bonus, i.note]);
+        await log(q, req.user!.id, `Bonus of ${money(bonus)} for ${l.employee_name} in ${p.label}`);
+      }
+    });
     res.json(await getPayroll(db, month));
   });
 
@@ -312,10 +358,10 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
 
   /* ---- Paying and payslips -------------------------------------------- */
-  async function line(id: number): Promise<PayLine & { month: string; email: string | null; employee_code: string | null; bank_account_number: string | null; joined_on: string }> {
+  async function line(id: number): Promise<PayLine & { month: string; email: string | null; employee_code: string | null; bank_account_number: string | null; joined_on: string; born_on: string | null }> {
     const l = (
       await db.query<any>(
-        `SELECT ${LINE_COLUMNS}, to_char(l.month, 'YYYY-MM') AS month, e.email, e.employee_code, e.bank_account_number, e.joined_on::text AS joined_on
+        `SELECT ${LINE_COLUMNS}, to_char(l.month, 'YYYY-MM') AS month, e.email, e.employee_code, e.bank_account_number, e.joined_on::text AS joined_on, e.born_on::text AS born_on
          FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.id = $1`,
         [id],
       )
@@ -345,10 +391,10 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     res.json(await getPayroll(db, l.month));
   });
 
-  async function payslip(id: number) {
+  async function payslip(id: number, locked = false) {
     const l = await line(id);
     const [org, logo] = await Promise.all([loadSettings(db), loadLogo(db)]);
-    return { l, org, pdf: await renderPayslipPdf(l, org, logo), name: `Payslip ${safeFileName(monthLabel(l.month))} - ${safeFileName(l.employee_name)}.pdf` };
+    return { l, org, pdf: await renderPayslipPdf(l, org, logo, locked && l.born_on ? l.born_on.split("-").reverse().join("") : null), name: `Payslip ${safeFileName(monthLabel(l.month))} - ${safeFileName(l.employee_name)}.pdf` };
   }
 
   router.get("/lines/:id/payslip.pdf", async (req, res) => {
@@ -357,9 +403,10 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
 
   router.post("/lines/:id/email", async (req, res) => {
-    const { l, org, pdf, name } = await payslip(Number(req.params.id));
+    const { l, org, pdf, name } = await payslip(Number(req.params.id), true);
     if (!l.email) throw new HttpError(400, `${l.employee_name} has no email address saved. Add it under Employees.`);
-    const text = `Dear ${l.employee_name},\n\nYour payslip for ${monthLabel(l.month)} is attached. Net salary: ${money(l.net_paise)}.\n\nRegards,\n${org.org_name}`;
+    if (!l.born_on) throw new HttpError(400, `Add ${l.employee_name}'s date of birth under Employees first. It is the password of the payslip, so that no one else can open it.`);
+    const text = `Dear ${l.employee_name},\n\nYour payslip for ${monthLabel(l.month)} is attached. It opens with your date of birth as the password, in the form DDMMYYYY (5 August 1990 is 05081990).\n\nRegards,\n${org.org_name}`;
     try {
       await mailer.send({
         to: l.email, subject: `Payslip for ${monthLabel(l.month)}`, text, html: `<div style="font:15px/1.5 Segoe UI,Arial,sans-serif;white-space:pre-line">${esc(text)}</div>`,

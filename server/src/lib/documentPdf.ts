@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as fontkit from "fontkit";
@@ -532,10 +533,12 @@ function build(
   org: Settings,
   draw: (pen: Pen) => { footer: string; stamp: string | null; note?: string },
   layout: "portrait" | "landscape" = "portrait",
+  /** Asked for when the PDF is opened. */
+  password: string | null = null,
 ): Promise<Buffer> {
   setLayout(layout);
   setStyle(org.document_style);
-  const doc = new PDFDocument({ size: "A4", layout, margin: PAGE.margin, bufferPages: true, info: { Title: title, Author: org.org_name || "Billing Software" } });
+  const doc = new PDFDocument({ ...(password ? { userPassword: password, ownerPassword: randomBytes(24).toString("hex"), pdfVersion: "1.7" as const, permissions: { printing: "highResolution" as const, copying: true } } : {}), size: "A4", layout, margin: PAGE.margin, bufferPages: true, info: { Title: title, Author: org.org_name || "Billing Software" } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve, reject) => {
@@ -561,7 +564,7 @@ export function renderBillPdf(bill: any, org: Settings, logo: Logo | null): Prom
     partyAndTitle(
       pen,
       bill,
-      "PROFESSIONAL INVOICE",
+      bill.is_opening ? "OPENING BALANCE" : "PROFESSIONAL INVOICE",
       [
         ["Bill No.", bill.bill_no],
         ["Date", prettyDate(bill.bill_date)],
@@ -572,12 +575,12 @@ export function renderBillPdf(bill: any, org: Settings, logo: Logo | null): Prom
     const fees = bill.items.filter((i: any) => i.kind !== "reimbursement");
     const onBehalf = bill.items.filter((i: any) => i.kind === "reimbursement");
     if (fees.length) itemsTable(pen, fees, { heading: "Being the charges for services rendered", year: true });
-    if (onBehalf.length) itemsTable(pen, onBehalf, { heading: "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) });
+    if (onBehalf.length) itemsTable(pen, onBehalf, { heading: bill.is_opening ? "Balance brought forward" : "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) });
 
     const rows: Parameters<typeof totals>[1] = [];
-    if (bill.gst_rate_percent > 0 || bill.reimbursement_paise > 0) rows.push({ label: "Fees", value: money(bill.subtotal_paise) });
+    if (!bill.is_opening && (bill.gst_rate_percent > 0 || bill.reimbursement_paise > 0)) rows.push({ label: "Fees", value: money(bill.subtotal_paise) });
     if (bill.gst_rate_percent > 0) rows.push({ label: `GST @ ${bill.gst_rate_percent}% (on fees)`, value: money(bill.gst_paise) });
-    if (bill.reimbursement_paise > 0) rows.push({ label: "Paid on your behalf", value: money(bill.reimbursement_paise) });
+    if (!bill.is_opening && bill.reimbursement_paise > 0) rows.push({ label: "Paid on your behalf", value: money(bill.reimbursement_paise) });
     rows.push({ label: bill.reimbursement_paise > 0 ? "Total payable" : "Total", value: money(bill.total_paise), strong: true });
     totals(pen, rows);
     inWords(pen, bill.total_paise);
@@ -939,7 +942,7 @@ export function renderFeesReportPdf(r: FeesReport, org: Settings, logo: Logo | n
 }
 
 /** One employee's payslip for a finalised month: days, earnings beside deductions, and the net in words. */
-export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_account_number: string | null; joined_on: string }, org: Settings, logo: Logo | null): Promise<Buffer> {
+export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_account_number: string | null; joined_on: string }, org: Settings, logo: Logo | null, password: string | null = null): Promise<Buffer> {
   return build(`Payslip ${monthLabel(l.month)} ${l.employee_name}`, org, (pen) => {
     letterhead(pen, org, logo);
     titleBlock(pen, "PAYSLIP", [`For the month of ${monthLabel(l.month)}`]);
@@ -978,5 +981,5 @@ export function renderPayslipPdf(l: PayLine & { month: string; employee_code: st
     ]);
     signOff(pen, org);
     return { footer: `Payslip: ${l.employee_name}, ${monthLabel(l.month)}`, stamp: null };
-  });
+  }, "portrait", password);
 }

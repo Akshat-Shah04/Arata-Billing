@@ -8,6 +8,8 @@ import { likePattern } from "./paging.js";
  * breakdown. Fees are the firm's income; GST and amounts paid on clients' behalf are shown beside them, never inside.
  * Cancelled bills are listed (so the numbering is complete) but left out of every total.
  *
+ * Opening balances (billed before this software was used) are left out; payments received on them are listed.
+ *
  * Beside the bills, the report lists every receipt dated in the range (by the date the money came in, whatever the
  * bill's date), so the money actually collected in a period can be seen and matched with the bank.
  */
@@ -84,7 +86,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export async function buildFeesReport(q: Queryable, o: { from: string; to: string; groupId?: number | null }): Promise<FeesReport> {
   const { sql, params } = billFilterSql({ groupId: o.groupId ?? null }, likePattern);
   const { rows } = await q.query<any>(
-    `SELECT ${BILL_LIST_COLUMNS} ${sql} AND b.bill_date BETWEEN $7::date AND $8::date ORDER BY b.bill_date, b.id`,
+    `SELECT ${BILL_LIST_COLUMNS} ${sql} AND NOT b.is_opening AND b.bill_date BETWEEN $7::date AND $8::date ORDER BY b.bill_date, b.id`,
     [...params, o.from, o.to],
   );
   const groupName = o.groupId ? ((await q.query<{ name: string }>("SELECT name FROM client_groups WHERE id = $1", [o.groupId])).rows[0]?.name ?? null) : null;

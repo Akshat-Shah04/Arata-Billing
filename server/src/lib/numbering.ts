@@ -1,7 +1,7 @@
 import type { Queryable } from "../db/index.js";
 import { fyLabel, fyStartOf } from "./fy.js";
 
-export type NumberKind = "INV" | "CN" | "RCT" | "ADV" | "TDS" | "ADJ";
+export type NumberKind = "INV" | "CN" | "RCT" | "ADV" | "TDS" | "ADJ" | "OB";
 
 /**
  * The next number in a series: consecutive, with no gaps, restarting at 1 each financial year.
@@ -9,6 +9,7 @@ export type NumberKind = "INV" | "CN" | "RCT" | "ADV" | "TDS" | "ADJ";
  *   credit notes: CN/2026-27/0001, ...              (series "CN:2026")
  *   receipts:     RCT/2026-27/0001, ...             (series "RCT:2026", by the date the money was received)
  *   advances:     ADV/2026-27/0001, ...             TDS kept back by clients: TDS/..., advances set off: ADJ/...
+ *   opening balances: OB/2025-26/0001, ...      (so the bills' own numbers have no gap)
  * (Both are well under the 16 characters Indian GST allows for an invoice number.)
  *
  * IMPORTANT: call this inside the same transaction that saves the document. The counter then rolls back with a

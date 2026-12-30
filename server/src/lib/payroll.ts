@@ -24,7 +24,7 @@ export const monthEnd = (month: string) => `${month}-${pad(daysInMonth(month))}`
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** "2026-12" -> "December 2026" */
 export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
-const monthIndex = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
+export const monthIndexOf = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
 
 export interface PayLine {
   id: number | null;
@@ -167,7 +167,7 @@ export async function getPayroll(q: Queryable, month: string): Promise<Payroll> 
     // TDS: the tax on the whole year's expected salary, less what was deducted so far, spread over the months left.
     const yearEnd = `${fy + 1}-03-31`;
     const lastPaid = e.left_on && e.left_on < yearEnd ? e.left_on : yearEnd;
-    const monthsAfter = Math.max(0, monthIndex(lastPaid) - monthIndex(first));
+    const monthsAfter = Math.max(0, monthIndexOf(lastPaid) - monthIndexOf(first));
     const expected = e.fy_gross + gross + full * monthsAfter;
     const yearTax = e.tax_regime === "new" ? annualTaxNewRegime(fy, expected) : null;
     const typedTds = e.typed_tds !== null && e.typed_tds !== undefined;

@@ -1,11 +1,13 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
+import { importTemplate, planImport, runImport } from "../lib/clientImport.js";
 import { HttpError } from "../lib/errors.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { likePattern, optionalText, parsePaging } from "../lib/paging.js";
 
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const COLUMNS =
   "id, name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, (SELECT g.name FROM client_groups g WHERE g.id = clients.group_id) AS group_name, folder_name, is_deleted, created_at, updated_at";
 
@@ -54,6 +56,23 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
       [...params, limit, offset],
     );
     res.json({ items: rows, total: total.rows[0].n, page, limit });
+  });
+
+  // Clients and opening balances from Excel. The file is the raw request body. Without ?save=true nothing is saved: the
+  // answer says what each row would do.
+  router.get("/import/sheet.xlsx", async (_req, res) => {
+    res.set("Content-Type", XLSX).set("Content-Disposition", 'attachment; filename="Clients to import.xlsx"').send(await importTemplate());
+  });
+  router.put("/import", express.raw({ type: () => true, limit: "5mb" }), async (req, res) => {
+    const file = req.body as unknown;
+    if (!Buffer.isBuffer(file) || !file.length) throw new HttpError(400, "Choose the Excel file");
+    if (req.query.save !== "true") {
+      const plan = await planImport(db, file);
+      return void res.json({ ...plan, saved: false });
+    }
+    const { plan, clientIds } = await runImport(db, file, req.user!.id);
+    for (const id of clientIds) await files.syncClient(id);
+    res.json({ ...plan, saved: true });
   });
 
   router.get("/:id", async (req, res) => {

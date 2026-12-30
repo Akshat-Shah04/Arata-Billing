@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, downloadFile, qs } from "../api";
 import Icon from "../components/Icon";
+import ImportSheet from "../components/ImportSheet";
 import LedgerSheet, { type LedgerTarget } from "../components/LedgerSheet";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
@@ -56,6 +57,7 @@ export default function Clients() {
   const groups = useLoad(() => api<{ items: ClientGroup[] }>("/client-groups"), `groups|${groupsTick}`);
   const [ledgerFor, setLedgerFor] = useState<LedgerTarget | null>(null);
   const [managingGroups, setManagingGroups] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [formGroup, setFormGroup] = useState("");
 
   // `editing`: null = sheet closed, "new" = adding, otherwise the client being edited
@@ -116,6 +118,10 @@ export default function Clients() {
         <button onClick={() => setManagingGroups(true)}>
           <Icon name="clients" />
           Groups
+        </button>
+        <button onClick={() => setImporting(true)}>
+          <Icon name="download" />
+          Import from Excel
         </button>
         <button className="primary" onClick={() => open("new")}>
           <Icon name="plus" />
@@ -207,6 +213,9 @@ export default function Clients() {
                   <td className="right nowrap">
                     <Link className="link-action" to={`/bills?client_id=${c.id}`}>
                       Bills
+                    </Link>
+                    <Link className="link-action" to={`/work?client_id=${c.id}`}>
+                      Work
                     </Link>
                     <button className="link" onClick={() => setLedgerFor({ kind: "client", id: c.id, name: c.name })} title="Ledger account for a period, as a PDF to send to the client">
                       Ledger
@@ -300,6 +309,7 @@ export default function Clients() {
         </div>
       </Sheet>
 
+      <ImportSheet open={importing} onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setNotice(m); setGroupsTick((t) => t + 1); reload(); }} />
       <LedgerSheet target={ledgerFor} onClose={() => setLedgerFor(null)} />
       <GroupsSheet
         open={managingGroups}

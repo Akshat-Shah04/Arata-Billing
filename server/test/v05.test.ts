@@ -267,7 +267,7 @@ describe("payroll", () => {
   const lineOf = (p: any, e: any) => p.lines.find((l: any) => l.employee_id === e.id);
 
   it("adds employees with a salary", async () => {
-    hiren = await post("/api/payroll/employees", { ...base, name: "Hiren", email: "hiren@example.com", salary: { basic_paise: 10_000 * RS, hra_paise: 3_000 * RS, other_paise: 2_000 * RS } }, 201);
+    hiren = await post("/api/payroll/employees", { ...base, name: "Hiren", email: "hiren@example.com", born_on: "1995-01-31", salary: { basic_paise: 10_000 * RS, hra_paise: 3_000 * RS, other_paise: 2_000 * RS } }, 201);
     nidhi = await post("/api/payroll/employees", { ...base, name: "Nidhi", joined_on: "2026-04-16", salary: { basic_paise: 12_000 * RS, hra_paise: 0, other_paise: 0 } }, 201);
     await post("/api/payroll/employees", { ...base, name: "Bad PAN", pan: "123", salary: { basic_paise: 1, hra_paise: 0, other_paise: 0 } }, 400);
   });

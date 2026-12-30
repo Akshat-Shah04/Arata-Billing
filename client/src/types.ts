@@ -127,6 +127,8 @@ export interface BillSummary extends Settlement {
   group_name: string | null;
   /** Made by a repeat bill. */
   repeat_id: number | null;
+  /** What the client owed before this software was used. */
+  is_opening: boolean;
 }
 
 export interface FinancialYear {
@@ -243,6 +245,7 @@ export interface Bill extends Settlement {
   reimbursement_paise: number;
   group_name: string | null;
   repeat_id: number | null;
+  is_opening: boolean;
   /** The client's advances not used yet. */
   client_advance_paise: number;
   payments: Payment[];

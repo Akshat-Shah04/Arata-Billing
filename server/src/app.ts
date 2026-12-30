@@ -16,6 +16,7 @@ import { billRoutes } from "./routes/bills.js";
 import { clientFilesRoutes } from "./routes/clientFiles.js";
 import { clientGroupRoutes } from "./routes/clientGroups.js";
 import { clientRoutes } from "./routes/clients.js";
+import { bookRoutes } from "./routes/books.js";
 import { creditNoteRoutes } from "./routes/creditNotes.js";
 import { documentRoutes } from "./routes/documents.js";
 import { exportRoutes } from "./routes/exports.js";
@@ -31,6 +32,7 @@ import { loadImage, settingsRoutes } from "./routes/settings.js";
 import { VERSION } from "./lib/version.js";
 import { setupRoutes } from "./routes/setup.js";
 import { tallyRoutes } from "./routes/tally.js";
+import { workRoutes } from "./routes/work.js";
 import { userRoutes } from "./routes/users.js";
 
 /**
@@ -74,6 +76,7 @@ export function createApp(
   api.use("/exports", exportRoutes(db));
   api.use(paymentRoutes(db, files)); // /bills/:id/payments and /payments/:id/void
   api.use(moneyRoutes(db, files)); // advances, repeat bills, TDS deducted by clients, dues by age
+  api.use(workRoutes(db, mailer)); // work, documents to collect, DSC register
   api.use(receiptRoutes(db, mailer)); // /payments/:id/receipt, .pdf and /email
   api.use(creditNoteRoutes(db, files)); // /bills/:id/credit-notes and /credit-notes/:id
   api.use(documentRoutes(db)); // /bills/:id/pdf and /credit-notes/:id/pdf
@@ -83,6 +86,8 @@ export function createApp(
   api.use("/backup", requireAdmin, backupRoutes(backups));
   api.use("/reminders", reminderRoutes(db, mailer));
   api.use("/setup", requireAdmin, setupRoutes(db, options, files, backups, mailer));
+  for (const p of ["/expenses", "/bank", "/profit", "/profit.xlsx"]) api.use(p, requireAdmin);
+  api.use(bookRoutes(db, files, options.payroll)); // office expenses, bank statements, profit summary
   api.use("/tally", requireAdmin, tallyRoutes(db, options.payroll));
   if (options.payroll) api.use("/payroll", requireAdmin, payrollRoutes(db, mailer));
   if (options.singleAdmin) {
