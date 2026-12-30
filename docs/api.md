@@ -369,7 +369,18 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `POST /api/payroll/advances` | Give an advance (201). |
 | `POST /api/payroll/advances/:id/void` | Remove one not yet recovered. |
 | `GET /api/payroll/attendance` | `?month=2026-06` |
-| `PUT /api/payroll/attendance` | Mark a day absent, half day or leave. |
+| `GET /api/payroll/attendance.xlsx` | The month's register in Excel. `?month=` |
+| `PUT /api/payroll/attendance` | `{ employee_id, day, status }`: `"P"` present, `"A"` absent, `"H"` half day, `"L"` paid leave, `null` no mark. |
+| `POST /api/payroll/attendance/fill` | `{ from, to }`: everyone without a mark is present on the working days. |
+| `GET /api/payroll/attendance/rules` | Weekly offs, holidays, approved computers, who has a PIN. |
+| `PUT /api/payroll/attendance/rules` | `{ week_off: [0], self_on }` (0 is Sunday) |
+| `PUT /api/payroll/attendance/pin/:employeeId` | `{ pin }`: 4 to 6 digits, or `null` |
+| `POST /api/payroll/attendance/devices` | `{ name }` (201): approve this computer. The key is given once. |
+| `DELETE /api/payroll/attendance/devices/:id` | Take the approval back. |
+| `POST /api/payroll/holidays` | `{ day, name }` (201) |
+| `DELETE /api/payroll/holidays/:day` | Remove a holiday. |
+| `GET /api/attend` | Staff page: names, and who is done today. Needs the `X-Device` key of an approved computer, no login. |
+| `POST /api/attend` | `{ employee_id, pin }`: present today. Same key. |
 | `GET /api/payroll/leave` | Paid leave allowed, used and left. `?fy=` |
 | `PUT /api/payroll/leave/:employeeId` | `{ fy, quota_days, carry_days, brought_days }` |
 | `GET /api/payroll/months/:month` | A month's payroll. |

@@ -104,6 +104,8 @@ A billing software for an accountancy firm to manage clients, services and bills
 - **Work tracker** with a document checklist: a PAN card or Aadhaar received once is ticked on all of the client's work
 - **DSC register** with a warning before a token expires
 - **Bank statement matching**, a simple **expense** list, a **profit summary** and **dues by age**
+- **Attendance**: daily register and month's sheet with weekly offs and holidays, an Excel register, and a page where staff mark themselves
+  present with a PIN, without having accounts
 - **Payroll**: bonus for many at once, leave balances, and emailed payslips that open with the date of birth
 - **Signature** on PDFs with a check code, **backups locked with a password**, a backup put back **from the screen**, and one **activity log**
 

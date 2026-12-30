@@ -11,6 +11,7 @@ import { createClientFiles, type ClientFiles } from "./lib/clientFiles.js";
 import { createSmtpMailer, type Mailer } from "./lib/mailer.js";
 import { HttpError, errorHandler } from "./lib/errors.js";
 import { requireAdmin, requireAuth } from "./middleware/auth.js";
+import { attendRoutes } from "./routes/attend.js";
 import { authRoutes } from "./routes/auth.js";
 import { backupRoutes } from "./routes/backup.js";
 import { billRoutes } from "./routes/bills.js";
@@ -68,6 +69,8 @@ export function createApp(
     res.set("Content-Type", mark.contentType).set("Cache-Control", "no-cache").send(mark.data);
   });
   app.use("/api/auth", authRoutes(db, mailer, options.singleAdmin));
+
+  if (options.payroll) app.use("/api/attend", attendRoutes(db)); // staff page: an approved computer and a PIN, no login
 
   // Everything below needs a login (checked once, here, for all of it).
   const api = express.Router();

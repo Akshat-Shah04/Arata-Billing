@@ -175,5 +175,8 @@ describe("new version", () => {
     expect(await checkForUpdate(db, "https://example.com/v.json", answer({ version: "9.0.0", note: "Better", url: "javascript:alert(1)" }))).toMatchObject({ newer: true, latest: "9.0.0", note: "Better", url: null });
     expect(await checkForUpdate(db, "https://example.com/v.json", (async () => { throw new Error("offline"); }) as unknown as typeof fetch)).toMatchObject({ newer: true });
     expect(await checkForUpdate(db, "https://example.com/v.json", answer({ version: VERSION }))).toMatchObject({ newer: false });
+    // GitHub's own answer about the latest release; none published yet gives a 404, which changes nothing.
+    expect(await checkForUpdate(db, "https://example.com/latest", answer({ tag_name: "v9.1.0", html_url: "https://github.com/x/y/releases/tag/v9.1.0", body: "ignored" }))).toMatchObject({ newer: true, latest: "9.1.0", url: "https://github.com/x/y/releases/tag/v9.1.0", note: null });
+    expect(await checkForUpdate(db, "https://example.com/latest", (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch)).toMatchObject({ latest: "9.1.0" });
   });
 });

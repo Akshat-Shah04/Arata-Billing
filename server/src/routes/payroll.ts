@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
@@ -10,6 +12,8 @@ import type { Mailer } from "../lib/mailer.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { optionalText } from "../lib/paging.js";
 import { LINE_COLUMNS, advancesOf, cutsAbsence, getPayroll, monthEnd, monthLabel, monthStart, profTax, type PayLine } from "../lib/payroll.js";
+import { attendanceFor, attendanceRules, hashKey } from "../lib/attendance.js";
+import { attendanceXlsx } from "../lib/attendanceXlsx.js";
 import { leaveBalance } from "../lib/leave.js";
 import { payrollXlsx } from "../lib/payrollXlsx.js";
 import { PARTNER_TDS, partnerRemunerationLimit, partnerTds } from "../lib/tax.js";
@@ -48,7 +52,7 @@ const advanceSchema = z.object({
   employee_id: z.number().int().positive(), given_on: day, amount_paise: positive, recovery_paise: positive,
   method: z.enum(PAYMENT_METHODS), reference: optionalText(100), notes: optionalText(300),
 });
-const attendanceSchema = z.object({ employee_id: z.number().int().positive(), day, status: z.enum(["A", "H", "L"]).nullable() });
+const attendanceSchema = z.object({ employee_id: z.number().int().positive(), day, status: z.enum(["P", "A", "H", "L"]).nullable() });
 const inputSchema = z.object({
   bonus_paise: amount, cut_paise: amount.default(0), deduction_paise: amount, tds_paise: amount.nullable(), recovery_paise: amount.nullable(), note: optionalText(200),
 });
@@ -111,7 +115,7 @@ export async function partnersFor(q: Queryable, fy: number) {
 /**
  * Mounted at /api/payroll for administrators, when payroll is switched on for this copy.
  *   employees, employees/:id/salary, advances      who is paid, how much, and advances given
- *   attendance                                     absences and leave (a day with no mark is a normal paid day)
+ *   attendance, holidays                           present, absent, half day or paid leave each day; a day with no mark is a normal paid day
  *   leave                                          paid leave allowed, used and left
  *   months/:month                                  a month's payroll: draft, inputs, finalise, reopen, payments
  *   lines/:id/payslip.pdf, lines/:id/email         payslips
@@ -229,21 +233,34 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
 
   /* ---- Attendance ---------------------------------------------------- */
+  const monthOf = (month: string) => attendanceFor(db, monthStart(month), monthEnd(month), todayISO());
   router.get("/attendance", async (req, res) => {
     const month = monthField.parse(req.query.month);
-    const [first, last] = [monthStart(month), monthEnd(month)];
-    const employees = (
-      await db.query<any>(
-        `SELECT e.id, e.name, GREATEST(e.joined_on, $1::date)::text AS from, LEAST(COALESCE(e.left_on, $2::date), $2::date)::text AS to
-         FROM employees e WHERE e.joined_on <= $2::date AND (e.left_on IS NULL OR e.left_on >= $1::date) ORDER BY lower(e.name), e.id`,
-        [first, last],
-      )
-    ).rows;
-    const marks = (await db.query<{ employee_id: number; day: string; status: string }>("SELECT employee_id, day::text AS day, status FROM attendance WHERE day BETWEEN $1::date AND $2::date", [first, last])).rows;
-    res.json({
-      month, label: monthLabel(month), last, locked: await isFinal(db, month),
-      employees: employees.map((e) => ({ ...e, marks: Object.fromEntries(marks.filter((m) => m.employee_id === e.id).map((m) => [m.day, m.status])) })),
+    const { off: _off, ...a } = await monthOf(month);
+    res.json({ month, label: monthLabel(month), last: monthEnd(month), locked: await isFinal(db, month), ...a });
+  });
+  router.get("/attendance.xlsx", async (req, res) => {
+    const month = monthField.parse(req.query.month);
+    const org = await loadSettings(db);
+    sendFile(res, await attendanceXlsx(org.org_name, month, await monthOf(month)), `Attendance ${monthLabel(month)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  });
+  /** Marks everyone present on the working days of a range that have no mark yet. Offs, holidays and existing marks are left alone. */
+  router.post("/attendance/fill", async (req, res) => {
+    const i = z.object({ from: day, to: day }).parse(req.body);
+    if (i.from > i.to || i.from.slice(0, 7) !== i.to.slice(0, 7)) throw new HttpError(400, "Choose dates in one month");
+    if (i.to > todayISO()) throw new HttpError(400, "A day that has not come yet can't be marked as present");
+    const marked = await db.tx(async (q) => {
+      await assertOpen(q, i.from.slice(0, 7));
+      const a = await attendanceFor(q, i.from, i.to, todayISO());
+      let n = 0;
+      for (const e of a.employees) for (const d of a.days) {
+        // A single day chosen by hand is filled even on a holiday: the office was open.
+        if (d < e.from || d > e.to || e.marks[d] || (i.from !== i.to && a.off(d))) continue;
+        n += (await q.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, $2::date, 'P') ON CONFLICT DO NOTHING", [e.id, d])).rowCount;
+      }
+      return n;
     });
+    res.json({ marked, log_detail: `${marked} marks, ${prettyDate(i.from)}${i.to > i.from ? ` to ${prettyDate(i.to)}` : ""}` });
   });
 
   router.put("/attendance", async (req, res) => {
@@ -251,9 +268,57 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     await assertOpen(db, a.day.slice(0, 7));
     const e = await employee(a.employee_id);
     if (a.day < e.joined_on || (e.left_on && a.day > e.left_on)) throw new HttpError(400, `${e.name} was not employed on ${prettyDate(a.day)}`);
+    if (a.status === "P" && a.day > todayISO()) throw new HttpError(400, "A day that has not come yet can't be marked as present");
     if (a.status === null) await db.query("DELETE FROM attendance WHERE employee_id = $1 AND day = $2", [a.employee_id, a.day]);
-    else await db.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, $2, $3) ON CONFLICT (employee_id, day) DO UPDATE SET status = EXCLUDED.status", [a.employee_id, a.day, a.status]);
-    res.json({ ok: true });
+    else await db.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, $2, $3) ON CONFLICT (employee_id, day) DO UPDATE SET status = EXCLUDED.status, by_self = FALSE", [a.employee_id, a.day, a.status]);
+    res.json({ ok: true, name: e.name, log_detail: `${prettyDate(a.day)}: ${a.status === null ? "mark removed" : { P: "present", A: "absent", H: "half day", L: "paid leave" }[a.status]}` });
+  });
+
+  // Weekly offs, holidays, and the page where staff mark themselves.
+  const rules = async () => ({
+    ...(await attendanceRules(db)),
+    holidays: (await db.query("SELECT day::text AS day, name FROM holidays ORDER BY day DESC LIMIT 200")).rows,
+    devices: (await db.query("SELECT id, name, created_at FROM attendance_devices ORDER BY id")).rows,
+    people: (await db.query("SELECT id, name, pin_hash IS NOT NULL AS has_pin FROM employees WHERE left_on IS NULL OR left_on >= $1::date ORDER BY lower(name), id", [todayISO()])).rows,
+  });
+  router.get("/attendance/rules", async (_req, res) => { res.json(await rules()); });
+  router.put("/attendance/rules", async (req, res) => {
+    const i = z.object({ week_off: z.array(z.number().int().min(0).max(6)).max(6, "At least one day of the week must be a working day"), self_on: z.boolean() }).parse(req.body);
+    await db.tx(async (q) => {
+      for (const [k, v] of [["attendance_week_off", [...new Set(i.week_off)].sort().join(",")], ["attendance_self", String(i.self_on)]]) await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, v]);
+    });
+    res.json(await rules());
+  });
+  router.post("/holidays", async (req, res) => {
+    const i = z.object({ day, name: z.string().trim().min(1, "is required").max(80) }).parse(req.body);
+    await db.query("INSERT INTO holidays (day, name) VALUES ($1::date, $2) ON CONFLICT (day) DO UPDATE SET name = EXCLUDED.name", [i.day, i.name]);
+    res.status(201).json({ ...(await rules()), log_detail: `${i.name}, ${prettyDate(i.day)}` });
+  });
+  router.delete("/holidays/:day", async (req, res) => {
+    const d = day.parse(req.params.day);
+    const r = await db.query("DELETE FROM holidays WHERE day = $1::date", [d]);
+    if (!r.rowCount) throw new HttpError(404, "Holiday not found");
+    res.json({ ...(await rules()), log_detail: prettyDate(d) });
+  });
+  /** { pin: "2580" }, or null to take it away. Only a hash is kept, so a forgotten PIN is replaced, not looked up. */
+  router.put("/attendance/pin/:employeeId", async (req, res) => {
+    const { pin } = z.object({ pin: z.string().regex(/^\d{4,6}$/, "must be 4 to 6 digits").nullable() }).parse(req.body);
+    if (pin && (/^(\d)\1+$/.test(pin) || "0123456789 9876543210".includes(pin))) throw new HttpError(400, "That PIN is too easy to guess");
+    const e = await employee(Number(req.params.employeeId));
+    await db.query("UPDATE employees SET pin_hash = $2 WHERE id = $1", [e.id, pin ? await bcrypt.hash(pin, 10) : null]);
+    res.json({ ...(await rules()), log_detail: e.name });
+  });
+  /** Approves the computer the administrator is sitting at. Its key is given once and stays in that browser. */
+  router.post("/attendance/devices", async (req, res) => {
+    const { name } = z.object({ name: z.string().trim().min(1, "is required").max(80) }).parse(req.body);
+    const key = crypto.randomBytes(32).toString("base64url");
+    await db.query("INSERT INTO attendance_devices (name, key_hash) VALUES ($1, $2)", [name, hashKey(key)]);
+    res.status(201).json({ ...(await rules()), key, log_detail: name });
+  });
+  router.delete("/attendance/devices/:id", async (req, res) => {
+    const r = await db.query<{ name: string }>("DELETE FROM attendance_devices WHERE id = $1 RETURNING name", [Number(req.params.id)]);
+    if (!r.rowCount) throw new HttpError(404, "Computer not found");
+    res.json({ ...(await rules()), log_detail: r.rows[0].name });
   });
 
   /* ---- Paid leave: what is allowed, used and left ------------------------- */

@@ -8,10 +8,6 @@
 ; Everything that identifies an installed copy differs (id, folders, service, firewall rule, usual port), so both can be on
 ; the same PC without touching each other's data.
 
-; Address of a small public file with the newest version's number. Empty: the software does not look for new versions.
-#ifndef UpdateUrl
-  #define UpdateUrl ""
-#endif
 #ifndef AppVersion
   #define AppVersion "0.0.0-dev"
 #endif
@@ -29,6 +25,8 @@
   #define ArtFolder "arata"
   #define AppIcon "arata\app.ico"
   #define ProjectUrl "https://github.com/Akshat-Shah04/Arata-Billing"
+  ; Where the installed copy looks once a day for a newer release. It works while the project is public.
+  #define UpdateUrl "https://api.github.com/repos/Akshat-Shah04/Arata-Billing/releases/latest"
 #else
   #define AppName "Billing Software"
   #define FirmName "Billing Software"

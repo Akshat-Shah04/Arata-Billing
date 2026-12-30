@@ -2,7 +2,8 @@ import type { Db, Queryable } from "../db/index.js";
 import { VERSION } from "./version.js";
 
 /**
- * Is there a newer version? Once a day the software reads one small public file that holds the newest version's number:
+ * Is there a newer version? Once a day the software reads one public address that gives the newest version's number. It is
+ * either GitHub's answer about the project's latest release (tag_name, html_url), which needs no upkeep, or a small file:
  *   { "version": "0.7.0", "note": "What is new, in a sentence", "url": "https://..." }
  * It only reads; nothing about this firm is sent, and nothing is installed by itself. Without an address it does nothing.
  */
@@ -25,6 +26,7 @@ export async function checkForUpdate(db: Db, url: string | null, get: typeof fet
     try {
       const r = await get(url, { signal: AbortSignal.timeout(15_000), redirect: "follow" });
       const j = r.ok ? ((await r.json()) as any) : null;
+      if (j && typeof j.tag_name === "string") Object.assign(j, { version: j.tag_name.replace(/^v/, ""), note: null, url: j.html_url });
       if (typeof j?.version === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(j.version)) {
         const seen = { latest: j.version, note: typeof j.note === "string" ? j.note.slice(0, 300) : null, url: typeof j.url === "string" && /^https:\/\//.test(j.url) ? j.url.slice(0, 300) : null, checked_at: new Date().toISOString() };
         await db.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [KEY, JSON.stringify(seen)]);

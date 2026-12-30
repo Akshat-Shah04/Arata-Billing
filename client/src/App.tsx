@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import Layout from "./components/Layout";
 import BillForm from "./pages/BillForm";
@@ -9,6 +9,7 @@ import { ForgotPassword, ResetPassword } from "./pages/ForgotPassword";
 import Login from "./pages/Login";
 import Payroll from "./pages/Payroll";
 import { Bank, Expenses, ProfitSummary } from "./pages/Accounts";
+import Attend from "./pages/Attend";
 import Activity from "./pages/Activity";
 import Dsc from "./pages/Dsc";
 import Work from "./pages/Work";
@@ -25,7 +26,10 @@ import Staff from "./pages/Staff";
 
 export default function App() {
   const { app, user, loading } = useAuth();
+  const { pathname } = useLocation();
   if (loading) return <p className="muted" style={{ padding: "2rem" }}>Loading…</p>;
+  // The staff page needs no login; the computer it is on has to be approved (pages/Attend.tsx).
+  if (app.payroll && pathname === "/attend") return <Attend />;
   if (!user) {
     // Logged out: the login page, plus the two "forgot password" pages (the reset link from the email opens the second).
     return (

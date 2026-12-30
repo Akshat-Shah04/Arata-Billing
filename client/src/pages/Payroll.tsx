@@ -10,7 +10,8 @@ import { formatDate, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPai
 import BonusSheet from "../components/BonusSheet";
 import Leave from "./Leave";
 import Partners from "./Partners";
-import { METHODS, MoneyField, plural } from "./payrollParts";
+import Attendance from "./Attendance";
+import { METHODS, MoneyField, MonthPicker, monthLabel, plural, thisMonth } from "./payrollParts";
 
 interface Line {
   id: number | null; employee_id: number; employee_name: string; designation: string | null; days_in_month: number; paid_days: number; unpaid_days: number; leave_days: number;
@@ -29,14 +30,6 @@ interface Employee {
   salaries: { id: number; month: string; basic_paise: number; hra_paise: number; other_paise: number }[];
   advances: Advance[];
 }
-
-const thisMonth = () => todayISO().slice(0, 7);
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const shiftMonth = (m: string, by: number) => {
-  const n = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + by;
-  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
-};
 
 type Tab = "month" | "attendance" | "leave" | "employees" | "partners";
 
@@ -89,7 +82,7 @@ export default function Payroll() {
       {notice && <Message kind="notice">{notice}</Message>}
       {error && <Message kind="error">{error}</Message>}
       {tab === "month" && <MonthTab {...props} toEmployees={() => setTab("employees")} />}
-      {tab === "attendance" && <AttendanceTab {...props} />}
+      {tab === "attendance" && <Attendance {...props} />}
       {tab === "leave" && <Leave fy={fy} say={props.say} />}
       {tab === "employees" && <EmployeesTab {...props} />}
       {tab === "partners" && <Partners say={props.say} fail={props.fail} />}
@@ -99,19 +92,6 @@ export default function Payroll() {
 
 interface TabProps { month: string; setMonth: (m: string) => void; say: (m: string) => void; fail: (m: string) => void }
 
-function MonthPicker({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
-  return (
-    <div className="row">
-      <button className="icon-only" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}>
-        <Icon name="chevronLeft" />
-      </button>
-      <strong style={{ minWidth: 130, textAlign: "center" }}>{monthLabel(month)}</strong>
-      <button className="icon-only" aria-label="Next month" disabled={month >= thisMonth()} onClick={() => setMonth(shiftMonth(month, 1))}>
-        <Icon name="chevronRight" />
-      </button>
-    </div>
-  );
-}
 
 /* ====================================================================== */
 
@@ -405,98 +385,6 @@ export function PaidSheet({ open, title, subtitle, url, onClose, onSaved }: { op
 }
 
 /* ====================================================================== */
-
-type Mark = "A" | "H" | "L";
-const NEXT: Record<string, Mark | null> = { "": "A", A: "H", H: "L", L: null };
-const MARKS: Record<Mark, string> = { A: "Absent", H: "Half day", L: "Paid leave" };
-
-function AttendanceTab({ month, setMonth, fail }: TabProps) {
-  const { data, error, reload } = useLoad(
-    () => api<{ last: string; locked: boolean; label: string; employees: { id: number; name: string; from: string; to: string; marks: Record<string, Mark> }[] }>(`/payroll/attendance${qs({ month })}`),
-    month,
-  );
-  const [local, setLocal] = useState<Record<string, Mark | null>>({}); // shown at once, before the server answers
-  useEffect(() => setLocal({}), [data]);
-  const days = data ? Array.from({ length: Number(data.last.slice(8)) }, (_x, i) => `${month}-${String(i + 1).padStart(2, "0")}`) : [];
-  const sunday = (d: string) => new Date(`${d}T00:00:00`).getDay() === 0;
-
-  async function mark(id: number, day: string, now: Mark | null) {
-    const status = NEXT[now ?? ""];
-    setLocal((l) => ({ ...l, [`${id}|${day}`]: status }));
-    try {
-      await api("/payroll/attendance", { method: "PUT", body: { employee_id: id, day, status } });
-    } catch (e) {
-      fail((e as Error).message);
-      reload();
-    }
-  }
-
-  return (
-    <>
-      {error && <Message kind="error">{error}</Message>}
-      <div className="card flush">
-        <div className="filters">
-          <MonthPicker month={month} setMonth={setMonth} />
-          {data?.locked && <span className="badge ok">Finalised</span>}
-          <span className="spacer" />
-          <span className="muted small">
-            <strong style={{ color: "var(--danger)" }}>A</strong> absent, <strong style={{ color: "var(--warn)" }}>H</strong> half day, <strong style={{ color: "var(--link)" }}>L</strong> paid leave
-          </span>
-        </div>
-        <div className="table-wrap">
-          <table className="attendance">
-            <thead>
-              <tr>
-                <th>Employee</th>
-                {days.map((d) => (
-                  <th key={d} className={sunday(d) ? "sunday" : ""}>
-                    {Number(d.slice(8))}
-                  </th>
-                ))}
-                <th>Absent</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data?.employees.map((e) => {
-                const at = (d: string) => (`${e.id}|${d}` in local ? local[`${e.id}|${d}`] : (e.marks[d] ?? null));
-                const unpaid = days.reduce((t, d) => t + (at(d) === "A" ? 1 : at(d) === "H" ? 0.5 : 0), 0);
-                return (
-                  <tr key={e.id}>
-                    <td>{e.name}</td>
-                    {days.map((d) => {
-                      const m = at(d);
-                      const employed = d >= e.from && d <= e.to;
-                      return (
-                        <td key={d}>
-                          {employed && (
-                            <button className={`mark ${m ?? ""}`} disabled={data.locked} aria-label={`${e.name}, ${formatDate(d)}: ${m ? MARKS[m] : "normal day"}`} title={m ? MARKS[m] : undefined} onClick={() => mark(e.id, d, m ?? null)}>
-                              {m ?? "·"}
-                            </button>
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="num-text">{unpaid || "–"}</td>
-                  </tr>
-                );
-              })}
-              {data && !data.employees.length && (
-                <tr>
-                  <td colSpan={33} className="empty-cell">
-                    No one was employed in {data.label}.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <p className="section-foot" style={{ marginTop: 0 }}>
-        Mark only the exceptions. A dot is a normal day, including Sundays and holidays. Click a day to change it.
-      </p>
-    </>
-  );
-}
 
 /* ====================================================================== */
 

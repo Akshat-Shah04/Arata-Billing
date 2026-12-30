@@ -825,9 +825,30 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .attendance { min-width: 1020px; }
 .attendance th, .attendance td { padding: 0.3rem 0; text-align: center; vertical-align: middle; }
 .attendance th:first-child, .attendance td:first-child { position: sticky; left: 0; z-index: 1; width: 170px; min-width: 170px; padding: 0.3rem 0.75rem 0.3rem 1.25rem; text-align: left; background: var(--surface); }
-.attendance th.sunday { color: var(--danger); }
+.attendance th.off, .attendance td.off { background: var(--neutral-soft); }
+.attendance { min-width: 1180px; }
+.attendance .sum { min-width: 32px; background: var(--neutral-soft); font-variant-numeric: tabular-nums; }
+.day-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.8rem 1.25rem; border-bottom: 0.5px solid var(--separator); }
+.day-head .badge { margin-left: 0.6rem; }
+.day-head b.P, .attendance th.P { color: var(--ok); }
+.day-head b.A, .attendance th.A { color: var(--danger); }
+.day-head b.H, .attendance th.H { color: var(--warn); }
+.day-head b.L, .attendance th.L { color: var(--link); }
+.day-marks { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; justify-content: flex-end; }
+.day-mark { background: var(--neutral-soft); }
+.day-mark.P[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok); }
+.day-mark.A[aria-pressed="true"] { background: var(--danger-soft); color: var(--danger); }
+.day-mark.H[aria-pressed="true"] { background: var(--warn-soft); color: var(--warn); }
+.day-mark.L[aria-pressed="true"] { background: var(--accent-soft); color: var(--link); }
+.day-mark[aria-pressed="true"] { font-weight: 600; box-shadow: inset 0 0 0 1.5px currentColor; }
+.attend-card { width: min(100%, 30rem); text-align: center; }
+.attend-names { display: grid; gap: 0.5rem; }
+.attend-names button { min-height: 52px; font-size: 1.05rem; justify-content: center; }
+.attend-names .badge { margin-left: 0.6rem; }
+input.pin { font-size: 1.6rem; text-align: center; letter-spacing: 0.4em; }
 .attendance td:last-child, .attendance th:last-child { padding: 0.3rem 1rem 0.3rem 0.5rem; }
 button.mark { width: 26px; min-width: 26px; min-height: 26px; padding: 0; border-radius: 6px; background: transparent; color: var(--placeholder); font: var(--t-footnote); font-weight: 600; }
+button.mark.P { background: var(--ok-soft); color: var(--ok); }
 button.mark.A { background: var(--danger-soft); color: var(--danger); }
 button.mark.H { background: var(--warn-soft); color: var(--warn); }
 button.mark.L { background: var(--accent-soft); color: var(--link); }

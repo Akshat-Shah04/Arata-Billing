@@ -33,6 +33,7 @@ How to use Billing Software day to day. Anything marked **(admin)** is only avai
 27. [Dues by age (admin)](#27-dues-by-age-admin)
 28. [Signature on documents (admin)](#28-signature-on-documents-admin)
 29. [Activity log (admin)](#29-activity-log-admin)
+30. [Attendance (admin)](#30-attendance-admin)
 
 ## 1. Logging in
 
@@ -225,8 +226,9 @@ Shown only in copies where payroll is switched on.
 
 1. **Employees**: add each person with a full month's salary. Use *Change salary* for a raise; earlier months keep the old salary.
    *Give advance* records an advance and how much to take back each month.
-2. **Attendance**: mark only absences (A), half days (H) and paid leave (L). Absences are only recorded:
-   they do not reduce pay unless *Cut the salary automatically* is switched on under Employees.
+2. **Attendance**: mark each person present, absent, half day or on paid leave, for a day or on the month's sheet. More in
+   [section 30](#30-attendance-admin). Attendance is only recorded: it does not reduce pay unless *Cut the salary automatically* is switched
+   on under Employees.
 3. **Salaries**: check the month, use *Edit* for a bonus, a **salary cut**, other deductions or your own TDS figure, then **Finalise**. After that make
    payslips, email them, and mark salaries as paid. *Reopen* works until something is marked as paid.
 4. **Partners**: credit remuneration, bonus, commission or interest. TDS is 10% of the year's whole total once it crosses ₹20,000, or from
@@ -294,6 +296,8 @@ Every line has its own financial year. Type it (2025-26, 25-26 or 2025) or pick 
 behalf, and on a credit note, it can be left blank; then nothing is printed.
 
 ## 18. Updating to a newer version
+
+The Arata copy looks once a day for a newer release and tells the administrator on the main page. Nothing is installed by itself.
 
 1. Download the newer setup file from the project's **Releases** page on GitHub.
 2. Ask everyone to save their work. The software is off for about two minutes.
@@ -400,3 +404,22 @@ document really ours?*. This is a picture of a signature, not a digital signatur
 
 **Settings → Activity log** shows every change: when, by whom, and which bill or client, also wrong passwords at login. Search it, choose dates,
 or save it for Excel. It can't be edited in the software.
+
+## 30. Attendance (admin)
+
+**Payroll → Attendance**.
+
+- **Day**: press *Present*, *Absent*, *Half day* or *Paid leave* beside each name. **Everyone is present** marks all of them at once; if someone
+  is away, mark them first and then press **The rest are present**. Pressing a mark again removes it. Leave can be marked ahead of time.
+- **Month**: the whole month on one sheet. Press a day to change it. **Mark the rest present** fills the working days that have no mark.
+- **Excel** gives the month's register, with the totals counted by formula.
+- **Holidays and staff page** sets the weekly off (Sunday at first) and the holidays. They are left out when everyone is marked present.
+
+A day without a mark is shown as *not marked*. It is never taken as an absence. Finalising a month's salaries locks its attendance.
+
+**Staff marking themselves.** This is off at first. Under **Holidays and staff page**, switch it on, give each person a PIN of 4 to 6 digits, type a
+name for the computer, and press **Approve this computer**. Staff then open the staff page there, press their name, type their PIN and press
+**I am present**. They have no login and see nothing else. Only today can be marked, and a mark you made yourself can't be changed by them. After five
+wrong PINs that name is closed for 15 minutes. A forgotten PIN can't be looked up; set a new one.
+
+No in or out time is asked for or shown. The activity log does note when each mark was made on the staff page, as it does for every change.

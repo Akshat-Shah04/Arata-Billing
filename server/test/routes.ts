@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 /** Where each file of routes is mounted (src/app.ts). */
 const MOUNT: Record<string, string> = {
   auth: "/api/auth", clients: "/api/clients", clientGroups: "/api/client-groups", reports: "/api/reports", services: "/api/services", bills: "/api/bills",
-  exports: "/api/exports", payments: "/api", money: "/api", work: "/api", books: "/api", security: "/api", receipts: "/api", creditNotes: "/api", documents: "/api", mailSettings: "/api/settings/mail", settings: "/api/settings",
+  exports: "/api/exports", payments: "/api", money: "/api", work: "/api", books: "/api", security: "/api", attend: "/api/attend", receipts: "/api", creditNotes: "/api", documents: "/api", mailSettings: "/api/settings/mail", settings: "/api/settings",
   clientFiles: "/api/client-files", backup: "/api/backup", reminders: "/api/reminders", setup: "/api/setup", tally: "/api/tally", payroll: "/api/payroll", users: "/api/users",
 };
 /** Routes written once in a loop for two things. */

@@ -1,7 +1,7 @@
 # Process flows
 
-How each part of the software works, step by step. Charts 3 to 14, and the setup check of chart 1, are walked by automated tests
-([`flows.test.ts`](../server/test/flows.test.ts), [`setup.test.ts`](../server/test/setup.test.ts) and the four `v06` files beside them): each function in each
+How each part of the software works, step by step. Charts 3 to 15, and the setup check of chart 1, are walked by automated tests
+([`flows.test.ts`](../server/test/flows.test.ts), [`setup.test.ts`](../server/test/setup.test.ts) and the five `v06` files beside them): each function in each
 state, including the ones that must be refused. After each round the tests add up what is owed in seven places (the bills, the totals on
 the main page, the fees report, the reminders, the statements, the CSV file and the Tally files) and all must agree. The installer
 itself and a real Gmail login can only be tried on a real computer.
@@ -224,4 +224,20 @@ flowchart TD
   C --> D[Someone shows a doubtful paper] --> E[Type its number and code] --> F{Same?}
   F -- yes --> G[Genuine: name, date and amount to compare]
   F -- no --> H[Altered, typed wrongly, or the bill changed since]
+```
+
+## 15. Attendance
+
+```mermaid
+flowchart TD
+  A[A working day] --> B{Who marks it?}
+  B -- administrator --> C[Present, absent, half day or paid leave]
+  B -- staff, if switched on --> D{Approved computer and right PIN?}
+  D -- yes --> E[Present today]
+  D -- no --> F[Refused; five wrong PINs close the name for 15 minutes]
+  C --> G[Month's sheet and Excel register]
+  E --> G
+  E -- the administrator corrects it --> C
+  A -- nobody marks it --> H[Shown as not marked, never as absent]
+  G --> I[Month finalised: attendance locked]
 ```
