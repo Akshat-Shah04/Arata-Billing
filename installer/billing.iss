@@ -24,6 +24,7 @@
   #define OpenNote " and finish the setup"
   #define ArtFolder "arata"
   #define AppIcon "arata\app.ico"
+  #define ProjectUrl "https://github.com/Akshat-Shah04/Arata-Billing"
 #else
   #define AppName "Billing Software"
   #define FirmName "Billing Software"
@@ -34,6 +35,7 @@
   #define OpenNote ""
   #define ArtFolder "assets"
   #define AppIcon "assets\billing.ico"
+  #define ProjectUrl "https://github.com/Akshat-Shah04/billing-software"
 #endif
 #define DataFolder ServiceName
 #define FirewallRule AppName
@@ -44,8 +46,8 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Akshat Shah
-AppPublisherURL=https://github.com/Akshat-Shah04/billing-software
-AppSupportURL=https://github.com/Akshat-Shah04/billing-software/issues
+AppPublisherURL={#ProjectUrl}
+AppSupportURL={#ProjectUrl}/issues
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
