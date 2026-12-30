@@ -69,6 +69,7 @@ export default function Setup() {
     mail: <EmailGuide onDone={reload} />,
     backup: <BackupPlace onSaved={next} />,
     folders: <Go to="/settings">Open Settings → Client folders</Go>,
+    key: <LostKey onDone={reload} />,
     logo: <Go to="/settings">Upload it in Settings</Go>,
     services: <Go to="/services">Add services</Go>,
     clients: <Go to="/clients">Add clients</Go>,
@@ -217,6 +218,28 @@ function SettingsFields({ fields, onSaved, setMark }: { fields: Field[]; onSaved
       <button type="button" className="primary" style={{ marginTop: "1rem" }} disabled={busy} onClick={() => run(() => api<Settings>("/settings", { method: "PUT", body: form }))}>
         {busy ? "Saving…" : "Save and continue"}
       </button>
+    </>
+  );
+}
+
+/** After a backup from another PC: the login password brings the key along. Only when that password is lost too is the rest needed. */
+function LostKey({ onDone }: { onDone: () => void }) {
+  const { logout } = useAuth();
+  const [f, setF] = useState({ password: "", confirm: "" });
+  const [error, setError] = useState("");
+  return (
+    <>
+      {error && <Message kind="error">{error}</Message>}
+      <button type="button" className="primary" onClick={logout}>Log out now</button>
+      <details style={{ marginTop: "1rem" }}>
+        <summary>That password is lost, and so is the old PC</summary>
+        <p className="small">Then these values can&apos;t be brought back. You can empty them and type them again; clients, bills and payroll stay. If the old PC still works, copy the folder <span className="path">keys</span> from its data folder to this one instead, and restart this PC.</p>
+        <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
+          <input type="password" aria-label="Your login password" placeholder="Your login password" autoComplete="current-password" style={{ maxWidth: "13rem" }} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+          <input aria-label="Type EMPTY to confirm" placeholder="Type EMPTY" style={{ maxWidth: "8rem" }} value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} />
+          <button type="button" className="danger" disabled={!f.password || f.confirm !== "EMPTY"} onClick={() => void api("/data-key/new", { method: "POST", body: f }).then(onDone).catch((e: Error) => setError(e.message))}>Empty them</button>
+        </div>
+      </details>
     </>
   );
 }

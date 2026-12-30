@@ -179,6 +179,13 @@ inside**: it shows how many clients and bills it holds and the last bill. Then t
 present data is saved first as *Before a restore*, so you can return to it. Afterwards log in with the password that was in use when the backup was
 made. To move to a new computer, install the software there and use **Use a file from another PC or USB drive**; upload the signature again.
 
+**PAN, bank account numbers and the mail password** are stored encrypted, with a key kept on this PC in
+`C:\ProgramData\BillingSoftware\keys`. You notice nothing of it. On a new PC the key comes out of the backup when you log in with the password
+that was in use when the backup was made, or at once when you type the backup password. Until then these values show empty, a red alert says so,
+and they can't be saved, so nothing is overwritten. If both passwords and the old PC are lost, **Setup → Reading PAN and account numbers** empties
+them so that you can type them again; clients, bills and payroll stay. After updating from 0.5.0, set a backup password: older backups were made
+before the encryption, and the password locks them as well.
+
 If the software does not start at all, open Command Prompt **as administrator** and run this, with the backup password at the end if it is locked:
 
 ```

@@ -22,10 +22,11 @@ are kept, and a copy of the data is made first.
 | Payroll | Bonus typed for each person | Bonus for everyone at once, leave balances, emailed payslips open with the date of birth |
 | Signature | Signed by hand | Printed on PDFs, stored encrypted, with a check code |
 | Backups | Could be read by anyone who had the file | Locked with a password; put back from the screen |
+| PAN, account numbers, mail password | Readable by anyone who had the data files | Stored encrypted |
 | Newer version | Had to be looked for | An alert on the main page when a newer release is published |
 | Who changed what | Only for a bill and for payroll | One log of every change |
-| Functions on the server | 115 | 189 |
-| Automated tests | 212 | 258 |
+| Functions on the server | 115 | 190 |
+| Automated tests | 212 | 268 |
 
 ## What is stored, and how
 
@@ -37,7 +38,18 @@ are kept, and a copy of the data is made first.
 | Signature | Encrypted. The key is on the PC, outside the database, so a backup does not contain it |
 | Aadhaar and PAN copies | Not stored. Only the tick that they were received |
 | Password of a DSC token | Never asked for |
-| PAN, bank account numbers and the Gmail app password | As they are, in the database on the PC. They have to be printed or used, so they can't be hashed |
+| PAN, bank account numbers and the Gmail app password | Encrypted (AES-256). They have to be printed or used, so they can't be hashed. The key is a file on the PC, outside the database. Values from 0.5.0 are encrypted when 0.6.0 starts for the first time |
+| The key itself, for moving to another PC | A copy goes along in each backup, closed with your login password and, if you set one, the backup password |
+| PAN in the client folders | Only its last four characters, as XXXXXX234F |
+
+What the encryption does not cover:
+
+- Someone who can log in to Windows on this PC as an administrator can reach both the data and the key. Against theft of the whole PC, switch on
+  BitLocker in Windows.
+- A client's GSTIN contains the PAN and is stored as it is, because it is public.
+- Your firm's own account number stays readable on the bill copies in the client folders, because it is printed on every bill.
+- Backups made by 0.5.0, and the copy made just before the update, still hold readable values. Setting a backup password locks them too.
+- PDFs, Excel files and Tally files you download show the full PAN where it belongs.
 
 ## Not tried yet
 

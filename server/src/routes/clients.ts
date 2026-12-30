@@ -5,6 +5,7 @@ import type { ClientFiles } from "../lib/clientFiles.js";
 import { importTemplate, planImport, runImport } from "../lib/clientImport.js";
 import { HttpError } from "../lib/errors.js";
 import { optionalMobile } from "../lib/mobile.js";
+import { seal } from "../lib/vault.js";
 import { likePattern, optionalText, parsePaging } from "../lib/paging.js";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -87,7 +88,7 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
     const { rows } = await db.query(
       `INSERT INTO clients (name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${COLUMNS}`,
-      [c.name, c.phone, c.email, c.address, c.city, c.pan, c.gstin, c.referred_by, c.file_no, c.group_id ?? null],
+      [c.name, c.phone, c.email, c.address, c.city, seal(c.pan), c.gstin, c.referred_by, c.file_no, c.group_id ?? null],
     );
     res.status(201).json(await refreshed(rows[0].id));
   });
@@ -99,7 +100,7 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
       `UPDATE clients SET name = $2, phone = $3, email = $4, address = $5, city = $6,
               pan = $7, gstin = $8, referred_by = $9, file_no = $10, group_id = $11, updated_at = now()
        WHERE id = $1 RETURNING ${COLUMNS}`,
-      [Number(req.params.id), c.name, c.phone, c.email, c.address, c.city, c.pan, c.gstin, c.referred_by, c.file_no, c.group_id ?? null],
+      [Number(req.params.id), c.name, c.phone, c.email, c.address, c.city, seal(c.pan), c.gstin, c.referred_by, c.file_no, c.group_id ?? null],
     );
     if (!rows[0]) throw new HttpError(404, "Client not found");
     res.json(await refreshed(rows[0].id));

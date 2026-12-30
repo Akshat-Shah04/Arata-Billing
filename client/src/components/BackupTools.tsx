@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, apiUpload } from "../api";
+import { api, apiUpload, setToken } from "../api";
 import { useLoad } from "../hooks";
 import { formatDate } from "../money";
 import type { BackupStatus } from "../types";
@@ -46,6 +46,7 @@ export default function BackupTools({ status, onStatus }: { status: BackupStatus
   const restore = () => run(async () => {
     await api("/backup/restore", { method: "POST", body: { ...ref, password: f.login } });
     window.alert("The backup is back in place. The page now opens afresh. Log in with the password that was in use when the backup was made.");
+    setToken(null); // logging in brings the key for PAN and account numbers along when the backup is from another PC
     location.href = "/";
   });
   return (

@@ -1,6 +1,7 @@
 import readline from "node:readline/promises";
 import { config } from "../config.js";
 import { connect, migrate } from "../db/index.js";
+import { prepareVault } from "../lib/vault.js";
 import { administrators, recoverAdmin } from "../lib/recoverAdmin.js";
 
 // Sets a new administrator password, asking for it in this window. Run by tools\reset-password.cmd, which stops the
@@ -20,6 +21,7 @@ const ask = readline.createInterface({ input: process.stdin, output: process.std
 let failed = true;
 try {
   await migrate(db);
+  await prepareVault(db);
   const all = await administrators(db);
   const admins = config.app.singleAdmin ? all.slice(0, 1) : all;
   if (!admins.length) throw new Error("There is no administrator account in this database.");

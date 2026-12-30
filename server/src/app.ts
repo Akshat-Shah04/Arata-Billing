@@ -94,7 +94,7 @@ export function createApp(
   api.use("/backup", requireAdmin, backupRoutes(db, backups, files));
   api.use("/reminders", reminderRoutes(db, mailer));
   api.use("/setup", requireAdmin, setupRoutes(db, options, files, backups, mailer));
-  for (const p of ["/signature", "/activity", "/activity.csv", "/update"]) api.use(p, requireAdmin);
+  for (const p of ["/data-key", "/signature", "/activity", "/activity.csv", "/update"]) api.use(p, requireAdmin);
   api.use(securityRoutes(db, config.updateUrl)); // signature, activity log, new version
   for (const p of ["/expenses", "/bank", "/profit", "/profit.xlsx"]) api.use(p, requireAdmin);
   api.use(bookRoutes(db, files, options.payroll)); // office expenses, bank statements, profit summary

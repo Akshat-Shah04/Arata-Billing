@@ -15,6 +15,7 @@ import { LINE_COLUMNS, advancesOf, cutsAbsence, getPayroll, monthEnd, monthLabel
 import { attendanceFor, attendanceRules, hashKey } from "../lib/attendance.js";
 import { attendanceXlsx } from "../lib/attendanceXlsx.js";
 import { leaveBalance } from "../lib/leave.js";
+import { seal } from "../lib/vault.js";
 import { payrollXlsx } from "../lib/payrollXlsx.js";
 import { PARTNER_TDS, partnerRemunerationLimit, partnerTds } from "../lib/tax.js";
 import { signed } from "../lib/signature.js";
@@ -159,7 +160,7 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
       const { rows } = await q.query<{ id: number }>(
         `INSERT INTO employees (name, employee_code, designation, mobile, email, pan, joined_on, left_on, tax_regime, bank_account_number, bank_ifsc, upi_id, born_on)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date) RETURNING id`,
-        [e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id, e.born_on],
+        [e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on],
       );
       await q.query("INSERT INTO salary_structures (employee_id, effective_month, basic_paise, hra_paise, other_paise) VALUES ($1, $2, $3, $4, $5)",
         [rows[0].id, monthStart(e.joined_on.slice(0, 7)), salary.basic_paise, salary.hra_paise, salary.other_paise]);
@@ -178,7 +179,7 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
       await q.query(
         `UPDATE employees SET name = $2, employee_code = $3, designation = $4, mobile = $5, email = $6, pan = $7, joined_on = $8, left_on = $9, tax_regime = $10,
                 bank_account_number = $11, bank_ifsc = $12, upi_id = $13, born_on = $14::date WHERE id = $1`,
-        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id, e.born_on],
+        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on],
       );
       await log(q, req.user!.id, `${e.name}'s details changed`);
     });
@@ -400,7 +401,7 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
           `INSERT INTO payroll_lines (month, employee_id, employee_name, designation, pan, days_in_month, paid_days, unpaid_days, leave_days, basic_paise, hra_paise, other_paise,
              bonus_paise, gross_paise, pt_paise, tds_paise, recovery_paise, deduction_paise, net_paise, note, cut_paise)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
-          [monthStart(month), l.employee_id, l.employee_name, l.designation, l.pan, l.days_in_month, l.paid_days, l.unpaid_days, l.leave_days, l.basic_paise, l.hra_paise, l.other_paise,
+          [monthStart(month), l.employee_id, l.employee_name, l.designation, seal(l.pan), l.days_in_month, l.paid_days, l.unpaid_days, l.leave_days, l.basic_paise, l.hra_paise, l.other_paise,
             l.bonus_paise, l.gross_paise, l.pt_paise, l.tds_paise, l.recovery_paise, l.deduction_paise, l.net_paise, l.note, l.cut_paise],
         );
       }
@@ -513,14 +514,14 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
 
   router.post("/partners", async (req, res) => {
     const p = partnerSchema.parse(req.body);
-    await db.query("INSERT INTO partners (name, pan, email, is_working, is_active) VALUES ($1, $2, $3, $4, $5)", [p.name, p.pan, p.email, p.is_working, p.is_active]);
+    await db.query("INSERT INTO partners (name, pan, email, is_working, is_active) VALUES ($1, $2, $3, $4, $5)", [p.name, seal(p.pan), p.email, p.is_working, p.is_active]);
     await log(db, req.user!.id, `Partner ${p.name} added`);
     res.status(201).json({ ok: true });
   });
 
   router.put("/partners/:id", async (req, res) => {
     const p = partnerSchema.parse(req.body);
-    const { rowCount } = await db.query("UPDATE partners SET name = $2, pan = $3, email = $4, is_working = $5, is_active = $6 WHERE id = $1", [Number(req.params.id), p.name, p.pan, p.email, p.is_working, p.is_active]);
+    const { rowCount } = await db.query("UPDATE partners SET name = $2, pan = $3, email = $4, is_working = $5, is_active = $6 WHERE id = $1", [Number(req.params.id), p.name, seal(p.pan), p.email, p.is_working, p.is_active]);
     if (!rowCount) throw new HttpError(404, "Partner not found");
     await log(db, req.user!.id, `Partner ${p.name}'s details changed`);
     res.json({ ok: true });

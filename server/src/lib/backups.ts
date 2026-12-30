@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { backupPasswordChanged, prepareVault, unlockWithBackupPassword, wipeOldCopies } from "./vault.js";
 import { inspectBackup, migrate, type Db } from "../db/index.js";
 import { isLocked, lockFile, makeLock, openLocked, type LockKey } from "./lockbox.js";
 import { HttpError } from "./errors.js";
@@ -217,9 +218,10 @@ export function createBackups(db: Db, o: { dir: string | null; clientFilesDir: s
 
     async setPassword(password) {
       only();
-      if (password === null) { await setSetting(LOCK, ""); return 0; }
+      if (password === null) { await setSetting(LOCK, ""); await backupPasswordChanged(db); return 0; }
       const lock = await makeLock(password);
       await setSetting(LOCK, JSON.stringify(lock));
+      await backupPasswordChanged(db); // the data key goes along, closed with the same password
       // Backups already made without a password would give everything away, so they are locked too.
       let n = 0;
       for (const place of ["pc", "second"] as const) {
@@ -272,13 +274,21 @@ export function createBackups(db: Db, o: { dir: string | null; clientFilesDir: s
         const lock = await getSetting(LOCK);
         const copy = await getSetting("backup_copy_dir");
         const before = (await fs.readdir(o.dir!)).filter((f) => /^before-restore-/.test(f)).sort().reverse().slice(3);
+        let sealed = 0;
         await db.restore!(data, async (q) => {
           await migrate(q); // a backup of an earlier version is brought up to date
           // How backups are kept on this PC stays as it is now, or a restore could quietly turn the password off.
           for (const [k, v] of [[LOCK, lock], ["backup_copy_dir", copy]]) await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, v]);
+          sealed = await prepareVault(q);
+          await unlockWithBackupPassword(q, password); // otherwise the login password opens it, at the next login
+          await backupPasswordChanged(q); // the copy of the key follows this PC's backup password, not the backup's
         });
+        if (sealed) await wipeOldCopies(db); // a backup from before values were encrypted
         for (const f of before) await fs.rm(path.join(o.dir!, f), { force: true });
         return path.basename(safe);
+      } catch (e) {
+        await prepareVault(db); // the old database is still in use, with its own key
+        throw e;
       } finally {
         running = false;
       }

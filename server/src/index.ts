@@ -6,6 +6,7 @@ import { applyFirmDetails } from "./lib/firmDetails.js";
 import { createSmtpMailer } from "./lib/mailer.js";
 import { startRepeatSchedule } from "./lib/repeats.js";
 import { startReminderSchedule } from "./lib/reminders.js";
+import { prepareVault, wipeOldCopies } from "./lib/vault.js";
 import { startUpdateSchedule } from "./lib/updates.js";
 import { connect, migrate } from "./db/index.js";
 
@@ -14,6 +15,11 @@ await migrate(db, async () => {
   const file = await backupBeforeUpdate(db, config.backupDir);
   if (file) console.log(`updating the database; a copy from before is in ${file}`);
 });
+const sealed = await prepareVault(db);
+if (sealed) {
+  console.log(`PAN, account numbers and mail password encrypted: ${sealed} values`);
+  await wipeOldCopies(db);
+}
 const filled = await applyFirmDetails(db, config.brandDir);
 if (filled.length) console.log(`firm details filled in: ${filled.join(", ")}`);
 

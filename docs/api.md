@@ -294,6 +294,7 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `POST /api/signature/remove` | `{ password }` |
 | `PUT /api/signature/where` | `{ where: ["bill", "credit_note", "receipt", "statement", "payslip"] }` |
 | `GET /api/signature/check` | `?no=&code=`: is this bill, credit note or receipt genuine? |
+| `POST /api/data-key/new` | `{ password, confirm: "EMPTY" }`: only when the key for PAN and account numbers is lost for good. |
 | `GET /api/activity` | Who did what, newest first. `?q=&from=&to=&page=` |
 | `GET /api/activity.csv` | The same for Excel. |
 | `GET /api/update` | Is a newer version out? `?now=1` looks again. |

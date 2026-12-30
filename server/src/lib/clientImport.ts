@@ -5,6 +5,7 @@ import { createBill } from "./createBill.js";
 import { HttpError } from "./errors.js";
 import { fyStartOf, prettyDateOf, todayISO } from "./fy.js";
 import { rupeesText } from "./history.js";
+import { seal } from "./vault.js";
 import { readAmount, readDate, readXlsx } from "./xlsxRead.js";
 
 /**
@@ -160,7 +161,7 @@ export async function runImport(db: Db, file: Buffer, userId: number): Promise<{
           }
         }
         id = (await q.query<{ id: number }>("INSERT INTO clients (name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
-          [d.name, d.phone, d.email, d.address, d.city, d.pan, d.gstin, d.referred_by, d.file_no, group])).rows[0].id;
+          [d.name, d.phone, d.email, d.address, d.city, seal(d.pan), d.gstin, d.referred_by, d.file_no, group])).rows[0].id;
       }
       if (r.state === "same" || id === null) continue;
       if (r.opening_paise) {

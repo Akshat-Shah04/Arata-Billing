@@ -6,6 +6,7 @@ import { sendCsv, text } from "../lib/csv.js";
 import { HttpError } from "../lib/errors.js";
 import { likePattern, parsePaging } from "../lib/paging.js";
 import { SIGNED_KINDS, checkDocument, loadSignature, saveSignature, setSignedKinds, signedKinds } from "../lib/signature.js";
+import { prepareVault, startAfresh } from "../lib/vault.js";
 import { checkForUpdate, updateState } from "../lib/updates.js";
 import { sniffImageType } from "./settings.js";
 
@@ -58,6 +59,19 @@ export function securityRoutes(db: Db, updateUrl: string | null): Router {
     const [no, code] = [String(req.query.no ?? ""), String(req.query.code ?? "")];
     if (!no.trim() || !code.trim()) throw new HttpError(400, "Type the number of the document and its check code");
     res.json(await checkDocument(db, no, code));
+  });
+
+  /** The key for PAN and account numbers is lost for good: they are emptied and a new key is made. */
+  router.post("/data-key/new", async (req, res) => {
+    const { password, confirm } = z.object({ password: z.string(), confirm: z.literal("EMPTY", "Type EMPTY to confirm") }).parse(req.body);
+    void confirm;
+    await confirmPassword(db, req.user!.id, password);
+    try {
+      res.json({ emptied: await db.tx((q) => startAfresh(q)) });
+    } catch (e) {
+      await prepareVault(db); // nothing was emptied: back to the state the database is in
+      throw e;
+    }
   });
 
   const filter = (query: Record<string, unknown>) => {

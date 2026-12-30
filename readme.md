@@ -108,6 +108,7 @@ A billing software for an accountancy firm to manage clients, services and bills
   present with a PIN, without having accounts
 - **Payroll**: bonus for many at once, leave balances, and emailed payslips that open with the date of birth
 - **Signature** on PDFs with a check code, **backups locked with a password**, a backup put back **from the screen**, and one **activity log**
+- **PAN, bank account numbers and the mail password stored encrypted**, with the key outside the database
 
 Side by side with 0.5.0: [What changed in 0.6](docs/changes-v0.6.md).
 

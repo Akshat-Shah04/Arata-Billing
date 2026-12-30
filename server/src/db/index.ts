@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 import pg from "pg";
+import { openRows } from "../lib/vault.js";
 
 export interface QueryResult<T> {
   rows: T[];
@@ -43,7 +44,7 @@ function postgres(url: string): Db {
   return {
     query: async (sql, params) => {
       const r = await pool.query(sql, params as any[]);
-      return { rows: r.rows, rowCount: r.rowCount ?? 0 };
+      return { rows: openRows(r.rows), rowCount: r.rowCount ?? 0 };
     },
     exec: async (sql) => {
       await pool.query(sql);
@@ -55,7 +56,7 @@ function postgres(url: string): Db {
         const result = await fn({
           query: async (sql, params) => {
             const r = await client.query(sql, params as any[]);
-            return { rows: r.rows, rowCount: r.rowCount ?? 0 };
+            return { rows: openRows(r.rows), rowCount: r.rowCount ?? 0 };
           },
           exec: async (sql) => {
             await client.query(sql);
@@ -99,7 +100,7 @@ async function pglite(location: string): Promise<Db> {
     query: async (sql, params) => {
       const r = await q.query(sql, params as any[]);
       // PGlite reports affectedRows = 0 for SELECT, so prefer the row count when there are rows.
-      return { rows: r.rows, rowCount: r.rows.length || r.affectedRows || 0 };
+      return { rows: openRows(r.rows), rowCount: r.rows.length || r.affectedRows || 0 };
     },
     exec: async (sql) => {
       await q.exec(sql);

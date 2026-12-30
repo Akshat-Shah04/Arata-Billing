@@ -6,7 +6,7 @@ checks that were done by hand in a running copy of the app, and what has **not**
 ## Latest run
 
 - **Date:** 30 Dec 2026
-- **Result:** 258 of 258 tests passed, 0 failed
+- **Result:** 268 of 268 tests passed, 0 failed
 - **Command:** `cd server && npm test` (Vitest + Supertest). Each test file starts its own in-memory PostgreSQL
   (PGlite), so no database setup is needed and tests never touch real data.
 - **Also checked:** `npm run typecheck` in `server/` and `npm run build` in `client/` (TypeScript and production build) both pass.
@@ -28,7 +28,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/books.v06.test.ts`](../server/test/books.v06.test.ts) | v0.6: bank statement, expenses, profit, bonus, leave, payslip password | 10 | 10 passed |
 | [`server/test/security.v06.test.ts`](../server/test/security.v06.test.ts) | v0.6: signature, locked backups, restore, activity log, new version | 9 | 9 passed |
 | [`server/test/attendance.v06.test.ts`](../server/test/attendance.v06.test.ts) | v0.6: attendance register, holidays, staff page | 8 | 8 passed |
-| **Total** | | **258** | **258 passed** |
+| [`server/test/vault.v06.test.ts`](../server/test/vault.v06.test.ts) | v0.6: PAN, account numbers and mail password encrypted, moving to another PC | 10 | 10 passed |
+| **Total** | | **268** | **268 passed** |
 
 The lists below describe the tests up to v0.3 one by one. For later versions, the test files themselves are written to be read.
 

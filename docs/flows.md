@@ -213,6 +213,10 @@ flowchart TD
   E --> F{Right day?}
   F -- no --> E
   F -- yes, login password --> G[Present data saved first] --> H[Backup in place, brought up to date] --> I[Log in again]
+  I --> K{Backup from another PC?}
+  K -- yes --> L[Login or backup password brings the key: PAN and account numbers can be read]
+  K -- no --> M[Ready]
+  L --> M
   H -- anything fails --> J[Everything as it was before]
 ```
 

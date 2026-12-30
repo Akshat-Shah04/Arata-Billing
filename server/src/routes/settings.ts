@@ -10,6 +10,7 @@ import { optionalMobile } from "../lib/mobile.js";
 import { optionalText } from "../lib/paging.js";
 import { readShapes, type Picture } from "../lib/picture.js";
 import type { Signature } from "../lib/signature.js";
+import { SEALED_SETTINGS, seal } from "../lib/vault.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 export interface Settings {
@@ -201,7 +202,7 @@ export function settingsRoutes(db: Db, files: ClientFiles): Router {
       for (const [key, value] of Object.entries(values)) {
         await q.query(
           "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-          [key, value],
+          [key, SEALED_SETTINGS.has(key) ? seal(value) : value],
         );
       }
     });

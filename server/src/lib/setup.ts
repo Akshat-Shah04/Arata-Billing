@@ -3,13 +3,14 @@ import path from "node:path";
 import type { AppOptions } from "../config.js";
 import type { Db } from "../db/index.js";
 import { loadSettings, loadImage } from "../routes/settings.js";
+import { vaultMissing } from "./vault.js";
 import type { Backups } from "./backups.js";
 import type { ClientFiles } from "./clientFiles.js";
 import { todayISO } from "./fy.js";
 import { loadMailSettings } from "./mailer.js";
 import { dueClients, loadReminderSettings } from "./reminders.js";
 
-export const SETUP_KEYS = ["firm", "payment", "gst", "account", "mail", "backup", "folders", "logo", "services", "clients", "contacts", "reminders", "payroll"] as const;
+export const SETUP_KEYS = ["firm", "payment", "gst", "account", "mail", "backup", "folders", "key", "logo", "services", "clients", "contacts", "reminders", "payroll"] as const;
 export type SetupKey = (typeof SETUP_KEYS)[number];
 /** Steps a firm may decide it does not want. The rest are needed for the software to work properly. */
 export const SKIPPABLE: SetupKey[] = ["payment", "account", "mail", "backup", "logo", "services", "clients", "contacts", "reminders", "payroll"];
@@ -49,6 +50,10 @@ export async function setupStatus(db: Db, app: AppOptions, files: ClientFiles, b
   };
   const blank = (pairs: [string, unknown][]) => pairs.filter(([, v]) => !String(v ?? "").trim()).map(([label]) => label);
 
+  // First, because nothing with an account number can be saved before this is solved.
+  if (vaultMissing())
+    add("key", "Reading PAN and account numbers", true, "They are stored encrypted, and the key is not on this PC because the data came from another one. Nothing is lost yet.",
+      "PAN, account numbers and the mail password can't be read on this PC yet. Log out, then log in with the password that was in use when the backup was made.", null, "");
   add("firm", "Your firm's details", true, "Printed at the top of every bill, credit note, receipt, statement and payslip.", null,
     blank([["firm name", org.org_name], ["address", org.org_address], ["mobile number", org.org_mobile], ["firm email", org.org_email]]), org.org_name);
   if (org.gst_enabled)
