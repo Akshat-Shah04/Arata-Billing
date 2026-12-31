@@ -9,6 +9,7 @@ import type { Db } from "./db/index.js";
 import { createBackups, type Backups } from "./lib/backups.js";
 import { createClientFiles, type ClientFiles } from "./lib/clientFiles.js";
 import { createSmtpMailer, type Mailer } from "./lib/mailer.js";
+import { createPinCheck } from "./lib/pin.js";
 import { HttpError, errorHandler } from "./lib/errors.js";
 import { requireAdmin, requireAuth } from "./middleware/auth.js";
 import { attendRoutes } from "./routes/attend.js";
@@ -20,9 +21,11 @@ import { clientGroupRoutes } from "./routes/clientGroups.js";
 import { clientRoutes } from "./routes/clients.js";
 import { bookRoutes } from "./routes/books.js";
 import { creditNoteRoutes } from "./routes/creditNotes.js";
+import { deskRoutes } from "./routes/desk.js";
 import { documentRoutes } from "./routes/documents.js";
 import { exportRoutes } from "./routes/exports.js";
 import { moneyRoutes } from "./routes/money.js";
+import { officeRoutes } from "./routes/office.js";
 import { paymentRoutes } from "./routes/payments.js";
 import { payrollRoutes } from "./routes/payroll.js";
 import { receiptRoutes } from "./routes/receipts.js";
@@ -70,7 +73,12 @@ export function createApp(
   });
   app.use("/api/auth", authRoutes(db, mailer, options.singleAdmin));
 
-  if (options.payroll) app.use("/api/attend", attendRoutes(db)); // staff page: an approved computer and a PIN, no login
+  // For staff: an approved computer and a PIN, no login. Wrong PINs are counted together for both.
+  if (options.payroll) {
+    const checkPin = createPinCheck(db);
+    app.use("/api/attend", attendRoutes(db, checkPin));
+    app.use("/api/desk", deskRoutes(db, checkPin));
+  }
 
   // Everything below needs a login (checked once, here, for all of it).
   const api = express.Router();
@@ -85,6 +93,7 @@ export function createApp(
   api.use(paymentRoutes(db, files)); // /bills/:id/payments and /payments/:id/void
   api.use(moneyRoutes(db, files)); // advances, repeat bills, TDS deducted by clients, dues by age
   api.use(workRoutes(db, mailer)); // work, documents to collect, DSC register
+  api.use(officeRoutes(db, files)); // status check, notes to staff, checks, regular work
   api.use(receiptRoutes(db, mailer)); // /payments/:id/receipt, .pdf and /email
   api.use(creditNoteRoutes(db, files)); // /bills/:id/credit-notes and /credit-notes/:id
   api.use(documentRoutes(db)); // /bills/:id/pdf and /credit-notes/:id/pdf

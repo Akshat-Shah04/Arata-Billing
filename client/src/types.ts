@@ -37,6 +37,9 @@ export interface Client {
   file_no: string | null;
   group_id: number | null;
   group_name: string | null;
+  /** Who handles this client. */
+  person_id: number | null;
+  person_name: string | null;
   folder_name: string | null;
   is_deleted: boolean;
 }

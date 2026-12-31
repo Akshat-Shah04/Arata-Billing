@@ -16,7 +16,7 @@ const MARKS = Object.keys(WORD) as Mark[];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 interface Person { id: number; name: string; from: string; to: string; marks: Record<string, Mark>; by_self: string[]; counts: Record<Mark, number> & { off: number; unmarked: number } }
 interface Month { last: string; locked: boolean; label: string; week_off: number[]; holidays: { day: string; name: string }[]; employees: Person[] }
-interface Rules { week_off: number[]; self_on: boolean; holidays: { day: string; name: string }[]; devices: { id: number; name: string; created_at: string }[]; people: { id: number; name: string; has_pin: boolean }[]; key?: string }
+interface Rules { week_off: number[]; self_on: boolean; desk_on: boolean; holidays: { day: string; name: string }[]; devices: { id: number; name: string; created_at: string }[]; people: { id: number; name: string; has_pin: boolean }[]; key?: string }
 const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 const shift = (d: string, by: number) => new Date(Date.parse(`${d}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);
 
@@ -149,7 +149,7 @@ function RulesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     api<Rules>("/payroll/attendance/rules").then(setR).catch((e: Error) => setError(e.message));
   }, [open]);
   const send = (path: string, method: string, body?: object, done = "") => { setError(""); setNotice(""); return api<Rules>(path, { method, body }).then((x) => { setR(x); setNotice(done); return x; }).catch((e: Error) => { setError(e.message); return null; }); };
-  const rules = (p: Partial<Pick<Rules, "week_off" | "self_on">>) => void send("/payroll/attendance/rules", "PUT", { week_off: r!.week_off, self_on: r!.self_on, ...p });
+  const rules = (p: Partial<Pick<Rules, "week_off" | "self_on" | "desk_on">>) => void send("/payroll/attendance/rules", "PUT", { week_off: r!.week_off, self_on: r!.self_on, desk_on: r!.desk_on, ...p });
   async function approve() {
     const x = await send("/payroll/attendance/devices", "POST", { name: pc });
     if (!x?.key) return;
@@ -174,7 +174,9 @@ function RulesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
           <div className="section-label" style={{ paddingLeft: 0, marginTop: "1.1rem" }}>Staff mark themselves</div>
           <label className="check"><input type="checkbox" checked={r.self_on} onChange={(e) => rules({ self_on: e.target.checked })} /> Let staff mark themselves present with a PIN</label>
           <p className="hint">On a computer you approve, staff open the staff page, press their name and type their PIN. That is all they can do there: they have no login and see no salaries, clients or bills.</p>
-          {r.self_on && (
+          <label className="check"><input type="checkbox" checked={r.desk_on} onChange={(e) => rules({ desk_on: e.target.checked })} /> Let staff keep work up to date with the same PIN (staff desk)</label>
+          <p className="hint">On an approved computer they see clients&apos; names, mobile numbers and work, and can update it under their own name. They see no fees, bills, PAN or salaries.</p>
+          {(r.self_on || r.desk_on) && (
             <>
               <table>
                 <thead><tr><th>Employee</th><th>PIN (4 to 6 digits)</th><th /></tr></thead>
@@ -189,9 +191,10 @@ function RulesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
               <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
                 <input aria-label="Name of this computer" placeholder="Name this computer, e.g. Reception" style={{ maxWidth: "16rem" }} maxLength={80} value={pc} onChange={(e) => setPc(e.target.value)} />
                 <button type="button" disabled={!pc.trim()} onClick={approve}>Approve this computer</button>
-                {approved && <a href="/attend" target="_blank" rel="noreferrer">Open the staff page</a>}
+                {approved && r.self_on && <a href="/attend" target="_blank" rel="noreferrer">Open the attendance page</a>}
+                {approved && r.desk_on && <a href="/desk" target="_blank" rel="noreferrer">Open the staff desk</a>}
               </div>
-              <p className="hint">To use another computer, log in there once, approve it here, and log out again. Save <b>{location.origin}/attend</b> as its bookmark.</p>
+              <p className="hint">To use another computer, log in there once, approve it here, and log out again. Save <b>{location.origin}{r.desk_on ? "/desk" : "/attend"}</b> as its bookmark.</p>
             </>
           )}
         </>

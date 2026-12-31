@@ -324,12 +324,14 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 |---|---|
 | `GET /api/clients/import/sheet.xlsx` | The empty Excel sheet to fill. |
 | `PUT /api/clients/import` | The filled `.xlsx` as the request body. Answers what each row will do; `?save=true` saves it, all rows or none. |
-| `GET /api/work` | Work in hand. `?show=open`, `to_bill`, `done` or `all`, `&client_id=`, `&q=` |
+| `GET /api/work` | Work in hand. `?show=open`, `to_bill`, `done` or `all`, `&client_id=`, `&q=`, `&person_id=`, `&status=` |
 | `GET /api/work/alerts` | Late, due within 7 days, done but not billed, DSCs expiring within 30 days. |
 | `GET /api/work/kinds` | Kinds of work used before, with the documents each needed. |
 | `POST /api/work` | `{ client_ids, title, fy_start?, due_on?, notes?, no_bill?, docs }` (201): one for each client. |
 | `PUT /api/work/:id` | Change it. |
-| `PUT /api/work/:id/status` | `{ status: "todo" }`, `"doing"` or `"done"` |
+| `PUT /api/work/:id/status` | `{ status }`: `todo`, `client` (waiting for client), `doing`, `dept` (waiting for department) or `done` |
+| `PUT /api/work/:id/progress` | Any of `{ status, next_step, next_on, ack_no, person_id, note }`. What is left out stays as it is. |
+| `GET /api/work/:id/log` | Every step on this work: when, who, what. |
 | `PUT /api/work/:id/docs/:doc` | `{ received }`. A shared document is ticked for the client, so on all their work. |
 | `DELETE /api/work/:id` | Remove it (204). |
 | `GET /api/work/:id/ask` | The message asking for the documents still to come. |
@@ -405,3 +407,54 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `POST /api/payroll/partner-entries/:id/void` | Remove the last entry. |
 | `GET /api/payroll/partner-limit` | Limit on remuneration for a book profit. |
 | `GET /api/payroll/register.xlsx` | The year's register in Excel. |
+
+## Status check and client page (v1.1)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/status?q=` | Up to 10 clients by name, family, file number, or three or more digits of a mobile (the client's or a contact's; then `caller` says whose). Each with `work` in hand (`line` can be read out), `done` in the last 120 days, `fees`, `notes`, `contacts` and `person`. |
+| `GET /api/status/:id` | One client in full: also `services`, `family`, `docs`, `dsc` and the `log` of the last 60 steps. |
+| `GET /api/status/:id/message` | The message telling the client how their work stands. No fees. `409` when there is nothing to tell. |
+| `PUT /api/status/:id/client` | `{ person_id, service_ids, contacts: [{ name, relation, phone, may_be_told }] }`. Replaces all three. |
+
+Adding or changing a client answers `409` when another client has the same PAN or GSTIN, or the same name and mobile, or when the PAN inside the
+GSTIN differs from the PAN. Send `same_ok: true` when that was looked at and is right.
+
+## Office (v1.1)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/office/today` | All open work, open notes, and for each person how much is open, late, due and not touched. |
+| `GET /api/office/people` | People (employees by themselves, others by name) and which client is whose. |
+| `POST /api/office/people` | `{ name }`: someone who is not an employee, such as a partner. |
+| `PUT /api/office/people/:id` | `{ cover_id, is_active }` |
+| `PUT /api/office/people/:id/clients` | `{ client_ids }`: gives them to this person; person 0 means nobody. |
+| `GET /api/office/notes` | Notes to staff. `?show=done` for finished ones. |
+| `POST /api/office/notes` | `{ text, client_id?, person_id?, due_on? }`. Without a person it goes to whoever handles the client. |
+| `PUT /api/office/notes/:id` | Change an open note. |
+| `POST /api/office/notes/:id/done` | `{ answer? }` |
+| `GET /api/office/checks` | Double, wrong and missing data. Changes nothing. |
+| `POST /api/office/checks/ok` | `{ key }`: looked at and right, don't show it again. |
+| `GET /api/office/proof` | Five pieces of work finished in the last 30 days, the same five all week. |
+| `POST /api/office/proof/:id` | `{ right, note? }`. `right: false` opens the work again. |
+| `GET /api/office/regular` | Work that comes back by itself. |
+| `POST /api/office/regular` | `{ title, every_months: 1, 3, 6 or 12, next_period, due_day, due_after, docs, no_bill, is_active, client_ids }`. Work is made when a period has ended. |
+| `PUT /api/office/regular/:id` | Change it. |
+
+## Staff desk (v1.1)
+
+No login. Every request needs `X-Device`, the key of an approved computer, and the desk must be switched on under Payroll, Attendance.
+All but the first two also need `X-Desk`, the pass from `open`. It lasts two hours and ends when the PIN changes or the person leaves.
+Nothing here returns fees, bills, PAN, GSTIN or salaries.
+
+| Method and path | Description |
+|---|---|
+| `GET /api/desk` | Names of the staff. |
+| `POST /api/desk/open` | `{ employee_id, pin }` gives `{ pass, name }`. Five wrong PINs, counted together with the attendance page, stop it for 15 minutes. |
+| `GET /api/desk/work` | Open work and notes. `?mine=true`, `&q=` |
+| `GET /api/desk/lists` | People, documents and clients' names, for the forms. |
+| `POST /api/desk/work` | As `POST /api/work` |
+| `PUT /api/desk/work/:id/progress` | As `PUT /api/work/:id/progress` |
+| `PUT /api/desk/work/:id/docs/:doc` | `{ received }` |
+| `POST /api/desk/notes` | As `POST /api/office/notes` |
+| `POST /api/desk/notes/:id/done` | `{ answer? }` |

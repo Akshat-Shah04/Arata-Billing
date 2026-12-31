@@ -20,13 +20,13 @@ async function call<T>(body?: object): Promise<T> {
 /** The staff page: press your name, type your PIN, and you are marked present for today. No login, and nothing else to see. */
 export default function Attend() {
   const { app } = useAuth();
-  const [list, setList] = useState<{ today: string; people: Person[] } | null>(null);
+  const [list, setList] = useState<{ today: string; desk: boolean; people: Person[] } | null>(null);
   const [who, setWho] = useState<Person | null>(null);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => { call<{ today: string; people: Person[] }>().then((r) => { setList(r); setError(""); }).catch((e: Error) => { setList(null); setError(e.message); }); }, []);
+  const load = useCallback(() => { call<{ today: string; desk: boolean; people: Person[] }>().then((r) => { setList(r); setError(""); }).catch((e: Error) => { setList(null); setError(e.message); }); }, []);
   useEffect(() => {
     load();
     const t = setInterval(load, 5 * 60_000); // a page left open overnight moves on to the new day
@@ -71,6 +71,7 @@ export default function Attend() {
             {!list.people.length && <p className="muted">No employees yet.</p>}
           </div>
         )}
+        {list?.desk && !who && <p style={{ margin: "1rem auto 0" }}><a href="/desk">Open the staff desk</a></p>}
       </div>
     </div>
   );

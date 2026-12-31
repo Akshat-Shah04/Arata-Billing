@@ -94,9 +94,11 @@ export default function Layout() {
   const { setup, setSetup } = useSetup(user?.role === "admin");
   const todo = setup?.items.filter((i) => i.required && (i.state === "missing" || i.state === "problem")) ?? [];
   const links: [string, string, IconName][] = [
+    ["/status", "Status", "status"],
     ["/bills", "Bills", "bills"],
     ["/clients", "Clients", "clients"],
     ["/work", "Work", "work"],
+    ["/office", "Office", "office"],
     ["/reminders", "Reminders", "bell"],
     ["/services", "Services", "services"],
   ];
@@ -116,7 +118,7 @@ export default function Layout() {
           <BrandMark size={30} />
           <span>
             {app.name}
-            <small>{app.payroll ? "Billing and payroll" : "Bills, payments and clients"}</small>
+            <small>{app.payroll ? "Office, billing and payroll" : "Bills, payments and clients"}</small>
           </span>
         </NavLink>
 
@@ -164,7 +166,7 @@ export default function Layout() {
               to use the new version.
             </Message>
           )}
-          {todo.length > 0 && pathname !== "/setup" && (
+          {todo.length > 0 && pathname !== "/setup" && (pathname !== "/status" || !!setup!.problems) && (
             <Message kind={setup!.problems ? "error" : "warn"}>
               <strong>{setup!.problems ? todo.find((i) => i.state === "problem")!.detail : "Setup is not finished."}</strong>{" "}
               {todo.length > (setup!.problems ? 1 : 0) && `Still needed: ${todo.filter((i) => i.state === "missing").map((i) => i.title.toLowerCase()).join(", ")}. `}

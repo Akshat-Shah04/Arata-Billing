@@ -10,7 +10,7 @@ import { likePattern, optionalText, parsePaging } from "../lib/paging.js";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const COLUMNS =
-  "id, name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, (SELECT g.name FROM client_groups g WHERE g.id = clients.group_id) AS group_name, folder_name, is_deleted, created_at, updated_at";
+  "id, name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, (SELECT g.name FROM client_groups g WHERE g.id = clients.group_id) AS group_name, person_id, (SELECT COALESCE(e.name, p.name) FROM office_people p LEFT JOIN employees e ON e.id = p.employee_id WHERE p.id = clients.person_id) AS person_name, folder_name, is_deleted, created_at, updated_at";
 
 const clientSchema = z.object({
   name: z.string().trim().min(1, "is required").max(150),
@@ -26,7 +26,22 @@ const clientSchema = z.object({
   file_no: optionalText(50),
   /** The group (e.g. family) this client belongs to, or null for none. Left out: no group. */
   group_id: z.number().int().positive().nullish(),
+  /** Looked at: another client with the same PAN, GSTIN or name and mobile is right (a proprietor and the firm). */
+  same_ok: z.boolean().default(false),
 });
+
+/** A client is entered once. Says who already has these details, and why the PAN and GSTIN can't both be right. */
+async function assertNotTwice(db: Db, c: z.infer<typeof clientSchema>, exceptId: number | null) {
+  if (c.same_ok) return;
+  const others = (await db.query<any>("SELECT id, name, phone, pan, gstin FROM clients WHERE NOT is_deleted AND ($1::int IS NULL OR id <> $1)", [exceptId])).rows;
+  // Only what is new is questioned, so a client saved before can still be edited.
+  const old = exceptId === null ? null : (await db.query<any>("SELECT name, phone, pan, gstin FROM clients WHERE id = $1", [exceptId])).rows[0];
+  const changed = (k: "name" | "phone" | "pan" | "gstin") => !old || (old[k] ?? null) !== (c[k] ?? null);
+  const twin = (c.gstin && changed("gstin") && others.find((o) => o.gstin === c.gstin && (o.what = "GSTIN"))) || (c.pan && changed("pan") && others.find((o) => o.pan?.toUpperCase() === c.pan && (o.what = "PAN")))
+    || (c.phone && (changed("name") || changed("phone")) && others.find((o) => o.phone === c.phone && o.name.trim().toLowerCase() === c.name.toLowerCase() && (o.what = "name and mobile number")));
+  if (twin) throw new HttpError(409, `${twin.name} already has this ${twin.what}. Use that client, unless this is someone else, such as the proprietor of a firm.`);
+  if (c.pan && c.gstin?.length === 15 && (changed("pan") || changed("gstin")) && c.gstin.slice(2, 12) !== c.pan) throw new HttpError(409, `The GSTIN contains the PAN ${c.gstin.slice(2, 12)}, but the PAN here is ${c.pan}. One of them is wrong.`);
+}
 
 async function assertGroupExists(db: Db, groupId: number | null | undefined) {
   if (groupId == null) return;
@@ -48,12 +63,14 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
     const includeDeleted = req.query.include_deleted === "true";
     const groupId = req.query.group_id ? Number(req.query.group_id) : null;
     if (groupId !== null && !Number.isInteger(groupId)) throw new HttpError(400, "group_id must be a number");
-    const params = [q ? likePattern(q) : null, includeDeleted, groupId];
+    const [personId, serviceId] = [req.query.person_id, req.query.service_id].map((v) => (v ? Number(v) : null));
+    if ([personId, serviceId].some((v) => v !== null && !Number.isInteger(v))) throw new HttpError(400, "person_id and service_id must be numbers");
+    const params = [q ? likePattern(q) : null, includeDeleted, groupId, personId, serviceId];
     const where =
-      "($1::text IS NULL OR name ILIKE $1 OR phone ILIKE $1 OR referred_by ILIKE $1 OR file_no ILIKE $1) AND ($2::boolean OR NOT is_deleted) AND ($3::int IS NULL OR group_id = $3::int)";
+      "($1::text IS NULL OR name ILIKE $1 OR phone ILIKE $1 OR referred_by ILIKE $1 OR file_no ILIKE $1) AND ($2::boolean OR NOT is_deleted) AND ($3::int IS NULL OR group_id = $3::int) AND ($4::int IS NULL OR person_id = $4::int) AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM client_services x WHERE x.client_id = clients.id AND x.service_id = $5::int))";
     const total = await db.query<{ n: number }>(`SELECT count(*) AS n FROM clients WHERE ${where}`, params);
     const { rows } = await db.query(
-      `SELECT ${COLUMNS} FROM clients WHERE ${where} ORDER BY lower(name), id LIMIT $4 OFFSET $5`,
+      `SELECT ${COLUMNS} FROM clients WHERE ${where} ORDER BY lower(name), id LIMIT $6 OFFSET $7`,
       [...params, limit, offset],
     );
     res.json({ items: rows, total: total.rows[0].n, page, limit });
@@ -85,6 +102,7 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
   router.post("/", async (req, res) => {
     const c = clientSchema.parse(req.body);
     await assertGroupExists(db, c.group_id);
+    await assertNotTwice(db, c, null);
     const { rows } = await db.query(
       `INSERT INTO clients (name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${COLUMNS}`,
@@ -96,6 +114,7 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
   router.put("/:id", async (req, res) => {
     const c = clientSchema.parse(req.body);
     await assertGroupExists(db, c.group_id);
+    await assertNotTwice(db, c, Number(req.params.id));
     const { rows } = await db.query(
       `UPDATE clients SET name = $2, phone = $3, email = $4, address = $5, city = $6,
               pan = $7, gstin = $8, referred_by = $9, file_no = $10, group_id = $11, updated_at = now()

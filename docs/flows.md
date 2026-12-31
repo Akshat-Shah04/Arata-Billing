@@ -1,6 +1,6 @@
 # Process flows
 
-How each part of the software works, step by step. Charts 3 to 15, and the setup check of chart 1, are walked by automated tests
+How each part of the software works, step by step. Charts 3 to 17, and the setup check of chart 1, are walked by automated tests
 ([`flows.test.ts`](../server/test/flows.test.ts), [`setup.test.ts`](../server/test/setup.test.ts) and the five `v06` files beside them): each function in each
 state, including the ones that must be refused. After each round the tests add up what is owed in seven places (the bills, the totals on
 the main page, the fees report, the reminders, the statements, the CSV file and the Tally files) and all must agree. The installer
@@ -244,4 +244,34 @@ flowchart TD
   E -- the administrator corrects it --> C
   A -- nobody marks it --> H[Shown as not marked, never as absent]
   G --> I[Month finalised: attendance locked]
+```
+
+## 16. A client calls
+
+```mermaid
+flowchart TD
+  A[Type the name or last 4 digits] --> B{Whose number?}
+  B -- the client's --> C[Read the line out]
+  B -- a contact who may be told --> C
+  B -- a contact who may not --> D[Don't tell tax or fee details]
+  C --> E{Something new?}
+  E -- yes --> F[Note to staff] --> G[Whoever handles the client does it] --> H[Work updated]
+  E -- no --> I[Finished]
+  H --> A
+```
+
+## 17. A piece of work
+
+```mermaid
+flowchart TD
+  A[Added by hand, or by itself as regular work] --> B[Not started]
+  B --> C[Waiting for client] -- last document comes --> D[In progress]
+  B --> D
+  D -- documents asked for --> C
+  D --> E[Waiting for department] --> F[Done, with acknowledgement number]
+  D --> F
+  C & D & E -- 7 days untouched --> G[Red, and under Checks] --> D
+  F -- picked for the weekly check --> H{Proof?}
+  H -- yes --> I[Proof seen]
+  H -- no --> D
 ```

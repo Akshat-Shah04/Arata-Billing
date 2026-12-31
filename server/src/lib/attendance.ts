@@ -6,11 +6,12 @@ import type { Queryable } from "../db/index.js";
  * marked"; it is never taken as an absence. Marks do not change a salary unless the automatic cut is switched on.
  */
 export type Mark = "P" | "A" | "H" | "L";
-export interface AttendanceRules { week_off: number[]; self_on: boolean }
+/** self_on: staff may mark themselves present. desk_on: staff may keep their work up to date. Both with a PIN, on approved computers. */
+export interface AttendanceRules { week_off: number[]; self_on: boolean; desk_on: boolean }
 
 export async function attendanceRules(q: Queryable): Promise<AttendanceRules> {
-  const m = Object.fromEntries((await q.query<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key IN ('attendance_week_off', 'attendance_self')")).rows.map((r) => [r.key, r.value]));
-  return { week_off: (m.attendance_week_off ?? "0").split(",").filter(Boolean).map(Number), self_on: m.attendance_self === "true" };
+  const m = Object.fromEntries((await q.query<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key IN ('attendance_week_off', 'attendance_self', 'desk_on')")).rows.map((r) => [r.key, r.value]));
+  return { week_off: (m.attendance_week_off ?? "0").split(",").filter(Boolean).map(Number), self_on: m.attendance_self === "true", desk_on: m.desk_on === "true" };
 }
 /** 0 = Sunday. */
 export const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();

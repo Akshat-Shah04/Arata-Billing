@@ -34,6 +34,10 @@ How to use Billing Software day to day. Anything marked **(admin)** is only avai
 28. [Signature on documents (admin)](#28-signature-on-documents-admin)
 29. [Activity log (admin)](#29-activity-log-admin)
 30. [Attendance (admin)](#30-attendance-admin)
+31. [Status: when a client calls](#31-status-when-a-client-calls)
+32. [A client's page](#32-a-clients-page)
+33. [Office](#33-office)
+34. [Staff desk](#34-staff-desk)
 
 ## 1. Logging in
 
@@ -371,7 +375,7 @@ statement ([section 26](#26-accounts-bank-statement-expenses-profit-admin)).
 2. Press a document when it comes. A document of the client, such as the PAN card or Aadhaar card, is then ticked on **all** of that
    client's work. A document such as a bank statement is ticked only on that work; a star (*) shows that one came for other work, in case it will do.
 3. **Ask the client** writes the message with only the documents still to come, for email or WhatsApp.
-4. Set the status to *Done*. Work done but not billed is listed until its bill is made with **Make the bill**, or it is marked *No separate bill*.
+4. **Update** sets where the work stands, what happens next and on which day, who does it, and the acknowledgement number when it is done. Work done but not billed is listed until its bill is made with **Make the bill**, or it is marked *No separate bill*.
 
 **Documents list** sets which documents are of the client and which belong to one piece of work. The software stores only that a document
 came, never the document or its number.
@@ -430,3 +434,39 @@ name for the computer, and press **Approve this computer**. Staff then open the 
 wrong PINs that name is closed for 15 minutes. A forgotten PIN can't be looked up; set a new one.
 
 No in or out time is asked for or shown. The activity log does note when each mark was made on the staff page, as it does for every change.
+
+## 31. Status: when a client calls
+
+**Status** is first in the menu. On a phone, open the software on the office Wi-Fi and add this page to the home screen.
+
+1. Type the name, the family's name, or the last 4 digits of the number that is calling.
+2. Read out the line under each piece of work. It says where it stands, what is still to come, what happens next and when.
+3. If the number belongs to someone else, such as the client's accountant, the page says who it is and whether they may be told.
+4. If the client tells you something, press **Note to staff** and say it, using the microphone key of the phone's keyboard. It goes to whoever handles the client.
+5. **Tell the client** opens WhatsApp with a message about their work. Fees are never in it. Read it before you send it.
+
+## 32. A client's page
+
+Press a client's name anywhere. **Services and contacts → Edit** sets who handles the client, what they come for, and who else may call. Tick *May be
+told* only when the client has agreed.
+
+If a new client has a PAN, GSTIN, or name and mobile that another client already has, the software asks first. Tick *I have looked* when it is
+right, as for a proprietor and the firm.
+
+## 33. Office
+
+- **Today** shows each person's open work. Press a name to see only theirs. **Print the list** gives the morning list, by client, with room for remarks.
+- **Notes** are the notes to staff.
+- **Checks** lists the same client entered twice, a PAN and GSTIN that don't agree, clients nobody handles, and work that has gone quiet. *This is
+  right* takes a finding off the list. **Five to check this week** picks finished work: ask to see the proof. *No proof* opens the work again.
+- **Regular work** is work that comes back, such as a monthly return. Choose the clients, the first month and the day it is due. It is added when
+  each period has ended, also for months missed while the computer was off, and never twice.
+- **People** gives clients to a person, many at once, and sets who covers on a day away. Someone marked absent or on leave is shown as away.
+
+## 34. Staff desk
+
+For staff, without a login. Under **Payroll → Attendance → Holidays and staff page**, tick *Let staff keep work up to date*, give each person a PIN, and
+approve the computer. Then open `/desk` on it.
+
+Staff press their name and type their PIN. They see all open work, can update it, tick documents, add work and write notes, all under their own name.
+They see no fees, bills, PAN, GSTIN or salaries. The desk closes after 10 quiet minutes. Five wrong PINs close a name for 15 minutes.

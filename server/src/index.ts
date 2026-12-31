@@ -5,6 +5,7 @@ import { createClientFiles } from "./lib/clientFiles.js";
 import { applyFirmDetails } from "./lib/firmDetails.js";
 import { createSmtpMailer } from "./lib/mailer.js";
 import { startRepeatSchedule } from "./lib/repeats.js";
+import { startRegularWork } from "./lib/regularWork.js";
 import { startReminderSchedule } from "./lib/reminders.js";
 import { prepareVault, wipeOldCopies } from "./lib/vault.js";
 import { startUpdateSchedule } from "./lib/updates.js";
@@ -46,6 +47,9 @@ const server = createApp(db, files, backups, mailer).listen(config.port, (err?: 
 
   // Repeat bills that have fallen due.
   startRepeatSchedule(db, files);
+
+  // Regular work, such as a monthly return, whose period has ended.
+  startRegularWork(db);
 
   // Payment reminder emails, once a day, when switched on under Reminders.
   startReminderSchedule(db, mailer);

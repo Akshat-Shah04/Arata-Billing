@@ -169,3 +169,20 @@ PGlite (Postgres in WebAssembly) with no database to install, while production u
 **Consequences.**
 - Migrations live in `server/migrations/` and run in order at startup.
 - An ORM can be introduced later without changing how the app is structured.
+
+## 13. Staff work with a PIN, not an account (v1.1)
+
+**Decision.** The Arata edition keeps its one administrator. Staff open a separate desk with the PIN they already use for attendance, on an approved computer.
+
+**Why.** Work is only true if the people doing it keep it up to date, and each change must carry a name. Accounts with passwords were not wanted.
+
+**Consequences.**
+- The desk has its own pass, signed with its own secret. It opens no other function, and an administrator's login does not open the desk.
+- What the desk returns is listed field by field, so a new column can't show fees or a PAN by accident.
+- Wrong PINs are counted once for the desk and the attendance page together.
+
+## 14. The software points out double data and never joins it (v1.1)
+
+**Decision.** Checks list what looks double or wrong. Nothing is merged or corrected by itself.
+
+**Why.** A proprietor and the firm rightly share a PAN. A wrong merge of two clients' bills would be worse than the double entry.

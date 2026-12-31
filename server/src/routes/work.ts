@@ -7,43 +7,13 @@ import { HttpError } from "../lib/errors.js";
 import { addDays, fyLabel, todayISO } from "../lib/fy.js";
 import { loadMailSettings, mailConfigured, type Mailer } from "../lib/mailer.js";
 import { likePattern, optionalText } from "../lib/paging.js";
+import { officeCounts } from "../lib/office.js";
+import { STATUSES, TASKS, assertPerson, createTasks, logTask, moveTask, newTask, oneTask, progress, setDocs, taskFields, tickDoc, withDocs } from "../lib/workData.js";
 import { loadSettings } from "./settings.js";
 
-const taskFields = {
-  title: z.string().trim().min(1, "Write what the work is").max(200), fy_start: z.number().int().min(1990).max(2200).nullish(), due_on: z.iso.date().nullish(),
-  notes: optionalText(1000), no_bill: z.boolean().default(false), docs: z.array(z.number().int().positive()).max(60).default([]),
-};
-const newTask = z.object({ ...taskFields, client_ids: z.array(z.number().int().positive()).min(1, "Choose at least one client").max(500) });
-const editTask = z.object({ ...taskFields, status: z.enum(["todo", "doing", "done"]) });
+const editTask = z.object({ ...taskFields, status: z.enum(STATUSES) });
 const docSchema = z.object({ name: z.string().trim().min(1, "is required").max(120), shared: z.boolean() });
 const dscSchema = z.object({ client_id: z.number().int().positive(), holder: z.string().trim().min(1, "is required").max(150), label: optionalText(100), expires_on: z.iso.date(), kept_at: optionalText(150), notes: optionalText(300) });
-
-/** Documents of the tasks, with whether each has come. A shared one counts for every task of the client. */
-const DOCS = `SELECT td.task_id, d.id, d.name, d.shared, (CASE WHEN d.shared THEN cd.received_on ELSE td.received_on END)::text AS received_on,
-    CASE WHEN d.shared THEN NULL ELSE (SELECT t2.title || COALESCE(' FY ' || t2.fy_start || '-' || lpad(((t2.fy_start + 1) % 100)::text, 2, '0'), '') FROM task_docs x JOIN tasks t2 ON t2.id = x.task_id
-      WHERE t2.client_id = t.client_id AND x.doc_type_id = d.id AND x.task_id <> td.task_id AND x.received_on IS NOT NULL AND t2.deleted_at IS NULL ORDER BY x.received_on DESC LIMIT 1) END AS also_on
-  FROM task_docs td JOIN tasks t ON t.id = td.task_id JOIN doc_types d ON d.id = td.doc_type_id
-  LEFT JOIN client_docs cd ON cd.client_id = t.client_id AND cd.doc_type_id = d.id`;
-/** A bill that was cancelled does not count, so the work goes back to waiting for a bill. */
-const TASKS = `SELECT t.id, t.client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email, t.title, t.fy_start, t.due_on::text AS due_on, t.status, t.done_on::text AS done_on, t.no_bill, t.notes,
-    t.asked_on::text AS asked_on, b.id AS bill_id, b.bill_no
-  FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN bills b ON b.id = t.bill_id AND b.status = 'active' WHERE t.deleted_at IS NULL`;
-
-async function withDocs(q: Queryable, tasks: any[]) {
-  const today = todayISO();
-  const docs = tasks.length ? (await q.query<any>(`${DOCS} WHERE td.task_id = ANY($1::int[]) ORDER BY d.shared DESC, lower(d.name)`, [tasks.map((t) => t.id)])).rows : [];
-  const by = new Map<number, any[]>();
-  for (const { task_id, ...d } of docs) by.set(task_id, [...(by.get(task_id) ?? []), d]);
-  return tasks.map((t) => {
-    const list = by.get(t.id) ?? [];
-    return { ...t, docs: list, docs_pending: list.filter((d) => !d.received_on).length, late: t.status !== "done" && t.due_on !== null && t.due_on < today, to_bill: t.status === "done" && !t.no_bill && t.bill_id === null };
-  });
-}
-async function oneTask(q: Queryable, id: number) {
-  const t = (await withDocs(q, (await q.query(`${TASKS} AND t.id = $1`, [id])).rows))[0];
-  if (!t) throw new HttpError(404, "That work was not found");
-  return t;
-}
 
 /** What needs attention, for the main page: work due within 7 days or late, work done but not billed, and DSCs about to expire. */
 export async function workAlerts(q: Queryable, today = todayISO()) {
@@ -52,7 +22,7 @@ export async function workAlerts(q: Queryable, today = todayISO()) {
             count(*) FILTER (WHERE t.status = 'done' AND NOT t.no_bill AND NOT EXISTS (SELECT 1 FROM bills b WHERE b.id = t.bill_id AND b.status = 'active'))::int AS to_bill
      FROM tasks t WHERE t.deleted_at IS NULL`, [today, addDays(today, 7)])).rows[0];
   const dsc = (await q.query<any>("SELECT d.id, d.holder, c.name AS client_name, d.expires_on::text AS expires_on, d.expires_on < $1::date AS expired FROM dsc d JOIN clients c ON c.id = d.client_id WHERE d.is_active AND NOT c.is_deleted AND d.expires_on <= $2::date ORDER BY d.expires_on, d.id", [today, addDays(today, DSC_DAYS)])).rows;
-  return { ...n, dsc };
+  return { ...n, ...(await officeCounts(q, today)), dsc };
 }
 const DSC_DAYS = 30;
 
@@ -64,17 +34,20 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
   const router = Router();
   router.get("/work/alerts", async (_req, res) => { res.json(await workAlerts(db)); });
 
-  // ?show=open|to_bill|done|all &client_id= &q=
+  // ?show=open|to_bill|done|all &client_id= &q= &person_id= &status=
   router.get("/work", async (req, res) => {
     const show = String(req.query.show ?? "open");
     if (!["open", "to_bill", "done", "all"].includes(show)) throw new HttpError(400, "show must be open, to_bill, done or all");
     const client = req.query.client_id ? Number(req.query.client_id) : null;
     if (client !== null && !Number.isInteger(client)) throw new HttpError(400, "client_id must be a number");
+    const person = req.query.person_id ? Number(req.query.person_id) : null;
+    if (person !== null && !Number.isInteger(person)) throw new HttpError(400, "person_id must be a number");
+    const status = STATUSES.find((x) => x === req.query.status) ?? null;
     const text = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const { rows } = await db.query(
       `${TASKS} AND ($1 = 'all' OR ($1 = 'open' AND t.status <> 'done') OR ($1 = 'done' AND t.status = 'done') OR ($1 = 'to_bill' AND t.status = 'done' AND NOT t.no_bill AND b.id IS NULL))
-         AND ($2::int IS NULL OR t.client_id = $2::int) AND ($3::text IS NULL OR c.name ILIKE $3 OR t.title ILIKE $3)
-       ORDER BY t.status = 'done', CASE WHEN t.status = 'done' THEN t.done_on END DESC, t.due_on NULLS LAST, lower(c.name), t.id LIMIT 1000`, [show, client, text ? likePattern(text) : null]);
+         AND ($2::int IS NULL OR t.client_id = $2::int) AND ($3::text IS NULL OR c.name ILIKE $3 OR t.title ILIKE $3) AND ($4::int IS NULL OR COALESCE(t.person_id, c.person_id) = $4::int) AND ($5::text IS NULL OR t.status = $5)
+       ORDER BY t.status = 'done', CASE WHEN t.status = 'done' THEN t.done_on END DESC, t.due_on NULLS LAST, lower(c.name), t.id LIMIT 1000`, [show, client, text ? likePattern(text) : null, person, status]);
     res.json({ items: await withDocs(db, rows) });
   });
 
@@ -86,56 +59,42 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     res.json({ items: rows });
   });
 
-  const setDocs = async (q: Queryable, taskId: number, docs: number[]) => {
-    const ids = [...new Set(docs)];
-    const known = (await q.query<{ id: number }>("SELECT id FROM doc_types WHERE id = ANY($1::int[])", [ids])).rows.length;
-    if (known !== ids.length) throw new HttpError(400, "One of the documents does not exist");
-    // Documents that stay on the list keep the day they were received.
-    await q.query("DELETE FROM task_docs WHERE task_id = $1 AND NOT (doc_type_id = ANY($2::int[]))", [taskId, ids]);
-    if (ids.length) await q.query("INSERT INTO task_docs (task_id, doc_type_id) SELECT $1, x FROM unnest($2::int[]) x ON CONFLICT DO NOTHING", [taskId, ids]);
-  };
   router.post("/work", async (req, res) => {
     const i = newTask.parse(req.body);
-    const ids = await db.tx(async (q) => {
-      const made: number[] = [];
-      for (const c of [...new Set(i.client_ids)]) {
-        await assertClientUsable(q, c);
-        const id = (await q.query<{ id: number }>("INSERT INTO tasks (client_id, title, fy_start, due_on, notes, no_bill, created_by) VALUES ($1, $2, $3, $4::date, $5, $6, $7) RETURNING id", [c, i.title, i.fy_start ?? null, i.due_on ?? null, i.notes, i.no_bill, req.user!.id])).rows[0].id;
-        await setDocs(q, id, i.docs);
-        made.push(id);
-      }
-      return made;
-    });
+    const ids = await db.tx((q) => createTasks(q, i, req.user!.id, req.user!.full_name));
     res.status(201).json({ items: await withDocs(db, (await db.query(`${TASKS} AND t.id = ANY($1::int[]) ORDER BY t.id`, [ids])).rows) });
   });
   router.put("/work/:id", async (req, res) => {
     const id = Number(req.params.id);
     const i = editTask.parse(req.body);
+    const who = req.user!.full_name;
     await db.tx(async (q) => {
-      const r = await q.query("UPDATE tasks SET title = $2, fy_start = $3, due_on = $4::date, notes = $5, no_bill = $6, done_on = CASE WHEN $7 <> 'done' THEN NULL WHEN status = 'done' THEN done_on ELSE $8::date END, status = $7 WHERE id = $1 AND deleted_at IS NULL",
-        [id, i.title, i.fy_start ?? null, i.due_on ?? null, i.notes, i.no_bill, i.status, todayISO()]);
+      await assertPerson(q, i.person_id);
+      const r = await q.query("UPDATE tasks SET title = $2, fy_start = $3, due_on = $4::date, notes = $5, no_bill = $6 WHERE id = $1 AND deleted_at IS NULL", [id, i.title, i.fy_start ?? null, i.due_on ?? null, i.notes, i.no_bill]);
       if (!r.rowCount) throw new HttpError(404, "That work was not found");
       await setDocs(q, id, i.docs);
+      await moveTask(q, id, { status: i.status, person_id: i.person_id, note: "Details changed" }, who);
     });
     res.json(await oneTask(db, id));
   });
   router.put("/work/:id/status", async (req, res) => {
-    const { status } = z.object({ status: z.enum(["todo", "doing", "done"]) }).parse(req.body);
+    const { status } = z.object({ status: z.enum(STATUSES) }).parse(req.body);
     const id = Number(req.params.id);
-    const r = await db.query("UPDATE tasks SET done_on = CASE WHEN $2 <> 'done' THEN NULL WHEN status = 'done' THEN done_on ELSE $3::date END, status = $2 WHERE id = $1 AND deleted_at IS NULL", [id, status, todayISO()]);
-    if (!r.rowCount) throw new HttpError(404, "That work was not found");
+    await db.tx((q) => moveTask(q, id, { status }, req.user!.full_name));
     res.json(await oneTask(db, id));
   });
-  /** Ticks a document. A shared one is ticked for the client, so it shows on all their work. */
+  /** Status, next step, who does it, and the acknowledgement number. What is left out stays as it is. */
+  router.put("/work/:id/progress", async (req, res) => {
+    const i = progress.parse(req.body);
+    const id = Number(req.params.id);
+    await db.tx((q) => moveTask(q, id, i, req.user!.full_name));
+    res.json(await oneTask(db, id));
+  });
+  router.get("/work/:id/log", async (req, res) => { res.json({ items: (await db.query("SELECT at, who, what FROM task_log WHERE task_id = $1 ORDER BY id DESC LIMIT 200", [Number(req.params.id)])).rows }); });
   router.put("/work/:id/docs/:doc", async (req, res) => {
     const { received } = z.object({ received: z.boolean() }).parse(req.body);
     const [id, doc] = [Number(req.params.id), Number(req.params.doc)];
-    const t = (await db.query<any>("SELECT t.client_id, d.shared FROM task_docs td JOIN tasks t ON t.id = td.task_id JOIN doc_types d ON d.id = td.doc_type_id WHERE td.task_id = $1 AND td.doc_type_id = $2 AND t.deleted_at IS NULL", [id, doc])).rows[0];
-    if (!t) throw new HttpError(404, "That document is not on this work's list");
-    const on = received ? todayISO() : null;
-    if (!t.shared) await db.query("UPDATE task_docs SET received_on = $3::date WHERE task_id = $1 AND doc_type_id = $2", [id, doc, on]);
-    else if (on) await db.query("INSERT INTO client_docs (client_id, doc_type_id, received_on) VALUES ($1, $2, $3::date) ON CONFLICT DO NOTHING", [t.client_id, doc, on]);
-    else await db.query("DELETE FROM client_docs WHERE client_id = $1 AND doc_type_id = $2", [t.client_id, doc]);
+    await db.tx((q) => tickDoc(q, id, doc, received, req.user!.full_name));
     res.json(await oneTask(db, id));
   });
   router.delete("/work/:id", async (req, res) => {
@@ -170,7 +129,13 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
         throw new HttpError(502, `The mail server refused the email: ${(e as Error).message}`);
       }
     }
-    await db.query("UPDATE tasks SET asked_on = $2::date WHERE id = $1", [t.id, todayISO()]);
+    await db.tx(async (q) => {
+      await q.query("UPDATE tasks SET asked_on = $2::date, touched_on = $2::date WHERE id = $1", [t.id, todayISO()]);
+      const note = `Documents asked for by ${i.channel === "email" ? "email" : "WhatsApp"}`;
+      // From here on it is the client who has to act.
+      if (t.status === "todo" || t.status === "doing") await moveTask(q, t.id, { status: "client", note }, req.user!.full_name);
+      else await logTask(q, t.id, req.user!.full_name, note);
+    });
     res.json(await oneTask(db, t.id));
   });
 

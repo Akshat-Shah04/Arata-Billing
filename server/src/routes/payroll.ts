@@ -284,9 +284,9 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
   router.get("/attendance/rules", async (_req, res) => { res.json(await rules()); });
   router.put("/attendance/rules", async (req, res) => {
-    const i = z.object({ week_off: z.array(z.number().int().min(0).max(6)).max(6, "At least one day of the week must be a working day"), self_on: z.boolean() }).parse(req.body);
+    const i = z.object({ week_off: z.array(z.number().int().min(0).max(6)).max(6, "At least one day of the week must be a working day"), self_on: z.boolean(), desk_on: z.boolean().optional() }).parse(req.body);
     await db.tx(async (q) => {
-      for (const [k, v] of [["attendance_week_off", [...new Set(i.week_off)].sort().join(",")], ["attendance_self", String(i.self_on)]]) await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, v]);
+      for (const [k, v] of [["attendance_week_off", [...new Set(i.week_off)].sort().join(",")], ["attendance_self", String(i.self_on)], ...(i.desk_on === undefined ? [] : [["desk_on", String(i.desk_on)]])]) await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, v]);
     });
     res.json(await rules());
   });

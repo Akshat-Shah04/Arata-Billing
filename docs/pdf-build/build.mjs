@@ -21,6 +21,7 @@ const DOCS = [
   { id: "user-guide", file: "docs/user-guide.md", title: "User guide", pdf: "Billing-Software-User-Guide.pdf" },
   { id: "install", file: "docs/installation-guide.md", title: "Installation guide", pdf: "Arata-Billing-Installation-Guide.pdf" },
   { id: "flows", file: "docs/flows.md", title: "Process flows", pdf: "Billing-Software-Process-Flows.pdf" },
+  { id: "changes11", file: "docs/changes-v1.1.md", title: "What changed in version 1.1", pdf: "Billing-Software-Changes-v1.1.pdf" },
   { id: "changes6", file: "docs/changes-v0.6.md", title: "What changed in version 0.6", pdf: "Billing-Software-Changes-v0.6.pdf" },
   { id: "changes", file: "docs/changes-v0.5.md", title: "What changed in version 0.5", pdf: "Billing-Software-Changes-v0.5.pdf" },
   { id: "api", file: "docs/api.md", title: "API reference", pdf: "Billing-Software-API-Reference.pdf" },

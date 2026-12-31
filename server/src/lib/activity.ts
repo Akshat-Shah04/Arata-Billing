@@ -30,24 +30,28 @@ export const LABELS: Record<string, string> = {
   "POST /api/reminders/email": "Reminder emailed", "POST /api/reminders/whatsapp": "Reminder opened in WhatsApp", "PUT /api/reminders/clients/:id": "Reminders switched for a client", "PUT /api/reminders/bills/:id": "Reminders switched for a bill", "PUT /api/reminders/settings": "Reminder settings changed",
   "POST /api/services": "Service added", "PUT /api/services/:id": "Service changed", "PUT /api/setup/skip": "Setup step left for later", "PUT /api/tally/ledgers": "Tally ledger names changed",
   "POST /api/users": "Staff account added", "PATCH /api/users/:id": "Staff account changed",
-  "POST /api/work": "Work added", "PUT /api/work/:id": "Work changed", "PUT /api/work/:id/status": "Work status changed", "PUT /api/work/:id/docs/:doc": "Document ticked", "DELETE /api/work/:id": "Work removed", "POST /api/work/:id/ask": "Documents asked for",
+  "POST /api/work": "Work added", "PUT /api/work/:id": "Work changed", "PUT /api/work/:id/status": "Work status changed", "PUT /api/work/:id/progress": "Work updated", "PUT /api/work/:id/docs/:doc": "Document ticked", "DELETE /api/work/:id": "Work removed", "POST /api/work/:id/ask": "Documents asked for",
   "POST /api/doc-types": "Document added to the list", "PUT /api/doc-types/:id": "Document on the list changed", "POST /api/dsc": "DSC added", "PUT /api/dsc/:id": "DSC changed", "POST /api/dsc/:id/move": "DSC given out or returned",
+  "PUT /api/status/:id/client": "Client's services and contacts changed", "POST /api/office/people": "Person added to the office", "PUT /api/office/people/:id": "Person in the office changed", "PUT /api/office/people/:id/clients": "Clients given",
+  "POST /api/office/notes": "Note written", "PUT /api/office/notes/:id": "Note changed", "POST /api/office/notes/:id/done": "Note done", "POST /api/office/checks/ok": "Same details looked at and right", "POST /api/office/proof/:id": "Proof of finished work checked",
+  "POST /api/office/regular": "Regular work set up", "PUT /api/office/regular/:id": "Regular work changed",
 };
 /** Functions that change nothing, or are logged where they happen (log in, forgotten password). */
-export const NOT_LOGGED = ["POST /api/auth/login", "POST /api/auth/forgot", "POST /api/auth/reset", "POST /api/settings/mail/detect", "POST /api/payroll/partner-entries/preview", "POST /api/reminders/draft", "POST /api/setup/check", "POST /api/backup/check", "POST /api/backup/restore", "POST /api/signature/view", "POST /api/attend"];
+export const NOT_LOGGED = ["POST /api/auth/login", "POST /api/auth/forgot", "POST /api/auth/reset", "POST /api/settings/mail/detect", "POST /api/payroll/partner-entries/preview", "POST /api/reminders/draft", "POST /api/setup/check", "POST /api/backup/check", "POST /api/backup/restore", "POST /api/signature/view", "POST /api/attend",
+  "POST /api/desk/open", "POST /api/desk/work", "PUT /api/desk/work/:id/progress", "PUT /api/desk/work/:id/docs/:doc", "POST /api/desk/notes", "POST /api/desk/notes/:id/done"];
 
 const rupees = (p: number) => `₹${(p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
 /** Whose or which: the numbers and names in the answer. Never what was typed, which may hold a password. */
 function detailOf(b: any): string | null {
   if (!b || typeof b !== "object") return null;
   const one = Array.isArray(b.items) && b.items.length === 1 && !b.bill_no ? b.items[0] : b;
-  const parts = [one.bill_no && `Bill ${one.bill_no}`, one.cn_no, one.adv_no, one.client_name, one.holder && `DSC of ${one.holder}`, one.title, !one.client_name && one.name, one.category, one.label, one.sent_to && `to ${one.sent_to}`, one.log_detail,
+  const parts = [one.bill_no && `Bill ${one.bill_no}`, one.cn_no, one.adv_no, one.client_name, one.holder && `DSC of ${one.holder}`, one.title, !one.client_name && one.name, one.category, one.label, !one.title && one.text, one.sent_to && `to ${one.sent_to}`, one.log_detail,
     Number.isInteger(one.total_paise) && one.bill_no ? rupees(one.total_paise) : Number.isInteger(one.amount_paise) ? rupees(one.amount_paise) : null];
   const text = parts.filter((p) => typeof p === "string" && p).join(", ");
   return text ? text.slice(0, 400) : null;
 }
 
-export async function logActivity(q: Queryable, user: { id: number; full_name: string } | null, what: string, detail: string | null = null): Promise<void> {
+export async function logActivity(q: Queryable, user: { id: number | null; full_name: string } | null, what: string, detail: string | null = null): Promise<void> {
   await q.query("INSERT INTO activity (user_id, who, what, detail) VALUES ($1, $2, $3, $4)", [user?.id ?? null, user?.full_name ?? "The software", what, detail]);
 }
 

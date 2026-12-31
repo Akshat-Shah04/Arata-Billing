@@ -5,8 +5,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 
 ## Latest run
 
-- **Date:** 30 Dec 2026
-- **Result:** 268 of 268 tests passed, 0 failed
+- **Date:** 31 Dec 2026
+- **Result:** 288 of 288 tests passed, 0 failed
 - **Command:** `cd server && npm test` (Vitest + Supertest). Each test file starts its own in-memory PostgreSQL
   (PGlite), so no database setup is needed and tests never touch real data.
 - **Also checked:** `npm run typecheck` in `server/` and `npm run build` in `client/` (TypeScript and production build) both pass.
@@ -29,7 +29,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/security.v06.test.ts`](../server/test/security.v06.test.ts) | v0.6: signature, locked backups, restore, activity log, new version | 9 | 9 passed |
 | [`server/test/attendance.v06.test.ts`](../server/test/attendance.v06.test.ts) | v0.6: attendance register, holidays, staff page | 8 | 8 passed |
 | [`server/test/vault.v06.test.ts`](../server/test/vault.v06.test.ts) | v0.6: PAN, account numbers and mail password encrypted, moving to another PC | 10 | 10 passed |
-| **Total** | | **268** | **268 passed** |
+| [`server/test/office.v11.test.ts`](../server/test/office.v11.test.ts) | v1.1: status check, client page, double data, notes, regular work, weekly check, staff desk | 20 | 20 passed |
+| **Total** | | **288** | **288 passed** |
 
 The lists below describe the tests up to v0.3 one by one. For later versions, the test files themselves are written to be read.
 
@@ -309,6 +310,7 @@ Done in a throwaway preview copy (its own database, sample clients and bills), n
 | Statement of account (v0.3) | Group statement PDF follows the firm's format: STATEMENT OF ACCOUNT AS ON date, To: group (members), Date / Particulars / Bill-Ref / Debit / Credit / Balance with wrapped particulars, Total, OUTSTANDING BALANCE, bills pending with receipts applied oldest first, closing request with bank details, E. & O.E. |
 | Fees report (v0.3) | Reports page shows summary tiles and month by month; landscape PDF fits all columns; Excel has Summary, Month by month and Bills sheets. |
 | Forgot password (v0.3) | Login page has the Forgot password link; the request page shows; reset emails are covered by automated tests with a stand-in mailer (no real email was sent). |
+| Status, client page, office and staff desk (v1.1) | Walked through in a running copy with sample data, on a computer and a phone size, light and dark: search, notes, message for WhatsApp, progress, double PAN, regular work, giving clients, weekly check, PIN and desk, printed list. The sample data was made in 0.6.0 and updated to 1.1.0; bills, work and PANs came through. |
 | Installer artwork | Icon frames (16 to 256 px) read back correctly; wizard picture checked visually. |
 
 ## Not tested yet

@@ -1,5 +1,5 @@
 ; Billing Software installer (Inno Setup 6.3 or newer).
-; Build:  powershell installer\build.ps1   then   ISCC.exe /DAppVersion=0.6.0 installer\billing.iss
+; Build:  powershell installer\build.ps1   then   ISCC.exe /DAppVersion=1.1.0 installer\billing.iss
 ; The GitHub Actions workflow .github/workflows/release.yml does both automatically.
 
 ; Two editions are built from this one script:

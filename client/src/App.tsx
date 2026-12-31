@@ -11,6 +11,10 @@ import Payroll from "./pages/Payroll";
 import { Bank, Expenses, ProfitSummary } from "./pages/Accounts";
 import Attend from "./pages/Attend";
 import Activity from "./pages/Activity";
+import ClientPage from "./pages/ClientPage";
+import Desk from "./pages/Desk";
+import Office from "./pages/Office";
+import StatusPage from "./pages/Status";
 import Dsc from "./pages/Dsc";
 import Work from "./pages/Work";
 import Advances from "./pages/Advances";
@@ -28,8 +32,9 @@ export default function App() {
   const { app, user, loading } = useAuth();
   const { pathname } = useLocation();
   if (loading) return <p className="muted" style={{ padding: "2rem" }}>Loading…</p>;
-  // The staff page needs no login; the computer it is on has to be approved (pages/Attend.tsx).
+  // The staff pages need no login; the computer they are on has to be approved (pages/Attend.tsx, pages/Desk.tsx).
   if (app.payroll && pathname === "/attend") return <Attend />;
+  if (app.payroll && pathname === "/desk") return <Desk />;
   if (!user) {
     // Logged out: the login page, plus the two "forgot password" pages (the reset link from the email opens the second).
     return (
@@ -49,7 +54,10 @@ export default function App() {
         <Route path="/bills/new" element={<BillForm />} />
         <Route path="/bills/:id" element={<BillView />} />
         <Route path="/bills/:id/edit" element={<BillForm />} />
+        <Route path="/status" element={<StatusPage />} />
+        <Route path="/office" element={<Office />} />
         <Route path="/clients" element={<Clients />} />
+        <Route path="/clients/:id" element={<ClientPage />} />
         <Route path="/reminders" element={<Reminders />} />
         <Route path="/repeat-bills" element={<RepeatBills />} />
         <Route path="/work" element={<Work />} />

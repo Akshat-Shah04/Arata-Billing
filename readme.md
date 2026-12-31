@@ -2,7 +2,7 @@
 
 **Developer:** Akshat Shah
 
-**Status:** v0.6: repeat bills, advances, TDS by clients, UPI codes, Excel import, work tracker, DSC register, bank matching, profit summary, signature, locked backups, activity log; setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
+**Status:** v1.1: quick status check, client pages, office management, staff desk; repeat bills, advances, TDS by clients, UPI codes, Excel import, work tracker, DSC register, bank matching, profit summary, signature, locked backups, activity log; setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
 
 ## Description
 
@@ -96,6 +96,15 @@ A billing software for an accountancy firm to manage clients, services and bills
   Excel and a section in the PDF), *Collected in period* in the summary, a *Collected* column month by month, and the last
   payment date of each bill.
 
+## New in v1.1
+
+- **Status**: a caller's name or last 4 digits gives the state of their work in a line that can be read out, who handles it, and the fees due
+- **Client's page**: work, notes, fees, services, contacts, family, papers and history together; the same client is not entered twice by mistake
+- **Office**: who has what today and a printed morning list, notes to staff, checks for double and wrong data, regular work, and who covers for whom
+- **Staff desk**: staff keep work up to date with a PIN, under their own name, without seeing fees, bills or PAN
+
+Side by side with 0.6.0: [What changed in 1.1](docs/changes-v1.1.md).
+
 ## New in v0.6
 
 - **Repeat bills** (monthly to yearly, by themselves or after approval), marked in purple in every list
@@ -176,6 +185,7 @@ billing-software/
 ├── installer/           Windows installer (Inno Setup script, build script, wizard text)
 ├── .github/workflows/   CI tests and the release build
 ├── docs/flows.md        flow chart of every process, and what is allowed in each state
+├── docs/changes-v1.1.md what is different from 0.6.0
 ├── docs/changes-v0.6.md what is different from 0.5.0
 ├── docs/changes-v0.5.md what is different from 0.4.1
 ├── docs/samples/        a sample bill and payslip
@@ -189,6 +199,7 @@ billing-software/
 | [User guide](docs/user-guide.md) | Staff and administrators: every screen, step by step, backups and troubleshooting |
 | [Installation guide](docs/installation-guide.md) | Whoever installs Arata Billing: every step with a picture, and how to update |
 | [Process flows](docs/flows.md) | A flow chart of every process, and what is allowed in each state |
+| [What changed in 1.1](docs/changes-v1.1.md) | Version 0.6.0 and 1.1.0 side by side, and what to do after updating |
 | [What changed in 0.6](docs/changes-v0.6.md) | Version 0.5.0 and 0.6.0 side by side, and how each secret is stored |
 | [What changed in 0.5](docs/changes-v0.5.md) | Version 0.4.1 and 0.5.0 side by side, and the faults corrected |
 | [Samples](docs/samples/readme.md) | A bill, a payslip and the payslip's layout |

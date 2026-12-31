@@ -149,8 +149,10 @@ describe("repeat bills", () => {
     await Promise.all([runRepeats(db, createClientFiles(db, null)), runRepeats(db, createClientFiles(db, null))]);
     await runRepeats(db, createClientFiles(db, null));
     const bills = (await ok("get", `/api/bills?client_id=${c.id}`)).items;
-    expect(bills.length).toBe(3);
-    expect(new Set(bills.map((b: any) => b.bill_date)).size).toBe(3);
+    // Usually three. On the 31st there are four: the bill comes on the 30th, so this month's was due yesterday.
+    const day = Number(start.slice(8));
+    const due = [0, 1, 2, 3].map((n) => addMonths(start, n, day)).filter((d) => d < today);
+    expect(bills.map((b: any) => b.bill_date).sort()).toEqual(due);
     expect((await ok("get", "/api/repeat-bills")).items.find((x: any) => x.id === r.id).active).toBe(false);
   });
 
