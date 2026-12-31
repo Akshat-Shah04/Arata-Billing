@@ -954,6 +954,18 @@ button.tile > .tile-label { display: flex; flex-wrap: wrap; }
 .check-card summary .grow { flex: 1; min-width: 0; }
 .check-card summary .grow > * { display: block; }
 .check-card[open] summary { margin-bottom: 0.4rem; }
+.dates { list-style: none; margin: 0; padding: 0; }
+.dates > li { display: flex; gap: 1rem; padding: 0.8rem 1.1rem; border-top: 0.5px solid var(--separator); align-items: flex-start; }
+.dates > li:first-child { border-top: 0; }
+.dates .date-box { flex: 0 0 9.5rem; }
+.dates .date-box > * { display: block; }
+.dates .date-box span { font: var(--t-subhead); }
+.dates .grow { flex: 1; min-width: 0; }
+.dates .past { opacity: 0.6; }
+.open-clients { margin-top: 0.25rem; font: var(--t-callout); }
+.open-clients summary { cursor: pointer; }
+.next-dates { padding: 0.7rem 1.1rem; border-bottom: 0.5px solid var(--separator); font: var(--t-callout); }
+@media (max-width: 640px) { .dates > li { flex-wrap: wrap; gap: 0.2rem 1rem; } .dates .date-box { flex-basis: 100%; } .dates .date-box > * { display: inline; margin-right: 0.5rem; } .dates .grow { flex-basis: 100%; } }
 main.desk { max-width: 860px; }
 .desk-card { margin-bottom: 0.7rem; }
 .print-only { display: none; }

@@ -1,6 +1,6 @@
 # Process flows
 
-How each part of the software works, step by step. Charts 3 to 17, and the setup check of chart 1, are walked by automated tests
+How each part of the software works, step by step. Charts 3 to 18, and the setup check of chart 1, are walked by automated tests
 ([`flows.test.ts`](../server/test/flows.test.ts), [`setup.test.ts`](../server/test/setup.test.ts) and the five `v06` files beside them): each function in each
 state, including the ones that must be refused. After each round the tests add up what is owed in seven places (the bills, the totals on
 the main page, the fees report, the reminders, the statements, the CSV file and the Tally files) and all must agree. The installer
@@ -260,7 +260,17 @@ flowchart TD
   H --> A
 ```
 
-## 17. A piece of work
+## 17. A legal due date
+
+```mermaid
+flowchart TD
+  A[Office, Deadlines] --> B[Add clients to a date] --> C[The period ends] --> D[Work is added for each client, with the date]
+  E[An extension is notified] --> F[Move the date] --> G[All open work for that period moves too]
+  F --> H[Load the calendar file on the phone again]
+  D --> G
+```
+
+## 18. A piece of work
 
 ```mermaid
 flowchart TD

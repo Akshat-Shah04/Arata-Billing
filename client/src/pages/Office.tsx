@@ -10,9 +10,10 @@ import Sheet from "../components/Sheet";
 import { NoteList, NoteSheet, ProgressSheet, WorkBadges, activePeople } from "../components/WorkParts";
 import { useLoad } from "../hooks";
 import { formatDate } from "../money";
+import Deadlines, { NextDates } from "./Deadlines";
 import { workName, type Note, type Person, type Task } from "../work";
 
-const TABS = [["today", "Today"], ["notes", "Notes"], ["checks", "Checks"], ["regular", "Regular work"], ["people", "People"]] as const;
+const TABS = [["today", "Today"], ["deadlines", "Deadlines"], ["notes", "Notes"], ["checks", "Checks"], ["regular", "Regular work"], ["people", "People"]] as const;
 /** Running the office: who has what today, notes to staff, wrong and double data, work that comes back, and who handles whom. */
 export default function Office() {
   const [params] = useSearchParams();
@@ -21,7 +22,7 @@ export default function Office() {
     <>
       <PageHeader title="Office" subtitle="Who has what in hand, and whether the data is right." />
       <nav className="report-tabs no-print" aria-label="Office">{TABS.map(([k, l]) => <Link key={k} to={k === "today" ? "/office" : `/office?tab=${k}`} className={tab === k ? "active" : ""} aria-current={tab === k ? "page" : undefined}>{l}</Link>)}</nav>
-      {tab === "notes" ? <Notes /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : tab === "people" ? <People /> : <Today />}
+      {tab === "deadlines" ? <Deadlines /> : tab === "notes" ? <Notes /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : tab === "people" ? <People /> : <Today />}
     </>
   );
 }
@@ -55,6 +56,7 @@ function Today() {
       <div className="card flush print-list">
         <div className="filters no-print"><strong>{items.length} open{name}</strong><span className="spacer" style={{ flex: 1 }} />{who !== null && <button className="link" onClick={() => setWho(null)}>Show everyone</button>}<button onClick={() => window.print()} disabled={!items.length}><Icon name="print" />Print the list</button></div>
         <h2 className="print-only">Pending work{name}, {formatDate(data.today)}</h2>
+        <NextDates />
         <div className="table-wrap"><table>
           <thead><tr><th>Client and work</th><th>How it stands</th><th className="nowrap">Who</th><th className="print-only" style={{ width: "26%" }}>Remarks</th><th className="no-print" /></tr></thead>
           <tbody>
@@ -132,7 +134,7 @@ function Checks() {
 }
 
 // ---- Regular work
-interface Regular { id: number; title: string; every_months: 1 | 3 | 6 | 12; next_period: string; due_day: number; due_after: number; docs: number[]; no_bill: boolean; is_active: boolean; clients: { id: number; name: string }[]; period: string; made_on: string; due_on: string }
+interface Regular { id: number; title: string; every_months: 1 | 3 | 6 | 12; next_period: string; due_day: number; due_after: number; deadline_id: number | null; deadline_name: string | null; docs: number[]; no_bill: boolean; is_active: boolean; clients: { id: number; name: string }[]; period: string; made_on: string; due_on: string }
 const EVERY = { 1: "Every month", 3: "Every three months", 6: "Every six months", 12: "Every year" };
 function RegularWork() {
   const { data, error, reload } = useLoad(() => api<{ items: Regular[] }>("/office/regular"), "regular");
@@ -147,22 +149,24 @@ function RegularWork() {
         <div className="table-wrap"><table>
           <thead><tr><th>Work</th><th>Clients</th><th>Next</th><th /></tr></thead>
           <tbody>{data?.items.map((r) => (
-            <tr key={r.id} className={r.is_active ? "" : "dim"}><td><strong style={{ fontWeight: 600 }}>{r.title}</strong><div className="muted small">{EVERY[r.every_months]}</div></td><td>{r.clients.length}</td>
+            <tr key={r.id} className={r.is_active ? "" : "dim"}><td><strong style={{ fontWeight: 600 }}>{r.title}</strong><div className="muted small">{EVERY[r.every_months]}{r.deadline_name && `, by the legal date of ${r.deadline_name}`}</div></td><td>{r.clients.length}</td>
               <td>{r.is_active ? <>For {r.period}: added on {formatDate(r.made_on)}, due {formatDate(r.due_on)}</> : "Stopped"}</td><td className="right"><button className="link" onClick={() => setEditing(r)}>Edit</button></td></tr>
           ))}{data && !data.items.length && <tr><td colSpan={4} className="empty-cell">None yet. Start with the return most of your clients have every month.</td></tr>}</tbody>
         </table></div>
       </div>
-      <p className="section-foot">The software does not know the legal due dates. Type the day, check it on the portal, and change the date on the work itself when it is extended.</p>
+      <p className="section-foot">Choose a legal deadline and the dates follow it, also when it is extended under Deadlines. For anything else, type the day yourself.</p>
       <RegularSheet r={editing} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); setNotice(m); reload(); }} />
     </>
   );
 }
-function RegularSheet({ r, onClose, onDone }: { r: Regular | "new" | null; onClose: () => void; onDone: (m: string) => void }) {
+export interface Preset { deadline_id: number; title: string; period: string }
+export function RegularSheet({ r, preset, onClose, onDone }: { r: Regular | "new" | null; preset?: Preset | null; onClose: () => void; onDone: (m: string) => void }) {
   const old = r !== null && r !== "new" ? r : null;
   const people = usePeople();
   const docs = useLoad(() => api<{ items: { id: number; name: string; is_active: boolean }[] }>("/doc-types"), "docs");
+  const legal = useLoad(() => api<{ deadlines: { id: number; area: string; name: string; every_months: number; next_period: string | null; is_active: boolean }[] }>("/office/deadlines?days=1"), "legal");
   const last = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString("en-CA").slice(0, 7); };
-  const [f, setF] = useState({ title: "", every: "1", from: last(), day: "", after: "1", no_bill: false, active: true });
+  const [f, setF] = useState({ title: "", every: "1", from: last(), day: "", after: "1", no_bill: false, active: true, deadline: "" });
   const [chosen, setChosen] = useState<number[]>([]);
   const [need, setNeed] = useState<number[]>([]);
   const [text, setText] = useState("");
@@ -171,7 +175,7 @@ function RegularSheet({ r, onClose, onDone }: { r: Regular | "new" | null; onClo
   useEffect(() => {
     if (r === null) return;
     setError(""); setText("");
-    setF(old ? { title: old.title, every: String(old.every_months), from: old.next_period.slice(0, 7), day: String(old.due_day), after: String(old.due_after), no_bill: old.no_bill, active: old.is_active } : { title: "", every: "1", from: last(), day: "", after: "1", no_bill: false, active: true });
+    setF(old ? { title: old.title, every: String(old.every_months), from: old.next_period.slice(0, 7), day: String(old.due_day), after: String(old.due_after), no_bill: old.no_bill, active: old.is_active, deadline: old.deadline_id ? String(old.deadline_id) : "" } : { title: preset?.title ?? "", every: "1", from: preset?.period.slice(0, 7) ?? last(), day: "", after: "1", no_bill: false, active: true, deadline: preset ? String(preset.deadline_id) : "" });
     setChosen(old ? old.clients.map((c) => c.id) : []);
     setNeed(old ? old.docs : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,21 +183,25 @@ function RegularSheet({ r, onClose, onDone }: { r: Regular | "new" | null; onClo
   async function submit() {
     setBusy(true); setError("");
     try {
-      const x = await api<{ title: string; added: number }>(`/office/regular${old ? `/${old.id}` : ""}`, { method: old ? "PUT" : "POST", body: { title: f.title, every_months: Number(f.every), next_period: `${f.from}-01`, due_day: Number(f.day), due_after: Number(f.after), docs: need, no_bill: f.no_bill, is_active: f.active, client_ids: chosen } });
+      const x = await api<{ title: string; added: number }>(`/office/regular${old ? `/${old.id}` : ""}`, { method: old ? "PUT" : "POST", body: { title: f.title, every_months: Number(f.every), next_period: `${f.from}-01`, due_day: Number(f.day) || 1, due_after: Number(f.after), deadline_id: f.deadline ? Number(f.deadline) : null, docs: need, no_bill: f.no_bill, is_active: f.active, client_ids: chosen } });
       onDone(`${x.title} saved.${x.added ? ` ${x.added} pieces of work were added for periods that have ended.` : ""}`);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   const shown = (people.data?.clients ?? []).filter((c) => `${c.name} ${c.group_name ?? ""}`.toLowerCase().includes(text.toLowerCase()));
   const flip = (l: number[], id: number, on: boolean) => (on ? [...l, id] : l.filter((x) => x !== id));
   return (
-    <Sheet open={r !== null} wide title={old ? old.title : "Add regular work"} onClose={onClose} onSubmit={submit} busy={busy} submitDisabled={!f.title.trim() || !f.day || !f.from}>
+    <Sheet open={r !== null} wide title={old ? old.title : "Add regular work"} onClose={onClose} onSubmit={submit} busy={busy} submitDisabled={!f.title.trim() || (!f.day && !f.deadline) || !f.from}>
       {error && <Message kind="error">{error}</Message>}
+      <div className="field" style={{ marginBottom: "0.85rem" }}><label htmlFor="r-legal">Due by</label>
+        <select id="r-legal" value={f.deadline} onChange={(e) => { const d = legal.data?.deadlines.find((x) => String(x.id) === e.target.value); setF({ ...f, deadline: e.target.value, title: d && (!f.title.trim() || legal.data!.deadlines.some((x) => x.name === f.title)) ? d.name : f.title, from: d?.next_period?.slice(0, 7) ?? f.from }); }}>
+          <option value="">A day I type myself</option>{legal.data?.deadlines.filter((d) => d.is_active || String(d.id) === f.deadline).map((d) => <option key={d.id} value={d.id}>{d.area}: {d.name}</option>)}
+        </select></div>
       <div className="grid">
         <div className="field"><label htmlFor="r-title">Work</label><input id="r-title" maxLength={150} placeholder="e.g. GSTR-1" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></div>
-        <div className="field"><label htmlFor="r-every">How often</label><select id="r-every" value={f.every} onChange={(e) => setF({ ...f, every: e.target.value })}>{Object.entries(EVERY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        {!f.deadline && <div className="field"><label htmlFor="r-every">How often</label><select id="r-every" value={f.every} onChange={(e) => setF({ ...f, every: e.target.value })}>{Object.entries(EVERY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>}
         <div className="field"><label htmlFor="r-from">First period starts in</label><input id="r-from" type="month" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></div>
-        <div className="field"><label htmlFor="r-day">Due on day</label><input id="r-day" type="number" min={1} max={31} value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></div>
-        <div className="field"><label htmlFor="r-after">Of which month</label><select id="r-after" value={f.after} onChange={(e) => setF({ ...f, after: e.target.value })}><option value="0">The period&apos;s last month</option><option value="1">The month after the period</option>{[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => <option key={n} value={n}>{n} months after the period</option>)}</select></div>
+        {!f.deadline && <div className="field"><label htmlFor="r-day">Due on day</label><input id="r-day" type="number" min={1} max={31} value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></div>}
+        {!f.deadline && <div className="field"><label htmlFor="r-after">Of which month</label><select id="r-after" value={f.after} onChange={(e) => setF({ ...f, after: e.target.value })}><option value="0">The period&apos;s last month</option><option value="1">The month after the period</option>{[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => <option key={n} value={n}>{n} months after the period</option>)}</select></div>}
       </div>
       <div className="section-label" style={{ paddingLeft: 0, marginTop: "1rem" }}>Clients, {chosen.length} chosen</div>
       <div className="row" style={{ marginBottom: "0.4rem" }}><input aria-label="Find a client" placeholder="Find a client or family" style={{ maxWidth: "18rem" }} value={text} onChange={(e) => setText(e.target.value)} /><button type="button" className="link" onClick={() => setChosen([...new Set([...chosen, ...shown.map((c) => c.id)])])}>Choose all shown</button><button type="button" className="link" onClick={() => setChosen([])}>None</button></div>

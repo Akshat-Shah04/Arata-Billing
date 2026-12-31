@@ -4,8 +4,9 @@ import type { Db } from "../db/index.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
 import { logActivity } from "../lib/activity.js";
 import { HttpError } from "../lib/errors.js";
-import { addDays, todayISO } from "../lib/fy.js";
+import { addDays, prettyDateOf, todayISO } from "../lib/fy.js";
 import { optionalMobile } from "../lib/mobile.js";
+import { allDeadlines, calendarFile, datesBetween, deadlineCalendar, movedDates, startsRight, usualDate } from "../lib/deadlines.js";
 import { NOTES, clientMessage, dataChecks, officeCounts, officePeople, proofSample, quickStatus } from "../lib/office.js";
 import { optionalText } from "../lib/paging.js";
 import { regularList, runRegularWork } from "../lib/regularWork.js";
@@ -20,8 +21,11 @@ const clientSchema = z.object({
 });
 const regularSchema = z.object({
   title: z.string().trim().min(1, "Write what the work is").max(150), every_months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]), next_period: z.iso.date(), due_day: z.number().int().min(1).max(31),
-  due_after: z.number().int().min(0).max(12), docs: z.array(id).max(60).default([]), no_bill: z.boolean().default(false), is_active: z.boolean().default(true), client_ids: z.array(id).max(2000).default([]),
+  due_after: z.number().int().min(0).max(12), docs: z.array(id).max(60).default([]), no_bill: z.boolean().default(false), is_active: z.boolean().default(true), deadline_id: id.nullish(), client_ids: z.array(id).max(2000).default([]),
 });
+
+const deadlineFields = { area: z.string().trim().min(1, "is required").max(40), name: z.string().trim().min(1, "is required").max(120), who: optionalText(200).default(null), due_day: z.number().int().min(1).max(31), due_after: z.number().int().min(0).max(12), is_active: z.boolean().default(true) };
+const newDeadline = z.object({ ...deadlineFields, every_months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]), start_month: z.number().int().min(1).max(12).default(4) });
 
 /** A note without a name goes to whoever handles the client. */
 export async function addNote(db: Db, i: z.infer<typeof noteSchema>, madeBy: string) {
@@ -182,13 +186,19 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
   const save = async (i: z.infer<typeof regularSchema>, rid: number | null, userId: number) => {
     if (i.is_active && !i.client_ids.length) throw new HttpError(400, "Choose at least one client");
     const first = `${i.next_period.slice(0, 7)}-01`;
+    if (i.deadline_id) {
+      const d = (await allDeadlines(db)).find((x) => x.id === i.deadline_id);
+      if (!d) throw new HttpError(400, "That deadline does not exist");
+      if (!startsRight(d, first)) throw new HttpError(400, `${d.name}: the first period can't start in that month`);
+      Object.assign(i, { every_months: d.every_months, due_day: d.due_day, due_after: d.due_after });
+    }
     const saved = await db.tx(async (q) => {
       const ids = [...new Set(i.client_ids)], docs = [...new Set(i.docs)];
       if ((await q.query("SELECT id FROM clients WHERE id = ANY($1::int[]) AND NOT is_deleted", [ids])).rows.length !== ids.length) throw new HttpError(400, "One of the clients does not exist");
       if ((await q.query("SELECT id FROM doc_types WHERE id = ANY($1::int[])", [docs])).rows.length !== docs.length) throw new HttpError(400, "One of the documents does not exist");
-      const v = [i.title, i.every_months, first, i.due_day, i.due_after, docs, i.no_bill, i.is_active];
-      const r = rid === null ? await q.query<{ id: number }>("INSERT INTO regular_work (title, every_months, next_period, due_day, due_after, docs, no_bill, is_active, created_by) VALUES ($1, $2, $3::date, $4, $5, $6::int[], $7, $8, $9) RETURNING id", [...v, userId])
-        : await q.query<{ id: number }>("UPDATE regular_work SET title = $1, every_months = $2, next_period = $3::date, due_day = $4, due_after = $5, docs = $6::int[], no_bill = $7, is_active = $8 WHERE id = $9 RETURNING id", [...v, rid]);
+      const v = [i.title, i.every_months, first, i.due_day, i.due_after, docs, i.no_bill, i.is_active, i.deadline_id ?? null];
+      const r = rid === null ? await q.query<{ id: number }>("INSERT INTO regular_work (title, every_months, next_period, due_day, due_after, docs, no_bill, is_active, deadline_id, created_by) VALUES ($1, $2, $3::date, $4, $5, $6::int[], $7, $8, $9, $10) RETURNING id", [...v, userId])
+        : await q.query<{ id: number }>("UPDATE regular_work SET title = $1, every_months = $2, next_period = $3::date, due_day = $4, due_after = $5, docs = $6::int[], no_bill = $7, is_active = $8, deadline_id = $9 WHERE id = $10 RETURNING id", [...v, rid]);
       if (!r.rows[0]) throw new HttpError(404, "That regular work was not found");
       await q.query("DELETE FROM regular_work_clients WHERE regular_id = $1", [r.rows[0].id]);
       if (ids.length) await q.query("INSERT INTO regular_work_clients (regular_id, client_id) SELECT $1, x FROM unnest($2::int[]) x", [r.rows[0].id, ids]);
@@ -200,6 +210,48 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
   router.get("/office/regular", async (_req, res) => { res.json({ items: await regularList(db) }); });
   router.post("/office/regular", async (req, res) => { res.status(201).json(await save(regularSchema.parse(req.body), null, req.user!.id)); });
   router.put("/office/regular/:id", async (req, res) => { res.json(await save(regularSchema.parse(req.body), Number(req.params.id), req.user!.id)); });
+
+  // ---- Deadlines
+  // ?days=
+  router.get("/office/deadlines", async (req, res) => { res.json(await deadlineCalendar(db, Math.min(Math.max(Number(req.query.days) || 60, 1), 400))); });
+  router.post("/office/deadlines", async (req, res) => {
+    const i = newDeadline.parse(req.body);
+    res.status(201).json((await db.query("INSERT INTO deadlines (area, name, who, every_months, start_month, due_day, due_after, is_active, checked_on) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date) RETURNING id, name",
+      [i.area, i.name, i.who, i.every_months, i.start_month, i.due_day, i.due_after, i.is_active, todayISO()])).rows[0]);
+  });
+  /** For a changed law. Work already made keeps its date; one period is moved with the function below. */
+  router.put("/office/deadlines/:id", async (req, res) => {
+    const i = z.object(deadlineFields).parse(req.body);
+    const r = await db.query("UPDATE deadlines SET area = $2, name = $3, who = $4, due_day = $5, due_after = $6, is_active = $7 WHERE id = $1 RETURNING id, name", [Number(req.params.id), i.area, i.name, i.who, i.due_day, i.due_after, i.is_active]);
+    if (!r.rows[0]) throw new HttpError(404, "That deadline was not found");
+    res.json(r.rows[0]);
+  });
+  /** An extension: the date of one period, for the calendar and for every client's open work that hangs on it. Empty: the usual date again. */
+  router.put("/office/deadlines/:id/date", async (req, res) => {
+    const i = z.object({ period: z.iso.date(), due_on: z.iso.date().nullable(), note: optionalText(200).default(null) }).parse(req.body);
+    const d = (await allDeadlines(db)).find((x) => x.id === Number(req.params.id));
+    if (!d) throw new HttpError(404, "That deadline was not found");
+    if (!i.period.endsWith("-01") || !startsRight(d, i.period)) throw new HttpError(400, `${d.name} has no period that starts on that day`);
+    const usual = usualDate(d, i.period);
+    const due = i.due_on ?? usual;
+    if (due < i.period) throw new HttpError(400, "The date can't be before the period starts");
+    const who = req.user!.full_name;
+    const changed = await db.tx(async (q) => {
+      if (due === usual) await q.query("DELETE FROM deadline_dates WHERE deadline_id = $1 AND period = $2::date", [d.id, i.period]);
+      else await q.query("INSERT INTO deadline_dates (deadline_id, period, due_on, note, who) VALUES ($1, $2::date, $3::date, $4, $5) ON CONFLICT (deadline_id, period) DO UPDATE SET due_on = $3::date, note = $4, who = $5, at = now()", [d.id, i.period, due, i.note, who]);
+      const { rows } = await q.query<{ id: number }>("UPDATE tasks t SET due_on = $3::date FROM regular_work r WHERE r.id = t.regular_id AND r.deadline_id = $1 AND t.period = $2::date AND t.status <> 'done' AND t.deleted_at IS NULL AND t.due_on IS DISTINCT FROM $3::date RETURNING t.id", [d.id, i.period, due]);
+      for (const t of rows) await logTask(q, t.id, who, `Due date is now ${prettyDateOf(due)}${i.note ? `. ${i.note}` : ""}`);
+      return rows.length;
+    });
+    res.json({ due_on: due, changed, log_detail: `${d.name}: ${prettyDateOf(due)}, ${changed} ${changed === 1 ? "piece" : "pieces"} of work` });
+  });
+  router.post("/office/deadlines/checked", async (_req, res) => { await db.query("UPDATE deadlines SET checked_on = $1::date", [todayISO()]); res.json({ checked_on: todayISO() }); });
+  /** The next twelve months as a file for the phone's calendar. */
+  router.get("/office/deadlines.ics", async (_req, res) => {
+    const today = todayISO();
+    const file = calendarFile(datesBetween(await allDeadlines(db), await movedDates(db), today, addDays(today, 365)), (await loadSettings(db)).org_name);
+    res.type("text/calendar; charset=utf-8").set("Content-Disposition", 'attachment; filename="due-dates.ics"').send(file);
+  });
   return router;
 }
 /** For the staff desk, which has no user account behind it. */

@@ -440,6 +440,12 @@ GSTIN differs from the PAN. Send `same_ok: true` when that was looked at and is 
 | `GET /api/office/regular` | Work that comes back by itself. |
 | `POST /api/office/regular` | `{ title, every_months: 1, 3, 6 or 12, next_period, due_day, due_after, docs, no_bill, is_active, client_ids }`. Work is made when a period has ended. |
 | `PUT /api/office/regular/:id` | Change it. |
+| `GET /api/office/deadlines` | Legal due dates of the last 7 and the next `?days=` (60) days, with whose work is open; and the `deadlines` themselves. |
+| `POST /api/office/deadlines` | `{ area, name, who, every_months, start_month, due_day, due_after, is_active }`: one of your own. |
+| `PUT /api/office/deadlines/:id` | Change it, or switch it off. |
+| `PUT /api/office/deadlines/:id/date` | `{ period, due_on, note }`: an extension. Moves the date of all open work for that period. `due_on: null` gives the usual date again. |
+| `POST /api/office/deadlines/checked` | The dates were compared with the portals today. |
+| `GET /api/office/deadlines.ics` | The next 12 months as a calendar file. |
 
 ## Staff desk (v1.1)
 

@@ -35,6 +35,7 @@ export const LABELS: Record<string, string> = {
   "PUT /api/status/:id/client": "Client's services and contacts changed", "POST /api/office/people": "Person added to the office", "PUT /api/office/people/:id": "Person in the office changed", "PUT /api/office/people/:id/clients": "Clients given",
   "POST /api/office/notes": "Note written", "PUT /api/office/notes/:id": "Note changed", "POST /api/office/notes/:id/done": "Note done", "POST /api/office/checks/ok": "Same details looked at and right", "POST /api/office/proof/:id": "Proof of finished work checked",
   "POST /api/office/regular": "Regular work set up", "PUT /api/office/regular/:id": "Regular work changed",
+  "POST /api/office/deadlines": "Deadline added", "PUT /api/office/deadlines/:id": "Deadline changed", "PUT /api/office/deadlines/:id/date": "Due date moved", "POST /api/office/deadlines/checked": "Legal due dates checked",
 };
 /** Functions that change nothing, or are logged where they happen (log in, forgotten password). */
 export const NOT_LOGGED = ["POST /api/auth/login", "POST /api/auth/forgot", "POST /api/auth/reset", "POST /api/settings/mail/detect", "POST /api/payroll/partner-entries/preview", "POST /api/reminders/draft", "POST /api/setup/check", "POST /api/backup/check", "POST /api/backup/restore", "POST /api/signature/view", "POST /api/attend",

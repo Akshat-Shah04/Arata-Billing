@@ -18,6 +18,9 @@ It adds three things: a **quick status check** for when a client calls, **client
 | A client's page | None | Work, notes, fees, services, contacts, family, papers, DSC and history on one page |
 | The same client twice | Not noticed | Asked about when saving (PAN, GSTIN, or name and mobile), and listed under **Office → Checks** |
 | Monthly work | Added by hand each month | **Regular work** is added for all its clients when the period has ended |
+| Legal due dates | Not known | **Office → Deadlines**: GST, income tax, TDS, PF and ESI, and LLP dates, with whose work is still open on each |
+| An extension | Each client's date by hand | **Move the date** once; all open work for it moves too |
+| Dates on the phone | None | A calendar file for the next 12 months, with a reminder two days before each |
 | Telling staff | By word of mouth | **Note to staff**, from the status check or the client's page |
 | Staff | Could mark attendance only | **Staff desk**: with their PIN they keep work up to date under their own name. They see no fees, bills, PAN or salaries |
 | Morning list | None | **Office → Today → Print the list**, by client, with a column for remarks |
@@ -35,7 +38,9 @@ It adds three things: a **quick status check** for when a client calls, **client
 
 - **After updating**, first go to Office → People and give each client to someone. Until then the status check can't say whom to ask.
 - **It works in the office only.** A phone opens it on the office Wi-Fi, not outside. For outside, take the printed list along, or save it as a PDF.
-- **Due dates** are typed by you. The software does not know the legal dates or their extensions.
+- **Legal due dates** were looked up on 31 December 2026. The software does not learn of extensions or changes in law by itself: move the date when one is notified. After 60 days it asks you to compare the dates with the portals again.
+- **Not in the list:** the quarterly TCS statement (sources disagree on its date), professional tax, and company forms. Add those you need under *Edit the dates*. A date that falls on a Sunday is not shifted.
+- **The calendar file** does not update itself. After an extension, load it again; it changes the same entries.
 - **Two entries of one client are not joined** by the software. Decide which to keep, make its details complete, and delete the other. Its old bills stay.
 - **Staff see every client's name, mobile number and work** on the staff desk, not only their own, so that anyone can answer. It is off until you switch it on.
 

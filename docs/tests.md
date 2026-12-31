@@ -6,7 +6,7 @@ checks that were done by hand in a running copy of the app, and what has **not**
 ## Latest run
 
 - **Date:** 31 Dec 2026
-- **Result:** 288 of 288 tests passed, 0 failed
+- **Result:** 297 of 297 tests passed, 0 failed
 - **Command:** `cd server && npm test` (Vitest + Supertest). Each test file starts its own in-memory PostgreSQL
   (PGlite), so no database setup is needed and tests never touch real data.
 - **Also checked:** `npm run typecheck` in `server/` and `npm run build` in `client/` (TypeScript and production build) both pass.
@@ -30,7 +30,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/attendance.v06.test.ts`](../server/test/attendance.v06.test.ts) | v0.6: attendance register, holidays, staff page | 8 | 8 passed |
 | [`server/test/vault.v06.test.ts`](../server/test/vault.v06.test.ts) | v0.6: PAN, account numbers and mail password encrypted, moving to another PC | 10 | 10 passed |
 | [`server/test/office.v11.test.ts`](../server/test/office.v11.test.ts) | v1.1: status check, client page, double data, notes, regular work, weekly check, staff desk | 20 | 20 passed |
-| **Total** | | **288** | **288 passed** |
+| [`server/test/deadlines.v11.test.ts`](../server/test/deadlines.v11.test.ts) | v1.1: every legal date of 2027, extensions, work that follows them, calendar file | 9 | 9 passed |
+| **Total** | | **297** | **297 passed** |
 
 The lists below describe the tests up to v0.3 one by one. For later versions, the test files themselves are written to be read.
 

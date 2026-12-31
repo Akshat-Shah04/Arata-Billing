@@ -456,6 +456,11 @@ right, as for a proprietor and the firm.
 ## 33. Office
 
 - **Today** shows each person's open work. Press a name to see only theirs. **Print the list** gives the morning list, by client, with room for remarks.
+- **Deadlines** shows the legal due dates of GST, income tax, TDS, PF and ESI, and LLPs, and how many clients are still open on each.
+  - **Add clients** beside a date, and their work is added for every period from then on, with the right date.
+  - **Move the date** when an extension is notified. All open work for that date moves with it, and the notification number is kept.
+  - **Edit the dates** switches off what the office does not need, corrects a date after a change of law, and adds one of your own.
+  - **For the phone's calendar** gives a file with the next 12 months. Open it on the phone, or import it in Google Calendar. It works outside the office too.
 - **Notes** are the notes to staff.
 - **Checks** lists the same client entered twice, a PAN and GSTIN that don't agree, clients nobody handles, and work that has gone quiet. *This is
   right* takes a finding off the list. **Five to check this week** picks finished work: ask to see the proof. *No proof* opens the work again.
