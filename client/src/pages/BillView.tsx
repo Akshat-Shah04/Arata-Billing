@@ -149,6 +149,7 @@ export default function BillView() {
                 {[[org.org_mobile, org.org_mobile2].filter(Boolean).length > 0 && `Mobile: ${[org.org_mobile, org.org_mobile2].filter(Boolean).join(", ")}`, org.org_email && `Email: ${org.org_email}`, org.org_gstin && `GSTIN: ${org.org_gstin}`].filter(Boolean).join("   ·   ")}
               </div>
             )}
+            {org?.org_registration && <div className="small">{org.org_registration}</div>}
           </header>
 
           <div className="party">

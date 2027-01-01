@@ -28,6 +28,8 @@ office network, with **billing closed to the staff**.
 | Connecting a staff computer | Log in there once as the administrator | It asks by itself and shows a code; you allow it from your own computer |
 | Several people at work | Changes of others showed after reloading the page | They show by themselves within 20 seconds, and nobody can overwrite a change they have not seen |
 | Morning list | None | **Office → Today → Print the list**, by client, with a column for remarks |
+| The firm's letterhead | Header and footer lines stopped at the margins | Placed as on the printed letterhead: logo, contact details, lines across the sheet, mark and registration line |
+| LLPIN and limited liability | Only in the *letterhead* style | In every style, as section 21 of the LLP Act, 2008 asks for on invoices |
 | Old information | Not noticed | Work nobody has touched for 7 days turns red |
 | Checking what staff mark as done | Not possible | Five finished pieces of work a week, picked by chance, to ask the proof for |
 | Telling clients | Only asking for documents | **Tell the client** writes a WhatsApp message with the state of all their work, without fees |

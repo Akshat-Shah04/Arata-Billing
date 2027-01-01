@@ -55,7 +55,8 @@ let PAPER: string | null = STYLES.classic.paper;
 /** The letterhead style: its own header, a watermark on every page and the firm's registration line at the foot. */
 let LETTERHEAD = false;
 const ACCENT = "#b83420";
-const FOOTER_H = 92; // kept free at the foot of the letterhead style
+const FOOTER_H = 96; // kept free at the foot of the letterhead style
+const EDGE = 21.5; // the letterhead's own margin, as printed: its lines run across the whole sheet, its words start here
 
 function setStyle(style: keyof typeof STYLES) {
   const s = STYLES[style];
@@ -125,7 +126,7 @@ class Pen {
       this.doc.opacity(0.07);
       const m = pictureSize(this.doc, this.mark!);
       const scale = size / Math.max(m.width, m.height);
-      drawPicture(this.doc, this.mark!, PAGE.width - 7 - (size + m.width * scale) / 2, PAGE.height - 91 - (size + m.height * scale) / 2, m.width * scale);
+      drawPicture(this.doc, this.mark!, PAGE.width + 10 - (size + m.width * scale) / 2, PAGE.height - 91 - (size + m.height * scale) / 2, m.width * scale);
     } catch {
       this.mark = null; // an unreadable image is skipped rather than failing the whole document
     } finally {
@@ -222,8 +223,8 @@ const printedMobile = (m: string) => `+91 ${m.slice(0, 5)} ${m.slice(5)}`;
 function firmLetterhead(pen: Pen, org: Settings, logo: Logo | null) {
   const { doc } = pen;
   if (logo?.mark) pen.setWatermark(logo.mark);
-  const right = PAGE.width - PAGE.margin;
-  const top = PAGE.margin;
+  const right = PAGE.width - EDGE;
+  const top = EDGE;
   let logoBottom = top;
   let drawn = false;
   if (logo) {
@@ -241,24 +242,24 @@ function firmLetterhead(pen: Pen, org: Settings, logo: Logo | null) {
     pen.draw(org.org_name, right, top, { size: 16, bold: true, align: "right" });
     logoBottom = top + 24;
   }
-  pen.y = top + 4;
+  pen.y = top - 2;
   const row = (symbol: keyof typeof SYMBOLS | null, text: string, bold = false) => {
     if (symbol) {
       doc.save();
-      doc.translate(PAGE.margin, pen.y + 1.5).scale(0.46);
+      doc.translate(EDGE - 1, pen.y + 1.2).scale(0.5);
       doc.path(SYMBOLS[symbol]).fillColor(ACCENT).fill("even-odd");
       doc.restore();
     }
-    pen.paragraph(text, PAGE.margin + 16, CONTENT_WIDTH - 16 - 185, { size: 9.5, bold, gap: 2 });
+    pen.paragraph(text, EDGE + 16, right - EDGE - 16 - 185, { size: 10, bold, gap: 2 });
   };
   const mobiles = [org.org_mobile, org.org_mobile2].filter(Boolean).map(printedMobile).join("  |  ");
   if (mobiles) row("phone", mobiles, true);
   if (org.org_address) row("place", org.org_address);
   if (org.org_email) row("mail", org.org_email);
   if (org.org_gstin) row(null, `GSTIN: ${org.org_gstin}`, true);
-  pen.y = Math.max(pen.y, logoBottom) + 12;
-  pen.rule(pen.y, PAGE.margin, right, RULE, 1.6);
-  pen.y += 16;
+  pen.y = Math.max(pen.y, logoBottom) + 11;
+  pen.rule(pen.y, 0, PAGE.width, RULE, 1);
+  pen.y += 22;
 }
 
 /** Lines of text centred across the page, wrapped to the content width. */
@@ -294,6 +295,8 @@ function letterhead(pen: Pen, org: Settings, logo: Logo | null) {
   const mobiles = [org.org_mobile, org.org_mobile2].filter(Boolean).join(", ");
   const contact = [mobiles && `Mobile: ${mobiles}`, org.org_email && `Email: ${org.org_email}`, org.org_gstin && `GSTIN: ${org.org_gstin}`].filter(Boolean).join("     ");
   if (contact) centred(pen, contact, { size: 9, bold: true });
+  // An LLP's papers have to carry its number and that its liability is limited (LLP Act 2008, section 21), in every style.
+  if (org.org_registration) centred(pen, org.org_registration, { size: 8.5, color: MUTED });
   pen.y += 8;
   pen.rule(pen.y, PAGE.margin, PAGE.width - PAGE.margin, RULE, 1);
   pen.y += 14;
@@ -517,16 +520,17 @@ function decoratePages(pen: Pen, org: Settings, docLabel: string, stamp: string 
       doc.restore();
     }
     if (LETTERHEAD) {
-      pen.rule(PAGE.height - 78, PAGE.margin, PAGE.width - PAGE.margin, ACCENT, 0.8);
+      pen.rule(PAGE.height - 57.5, 0, PAGE.width, ACCENT, 1);
       const one = [org.org_name.toUpperCase(), org.org_registration].filter(Boolean).join(" | ");
       const two = org.org_address ? `Regd. office: ${org.org_address.replace(/\s*\n\s*/g, " ")}` : "";
-      if (one) pen.draw(fitTextAt(pen, one, CONTENT_WIDTH, 8.5, true), PAGE.margin, PAGE.height - 68, { size: 8.5, bold: true });
-      if (two) pen.draw(fitTextAt(pen, two, CONTENT_WIDTH, 8.5, false), PAGE.margin, PAGE.height - 55, { size: 8.5 });
+      if (one) pen.draw(fitTextAt(pen, one, PAGE.width - 2 * EDGE, 9, true), EDGE, PAGE.height - 48, { size: 9, bold: true });
+      if (two) pen.draw(fitTextAt(pen, two, PAGE.width - 2 * EDGE, 9, false), EDGE, PAGE.height - 33.5, { size: 9 });
     }
-    pen.draw(docLabel, PAGE.margin, PAGE.height - 30, { size: 8, color: MUTED });
-    pen.draw(`Page ${i + 1} of ${range.count}`, PAGE.width - PAGE.margin, PAGE.height - 30, { size: 8, color: MUTED, align: "right" });
+    const line = PAGE.height - (LETTERHEAD ? 74 : 30); // the letterhead's own foot comes below it
+    pen.draw(docLabel, PAGE.margin, line, { size: 8, color: MUTED });
+    pen.draw(`Page ${i + 1} of ${range.count}`, PAGE.width - PAGE.margin, line, { size: 8, color: MUTED, align: "right" });
     if (lastPageNote && i === range.count - 1) {
-      pen.draw(lastPageNote, PAGE.margin, PAGE.height - 30, { size: 8.5, bold: true, color: INK, align: "center", width: CONTENT_WIDTH });
+      pen.draw(lastPageNote, PAGE.margin, line, { size: 8.5, bold: true, color: INK, align: "center", width: CONTENT_WIDTH });
     }
   }
 }

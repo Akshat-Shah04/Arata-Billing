@@ -17,7 +17,7 @@ const CSS = `
 body{font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1d2733;max-width:780px;margin:2rem auto;padding:0 1rem;position:relative}
 .m{color:#667085} .lh{text-align:center;border-bottom:2px solid #1d2733;padding-bottom:.75rem;margin-bottom:1rem}
 .lh h1{margin:0;font-size:1.6rem} .lh .tag-line{font-size:.75rem;font-weight:700;letter-spacing:.12em;color:#667085;text-transform:uppercase}
-.lh .addr{white-space:pre-line} .lh .contact{font-weight:700}
+.lh .addr{white-space:pre-line} .lh .contact{font-weight:700} .lh .regn{font-size:.85rem}
 .logo{max-height:70px;max-width:220px;display:block;margin:0 auto .5rem}
 .party{display:flex;justify-content:space-between;gap:1rem;margin-bottom:1.25rem;align-items:flex-start}
 .party .to{flex:1;min-width:0} .party .to strong{font-size:1.1rem}
@@ -71,7 +71,7 @@ ${logoUri ? `<img class="logo" src="${logoUri}" alt="${esc(org.org_name)}">` : `
   return `<div class="lh">${logoUri ? `<img class="logo" src="${logoUri}" alt="">` : ""}<h1>${esc(org.org_name || "Invoice")}</h1>
 ${org.org_tagline ? `<div class="tag-line">${esc(org.org_tagline)}</div>` : ""}
 ${org.org_address ? `<div class="addr">${esc(org.org_address)}</div>` : ""}
-${contact ? `<div class="contact">${contact}</div>` : ""}</div>`;
+${contact ? `<div class="contact">${contact}</div>` : ""}${org.org_registration ? `<div class="regn">${esc(org.org_registration)}</div>` : ""}</div>`;
 }
 
 function party(d: any, title: string, rows: [string, string][], tag = ""): string {

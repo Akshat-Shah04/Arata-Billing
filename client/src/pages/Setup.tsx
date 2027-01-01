@@ -169,7 +169,7 @@ const FIRM: Field[] = [
   ["org_mobile2", "Second mobile number (optional)", "10 digits"],
   ["org_email", "Firm email", "office@yourfirm.in"],
   ["org_state", "State with GST code (optional)", "GUJARAT(24)"],
-  ["org_registration", "Registration line at the foot (optional)", "LLPIN: AAA-0000 | Registered with limited liability"],
+  ["org_registration", "Registration line at the foot (optional)", "LLPIN: AAA-0000 | Registered with limited liability | Office: +91 …"],
 ];
 const PAYMENT: Field[] = [["upi_id", "UPI ID", "yourfirm@bank"], ["bank_account_holder", "Account holder name", ""], ["bank_name", "Bank name", ""], ["bank_account_number", "Account number", ""], ["bank_ifsc", "IFSC code", "HDFC0001234"], ["bank_branch", "Branch", ""]];
 const GST: Field[] = [["org_gstin", "Firm GSTIN", "15 characters"], ["org_state", "State with GST code", "GUJARAT(24)"]];
