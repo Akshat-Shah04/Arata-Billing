@@ -71,7 +71,7 @@ describe("staff management (admin only)", () => {
     const res = await api
       .put("/api/settings")
       .set(auth(staff))
-      .send({ gst_enabled: true, gst_rate_percent: 18 });
+      .send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     expect(res.status).toBe(403);
   });
 
@@ -434,8 +434,8 @@ describe("bills", () => {
     const before = await api.post("/api/bills").set(auth(staff)).send({ client_id: c.id, items: oneItem(100_000) });
     expect(before.body.gst_paise).toBe(0);
 
-    const on = await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, gst_rate_percent: 18 });
-    expect(on.body).toMatchObject({ gst_enabled: true, gst_rate_percent: 18 });
+    const on = await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
+    expect(on.body).toMatchObject({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
 
     const after = await api.post("/api/bills").set(auth(staff)).send({ client_id: c.id, items: oneItem(100_000) });
     expect(after.body).toMatchObject({ gst_paise: 18_000, total_paise: 118_000, gst_rate_percent: 18 });

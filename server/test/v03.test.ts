@@ -92,7 +92,7 @@ describe("client groups (e.g. a family)", () => {
 
 describe("paid on the client's behalf (e.g. tax paid from the firm's account)", () => {
   it("adds no GST to it and keeps it out of fees", async () => {
-    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, gst_rate_percent: 18 });
+    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     try {
       const c = await newClient("Tax Payer Co");
       const bill = await newBill(c.id, {
@@ -116,7 +116,7 @@ describe("paid on the client's behalf (e.g. tax paid from the firm's account)", 
   });
 
   it("settles a short payment from the fees, never from the tax paid on behalf", async () => {
-    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, gst_rate_percent: 18 });
+    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     let bill: any;
     try {
       bill = await newBill((await newClient("Short Payer Co")).id, { items: [line(100_000, "ITR"), line(500_000, "Advance tax", "reimbursement")] });

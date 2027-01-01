@@ -1,22 +1,29 @@
-WELCOME TO ARATA BILLING
-========================
+Before you start
+================
 
-This puts the billing and payroll software of Arata Associates LLP on this computer.
-It takes about five minutes. You will be asked three things:
+Setup takes about five minutes. It asks where to keep the client folders, and for your name, a username and a password.
 
-  1. Where to keep the client folders      (just press Next if you are not sure)
-  2. Your name and a username              ("admin" is already filled in)
-  3. A password                            (at least 8 characters; write it down)
+Which computer
+--------------
+ * Install it on one computer only, the one that stays on during office hours. This is the main computer.
+ * The others open it in their web browser, after you allow each of them once. Staff computers open the staff desk only, never billing.
+ * In Windows, set Sleep to Never on the main computer. The others lose the connection when it sleeps, and reminder emails wait.
 
+What it needs
+-------------
+ * Windows 10 or 11, and about 500 MB of free space. Everything else comes with it.
+ * Nothing has to be bought or installed first, and no account on the internet is needed.
 
-GOOD TO KNOW
+What setup changes on this computer
+-----------------------------------
+ * It adds the program, a Windows service that starts it with the computer, and a shortcut on the desktop.
+ * It lets other computers of your private office network reach it through Windows Firewall. Public networks stay closed.
+ * If "Billing Software" is already here, it is not touched. This is a separate copy with its own clients, bills and backups.
+
+Keep it safe
 ------------
- * If "Billing Software" is already on this computer, it is not touched. This is a separate copy
-   with its own clients, bills and backups.
- * Install it on one computer only, the one that stays on during office hours. Other computers
-   in the office open it in their web browser. Reminder emails go out only while it is on.
- * You need Windows 10 or 11, and about 500 MB of free space.
- * Do not open it to the internet. Salaries and PANs are kept in it.
- * The firm's name and logo are already in it. You type the address, phone numbers and email after
-   logging in, so keep the letterhead at hand.
- * To update later, just run the newer setup file. It asks nothing and keeps your data.
+ * Salaries and PANs are kept in it. Don't open it to the internet, and don't share the client folders on the network.
+ * Write the password down and keep it in a safe place.
+ * Keep your letterhead at hand: you type the address, phone numbers and email after logging in.
+
+To update later, run the newer setup file. It keeps your data and makes a backup first.

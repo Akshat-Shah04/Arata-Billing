@@ -1,3 +1,4 @@
+import { prettyDate } from "../src/lib/format.js";
 import bcrypt from "bcryptjs";
 import ExcelJS from "exceljs";
 import request from "supertest";
@@ -42,7 +43,8 @@ afterAll(async () => { await db.close(); });
 
 describe("one administrator, no staff accounts", () => {
   it("says what this copy is before logging in, and nothing private", async () => {
-    expect((await api.get("/api/app")).body).toEqual({ version: VERSION, name: "Arata Associates LLP", single_admin: true, payroll: true, mark_version: 0 });
+    expect((await api.get("/api/app")).body).toEqual({ version: VERSION, name: "Arata Associates LLP", single_admin: true, payroll: true, mark_version: 0,
+      place: "main", asked: null, desk_on: false, attend_on: false });
   });
 
   it("refuses to list, add or change accounts", async () => {
@@ -151,9 +153,11 @@ describe("payment reminders", () => {
     const a = await client();
     const [x, y] = [await bill(a.id, 5000, -10), await bill(a.id, 2500, 2)];
     const d = await post("/api/reminders/draft", { client_id: a.id, bill_ids: [x.id, y.id] });
-    for (const s of [a.name, "₹7,500.00", x.bill_no, "10 days overdue", y.bill_no, "UPI ID: arata@bank", "Arata Associates LLP"]) expect(d.message).toContain(s);
+    for (const s of [`Namaste ${a.name}.`, "1. ₹5,000.00, issued on ", "2. ₹2,500.00, issued on ", ", due date ", "Total: ₹7,500.00", "Pay by UPI: arata@bank", "Arata Associates LLP"]) expect(d.message).toContain(s);
+    // The bill's number is never given.
+    for (const s of [x.bill_no, y.bill_no]) expect(d.message + d.subject).not.toContain(s);
     expect(d.message).not.toMatch(/\{|\n\n\n/);
-    expect(d.subject).toBe("Payment overdue: 2 bills from Arata Associates LLP");
+    expect(d.subject).toBe("Payment overdue from Arata Associates LLP");
     // Someone else's bill, or one paid meanwhile, is refused.
     const b = await client();
     await post("/api/reminders/draft", { client_id: b.id, bill_ids: [x.id] }, 409);
@@ -164,7 +168,7 @@ describe("payment reminders", () => {
     const x = await bill(a.id, 5000, -10);
     await post("/api/reminders/email", { client_id: a.id, bill_ids: [x.id], to: "boss@client.in", message: "Please pay" });
     expect(sent[0]).toMatchObject({ to: "boss@client.in", text: "Please pay" });
-    expect(sent[0].attachments![0].filename).toBe(`Bill ${x.bill_no.replace("/", "-")}.pdf`);
+    expect(sent[0].attachments![0].filename).toBe(`Bill of ${prettyDate(x.bill_date)}.pdf`);
     expect(sent[0].attachments![0].content.subarray(0, 5).toString()).toBe("%PDF-");
     await post("/api/reminders/whatsapp", { client_id: a.id, bill_ids: [x.id], message: "Please pay" }, 201);
     expect(await find(a.id)).toMatchObject({ reminders_sent: 2, last_reminder_channel: "whatsapp", last_reminder_on: today });
@@ -267,7 +271,7 @@ describe("payroll", () => {
   const lineOf = (p: any, e: any) => p.lines.find((l: any) => l.employee_id === e.id);
 
   it("adds employees with a salary", async () => {
-    hiren = await post("/api/payroll/employees", { ...base, name: "Hiren", email: "hiren@example.com", salary: { basic_paise: 10_000 * RS, hra_paise: 3_000 * RS, other_paise: 2_000 * RS } }, 201);
+    hiren = await post("/api/payroll/employees", { ...base, name: "Hiren", email: "hiren@example.com", born_on: "1995-01-31", salary: { basic_paise: 10_000 * RS, hra_paise: 3_000 * RS, other_paise: 2_000 * RS } }, 201);
     nidhi = await post("/api/payroll/employees", { ...base, name: "Nidhi", joined_on: "2026-04-16", salary: { basic_paise: 12_000 * RS, hra_paise: 0, other_paise: 0 } }, 201);
     await post("/api/payroll/employees", { ...base, name: "Bad PAN", pan: "123", salary: { basic_paise: 1, hra_paise: 0, other_paise: 0 } }, 400);
   });

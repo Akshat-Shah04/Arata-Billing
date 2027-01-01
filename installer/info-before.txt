@@ -32,7 +32,7 @@ Tip: install it on a computer that is switched on during working hours and that 
 not shut down or put to sleep, because everyone else connects to it.
 
 
-WHAT THE INSTALLER WILL DO (in this order)
+WHAT THE INSTALLER WILL DO, IN THIS ORDER
 ------------------------------------------
  1. Copy the program files into the folder you choose (default: C:\Program Files\Billing Software).
  2. Ask you for a network port (default 4000).

@@ -1,3 +1,4 @@
+import { otherState, splitGst } from "./gst.js";
 import type { Queryable } from "../db/index.js";
 import type { Settings } from "../routes/settings.js";
 import { METHOD_LABELS, money, type PaymentMethod } from "./format.js";
@@ -32,6 +33,7 @@ export const LEDGERS = {
   cgst: { label: "CGST", parent: "Duties & Taxes" },
   sgst: { label: "SGST", parent: "Duties & Taxes" },
   igst: { label: "IGST", parent: "Duties & Taxes" },
+  tds_receivable: { label: "TDS receivable", parent: "Loans & Advances (Asset)" },
   salary: { label: "Salary expense", parent: "Indirect Expenses" },
   salary_payable: { label: "Salary payable", parent: "Current Liabilities" },
   advance: { label: "Advance to employees", parent: "Loans & Advances (Asset)" },
@@ -55,7 +57,7 @@ export async function loadLedgers(q: Queryable, org: Settings): Promise<Record<L
   return Object.fromEntries(LEDGER_KEYS.map((k) => [k, m[`tally_${k}`] || (k === "bank" ? org.bank_name || "Bank Account" : LEDGERS[k].label)])) as Record<LedgerKey, string>;
 }
 
-interface Entry { ledger: string; /** Paise, debit positive. */ amount: number; bill?: { name: string; type: "New Ref" | "Agst Ref" } }
+interface Entry { ledger: string; /** Paise, debit positive. */ amount: number; bill?: { name: string; type: "New Ref" | "Agst Ref" | "Advance" } }
 export interface TallyVoucher { id: string; type: "Sales" | "Receipt" | "Credit Note" | "Journal" | "Payment"; date: string; number: string; party: string | null; narration: string; entries: Entry[] }
 export interface TallyLedger { name: string; parent: string; client?: { address: string | null; city: string | null; phone: string | null; email: string | null; pan: string | null; gstin: string | null }; pan?: string | null }
 export interface TallyExport { ledgers: TallyLedger[]; vouchers: TallyVoucher[]; warnings: string[] }
@@ -97,14 +99,12 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
     return name;
   };
 
-  const homeState = /\((\d{2})\)/.exec(org.org_state ?? "")?.[1] ?? org.org_gstin?.slice(0, 2);
   /** GST as CGST and SGST, or as IGST for a client registered in another state. */
-  const gst = (paise: number, clientId: number): Entry[] => {
+  const gst = (paise: number, gstin: string | null): Entry[] => {
     if (!paise) return [];
-    const state = clientById.get(clientId).gstin?.slice(0, 2);
-    if (state && homeState && state !== homeState) return [{ ledger: own("igst"), amount: paise }];
-    const half = Math.floor(paise / 2);
-    return [{ ledger: own("cgst"), amount: half }, { ledger: own("sgst"), amount: paise - half }];
+    if (otherState(org, gstin)) return [{ ledger: own("igst"), amount: paise }];
+    const { cgst, sgst } = splitGst(paise);
+    return [{ ledger: own("cgst"), amount: cgst }, { ledger: own("sgst"), amount: sgst }];
   };
   const negative = (es: Entry[]) => es.map((e) => ({ ...e, amount: -e.amount }));
   const add = (v: TallyVoucher) => {
@@ -118,10 +118,10 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
   // ---- Bills
   const bills = (
     await q.query<any>(
-      `SELECT b.id, b.bill_no, b.bill_date::text AS date, b.client_id, b.subtotal_paise, b.gst_paise, b.reimbursement_paise, b.total_paise,
+      `SELECT b.id, b.bill_no, b.bill_date::text AS date, b.client_id, b.to_gstin, b.subtotal_paise, b.gst_paise, b.reimbursement_paise, b.total_paise,
               (SELECT string_agg(i.description || COALESCE(' (FY ' || i.fy_start || '-' || lpad(((i.fy_start + 1) % 100)::text, 2, '0') || ')', ''), '; ' ORDER BY i.id)
                FROM bill_items i WHERE i.bill_id = b.id) AS items
-       FROM bills b WHERE b.status = 'active' AND b.total_paise > 0 AND b.bill_date BETWEEN $1::date AND $2::date ORDER BY b.bill_date, b.id`,
+       FROM bills b WHERE b.status = 'active' AND NOT b.is_opening AND b.total_paise > 0 AND b.bill_date BETWEEN $1::date AND $2::date ORDER BY b.bill_date, b.id`,
       range,
     )
   ).rows;
@@ -132,7 +132,7 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
       entries: [
         { ledger: party, amount: b.total_paise, bill: { name: b.bill_no, type: "New Ref" } },
         ...(b.subtotal_paise ? [{ ledger: own("fees"), amount: -b.subtotal_paise }] : []),
-        ...negative(gst(b.gst_paise, b.client_id)),
+        ...negative(gst(b.gst_paise, b.to_gstin)),
         ...(b.reimbursement_paise ? [{ ledger: own("reimbursement"), amount: -b.reimbursement_paise }] : []),
       ],
     });
@@ -141,14 +141,26 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
   // ---- Receipts, discounts, credit notes. Those of a cancelled bill are left out with it.
   const pays = (
     await q.query<any>(
-      `SELECT p.id, p.receipt_no, p.paid_on::text AS date, p.amount_paise, p.method, p.reference, b.bill_no, b.bill_date::text AS bill_date, b.client_id
-       FROM payments p JOIN bills b ON b.id = p.bill_id
+      `SELECT p.id, p.receipt_no, p.paid_on::text AS date, p.amount_paise, p.method, p.reference, b.bill_no, b.bill_date::text AS bill_date, b.client_id, a.adv_no
+       FROM payments p JOIN bills b ON b.id = p.bill_id LEFT JOIN advances a ON a.id = p.advance_id
        WHERE p.voided_at IS NULL AND b.status = 'active' AND p.paid_on BETWEEN $1::date AND $2::date ORDER BY p.paid_on, p.id`,
       range,
     )
   ).rows;
   for (const p of pays) {
     const party = client(p.client_id);
+    if (p.method === "tds" || p.method === "advance") {
+      // No money moves: the tax becomes receivable, or the advance already in the client's account is set off against the bill.
+      add({
+        id: `receipt-${p.id}`, type: "Journal", date: p.date, number: p.receipt_no, party,
+        narration: p.method === "tds" ? `TDS deducted by the client on bill ${p.bill_no}` : `Advance ${p.adv_no} set off against bill ${p.bill_no}`,
+        entries: [
+          p.method === "tds" ? { ledger: own("tds_receivable"), amount: p.amount_paise } : { ledger: party, amount: p.amount_paise, bill: { name: p.adv_no, type: "Agst Ref" } },
+          { ledger: party, amount: -p.amount_paise, bill: { name: p.bill_no, type: "Agst Ref" } },
+        ],
+      });
+      continue;
+    }
     add({
       id: `receipt-${p.id}`, type: "Receipt", date: p.date, number: p.receipt_no, party,
       narration: `Received by ${METHOD_LABELS[p.method as PaymentMethod] ?? p.method}${p.reference ? `, ref. ${p.reference}` : ""} against bill ${p.bill_no}`,
@@ -156,6 +168,16 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
         { ledger: party, amount: -p.amount_paise, bill: { name: p.bill_no, type: "Agst Ref" } },
         { ledger: moneyLedger(p.method), amount: p.amount_paise },
       ],
+    });
+  }
+  const advances = (
+    await q.query<any>("SELECT id, adv_no, received_on::text AS date, amount_paise, method, reference, client_id FROM advances WHERE voided_at IS NULL AND received_on BETWEEN $1::date AND $2::date ORDER BY received_on, id", range)
+  ).rows;
+  for (const a of advances) {
+    add({
+      id: `clientadvance-${a.id}`, type: "Receipt", date: a.date, number: a.adv_no, party: client(a.client_id),
+      narration: `Advance received by ${METHOD_LABELS[a.method as PaymentMethod]}${a.reference ? `, ref. ${a.reference}` : ""}`,
+      entries: [{ ledger: client(a.client_id), amount: -a.amount_paise, bill: { name: a.adv_no, type: "Advance" } }, { ledger: moneyLedger(a.method), amount: a.amount_paise }],
     });
   }
   const discounts = (
@@ -174,7 +196,7 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
   }
   const notes = (
     await q.query<any>(
-      `SELECT n.id, n.cn_no, n.cn_date::text AS date, n.reason, n.subtotal_paise, n.gst_paise, n.total_paise, b.bill_no, b.client_id
+      `SELECT n.id, n.cn_no, n.cn_date::text AS date, n.reason, n.subtotal_paise, n.gst_paise, n.total_paise, b.bill_no, b.client_id, b.to_gstin
        FROM credit_notes n JOIN bills b ON b.id = n.bill_id WHERE b.status = 'active' AND n.cn_date BETWEEN $1::date AND $2::date ORDER BY n.cn_date, n.id`,
       range,
     )
@@ -186,7 +208,7 @@ export async function collectTally(q: Queryable, org: Settings, from: string, to
       entries: [
         { ledger: party, amount: -n.total_paise, bill: { name: n.bill_no, type: "Agst Ref" } },
         ...(n.total_paise - n.gst_paise ? [{ ledger: own("fees"), amount: n.total_paise - n.gst_paise }] : []),
-        ...gst(n.gst_paise, n.client_id),
+        ...gst(n.gst_paise, n.to_gstin),
       ],
     });
   }

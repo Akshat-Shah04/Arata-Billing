@@ -33,13 +33,14 @@ export function creditNoteRoutes(db: Db, files: ClientFiles): Router {
 
     const id = await db.tx(async (q) => {
       const bill = (
-        await q.query<{ status: string; total_paise: number; bill_date: string; gst_rate_percent: number; bill_no: string }>(
-          "SELECT status, total_paise, bill_date::text AS bill_date, gst_rate_percent, bill_no FROM bills WHERE id = $1 FOR UPDATE",
+        await q.query<{ status: string; total_paise: number; bill_date: string; gst_rate_percent: number; bill_no: string; is_opening: boolean }>(
+          "SELECT is_opening, status, total_paise, bill_date::text AS bill_date, gst_rate_percent, bill_no FROM bills WHERE id = $1 FOR UPDATE",
           [billId],
         )
       ).rows[0];
       if (!bill) throw new HttpError(404, "Bill not found");
       if (bill.status === "cancelled") throw new HttpError(409, "A cancelled bill can't have credit notes");
+      if (bill.is_opening) throw new HttpError(409, "This is an opening balance, billed before this software was used. Give a discount instead, or issue the credit note where the bill was made.");
 
       const cnDate = input.cn_date ?? today;
       if (cnDate < bill.bill_date) throw new HttpError(400, "The credit note date can't be before the bill date");

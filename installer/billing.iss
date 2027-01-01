@@ -1,5 +1,5 @@
 ; Billing Software installer (Inno Setup 6.3 or newer).
-; Build:  powershell installer\build.ps1   then   ISCC.exe /DAppVersion=0.5.0 installer\billing.iss
+; Build:  powershell installer\build.ps1   then   ISCC.exe /DAppVersion=1.1.1 installer\billing.iss
 ; The GitHub Actions workflow .github/workflows/release.yml does both automatically.
 
 ; Two editions are built from this one script:
@@ -25,6 +25,8 @@
   #define ArtFolder "arata"
   #define AppIcon "arata\app.ico"
   #define ProjectUrl "https://github.com/Akshat-Shah04/Arata-Billing"
+  ; Where the installed copy looks once a day for a newer release. It works while the project is public.
+  #define UpdateUrl "https://api.github.com/repos/Akshat-Shah04/Arata-Billing/releases/latest"
 #else
   #define AppName "Billing Software"
   #define FirmName "Billing Software"
@@ -56,8 +58,13 @@ OutputBaseFilename={#SetupName}-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-WizardSizePercent=110
+; Large enough to read from a chair's distance, and still inside a 1366 x 768 laptop screen. The type is larger too: [LangOptions].
+WizardSizePercent=122,120
+DisableWelcomePage=no
+LicenseFile=staging\terms.rtf
+AppCopyright=Copyright (c) 2026-2027 Akshat Shah
 SetupIconFile={#AppIcon}
+; The dark panel at the left of every page, drawn by installer/panel.py. Setup picks the one for the screen's scaling.
 WizardImageFile={#ArtFolder}\wizard-100.bmp,{#ArtFolder}\wizard-125.bmp,{#ArtFolder}\wizard-150.bmp,{#ArtFolder}\wizard-175.bmp,{#ArtFolder}\wizard-200.bmp
 WizardSmallImageFile={#ArtFolder}\wizard-small-100.bmp,{#ArtFolder}\wizard-small-125.bmp,{#ArtFolder}\wizard-small-150.bmp,{#ArtFolder}\wizard-small-175.bmp,{#ArtFolder}\wizard-small-200.bmp
 PrivilegesRequired=admin
@@ -71,13 +78,44 @@ UninstallDisplayIcon={app}\billing.ico
 VersionInfoDescription={#AppName} Setup
 CloseApplications=no
 SetupLogging=yes
-InfoBeforeFile=staging\info-before.txt
-InfoAfterFile=staging\info-after.txt
+InfoBeforeFile=staging\info-before.rtf
+InfoAfterFile=staging\info-after.rtf
 DisableReadyPage=no
+
+[LangOptions]
+DialogFontName=Segoe UI
+DialogFontSize=10
+WelcomeFontName=Segoe UI Semibold
+WelcomeFontSize=18
 
 [Messages]
 WindowsVersionNotSupported={#AppName} needs Windows 10 (version 1607 or newer) or Windows 11. Please update Windows first: Settings > Update & Security > Windows Update.
-WelcomeLabel2=This wizard will install [name/ver] on this computer.%n%n{#AppName} runs here as a background Windows service. Everyone in the office then uses it from a web browser, so nothing needs to be installed on their computers.%n%nThe next page explains exactly what will be installed and changed. It is recommended that you close other programs before continuing.
+SetupAppTitle={#AppName} Setup
+SetupWindowTitle={#AppName} {#AppVersion}
+WelcomeLabel1=Welcome to {#AppName}
+WelcomeLabel2=This puts version {#AppVersion} on this computer. It takes about five minutes.%n%nEveryone in the office then uses it in a web browser, so nothing has to be installed on the other computers. All your data stays here, on this computer.%n%nClose other programs, then press Next.
+ClickNext=
+WizardLicense=Terms of use
+LicenseLabel=Please read these before you go on.
+LicenseLabel3=What you may do with the software, and what it does not promise. Accept the terms to go on.
+LicenseAccepted=I &accept the terms
+LicenseNotAccepted=I &do not accept them
+WizardInfoBefore=Before you start
+InfoBeforeLabel=Which computer to use, what it needs, and what setup changes.
+InfoBeforeClickLabel=Press Next when you are ready.
+WizardReady=Ready to install
+ReadyLabel1=Setup has everything it needs.
+ReadyLabel2a=Look through this once, then press Install. Press Back to change something.
+ReadyLabel2b=Press Install to begin.
+WizardPreparing=Getting ready
+PreparingDesc=Setup is getting ready to install {#AppName}.
+WizardInstalling=Installing
+InstallingLabel=Please wait. Keep this window open and the computer on.
+WizardInfoAfter=First steps
+InfoAfterLabel=What to do after this window closes.
+InfoAfterClickLabel=Press Next to finish.
+FinishedHeadingLabel={#AppName} is ready
+ClickFinish=Press Finish to close setup.
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut that opens {#AppName}"; GroupDescription: "Shortcuts:"
@@ -103,6 +141,7 @@ Source: "staging\server\*"; DestDir: "{app}\server"; Flags: recursesubdirs creat
 Source: "staging\client\*"; DestDir: "{app}\client"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "staging\service\*"; DestDir: "{app}\service"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "staging\tools\*"; DestDir: "{app}\tools"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "staging\legal\*"; DestDir: "{app}\legal"; Flags: ignoreversion
 Source: "{#AppIcon}"; DestDir: "{app}"; DestName: "billing.ico"; Flags: ignoreversion
 #if Edition == "Arata"
 ; The firm's own logo, used until another one is uploaded in Settings.
@@ -119,6 +158,7 @@ Name: "{group}\Open {#AppName}"; Filename: "{app}\{#AppName}.url"; IconFilename:
 Name: "{group}\Backups folder"; Filename: "{commonappdata}\{#DataFolder}\backups"
 Name: "{group}\Log files"; Filename: "{commonappdata}\{#DataFolder}\logs"
 Name: "{group}\Reset administrator password"; Filename: "{app}\tools\reset-password.cmd"; IconFilename: "{app}\billing.ico"
+Name: "{group}\Terms of use"; Filename: "{app}\legal\Terms of use.txt"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppName}.url"; IconFilename: "{app}\billing.ico"; Tasks: desktopicon
 
@@ -132,7 +172,16 @@ Type: filesandordirs; Name: "{app}\service"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+const
+  // Changes when the terms change, so that an update asks for them once and not every time.
+  TermsDate = '2027-01-01';
+  StepCount = 7;
 var
+  Side: TPanel;
+  SideBar: TPanel;
+  StepLabels: array of TLabel;
+  StepShown: array of Boolean;
+  Running: Boolean; // it answered after it was started
   PortPage: TInputQueryWizardPage;
   ClientDirPage: TInputDirWizardPage;
   AdminPage: TInputQueryWizardPage;
@@ -266,11 +315,172 @@ begin
 end;
 #endif
 
+function TermsAccepted: Boolean;
+var
+  S: AnsiString;
+begin
+  Result := LoadStringFromFile(DataDir + '\terms-accepted.txt', S) and (Trim(String(S)) = TermsDate);
+end;
+
+// Which step of the list at the left a page belongs to.
+function StepOf(PageID: Integer): Integer;
+begin
+  if PageID = wpWelcome then Result := 0
+  else if PageID = wpLicense then Result := 1
+  else if PageID = wpInfoBefore then Result := 2
+  else if (PageID = AdminPage.ID) or (PageID = PasswordPage.ID) then Result := 4
+  else if (PageID = wpReady) or (PageID = wpPreparing) or (PageID = wpInstalling) then Result := 5
+  else if (PageID = wpInfoAfter) or (PageID = wpFinished) then Result := 6
+  else Result := 3;
+end;
+
+// The dark panel at the left with the logo and the steps. It is there on every page, so it is always clear how much is left.
+procedure BuildSide;
+var
+  W, I, Y: Integer;
+  Art: TBitmapImage;
+  Names: array of String;
+  Foot: TLabel;
+begin
+  W := ScaleX(214);
+  WizardForm.ClientWidth := WizardForm.ClientWidth + W;
+  WizardForm.OuterNotebook.Left := W;
+  WizardForm.OuterNotebook.Width := WizardForm.ClientWidth - W;
+  WizardForm.Bevel.Left := W;
+  WizardForm.Bevel.Width := WizardForm.ClientWidth - W;
+
+  Side := TPanel.Create(WizardForm);
+  Side.Parent := WizardForm;
+  Side.SetBounds(0, 0, W, WizardForm.ClientHeight);
+  Side.Anchors := [akLeft, akTop, akBottom]; // setup makes the window taller after this
+  Side.BevelOuter := bvNone;
+  Side.ParentBackground := False;
+  Side.Color := $1A0E07;
+
+  Art := TBitmapImage.Create(WizardForm);
+  Art.Parent := Side;
+  Art.SetBounds(0, 0, W, WizardForm.ClientHeight);
+  Art.Anchors := [akLeft, akTop, akBottom];
+  Art.Stretch := True;
+  Art.Bitmap := WizardForm.WizardBitmapImage.Bitmap;
+
+  Names := ['Welcome', 'Terms of use', 'Before you start', 'Client folders', 'Your login', 'Install', 'Ready'];
+#if Edition != "Arata"
+  Names[3] := 'Your choices';
+#endif
+  SetArrayLength(StepLabels, StepCount);
+  SetArrayLength(StepShown, StepCount);
+  for I := 0 to StepCount - 1 do StepShown[I] := True;
+  if ExistingData then
+  begin
+    StepShown[1] := not TermsAccepted;
+    StepShown[4] := False;
+#if Edition == "Arata"
+    StepShown[2] := False;
+    StepShown[3] := False;
+#endif
+  end;
+  Y := ScaleY(150);
+  for I := 0 to StepCount - 1 do
+    if StepShown[I] then
+    begin
+      StepLabels[I] := TLabel.Create(WizardForm);
+      StepLabels[I].Parent := Side;
+      StepLabels[I].Transparent := True;
+      StepLabels[I].AutoSize := True;
+      StepLabels[I].Left := ScaleX(30);
+      StepLabels[I].Top := Y;
+      StepLabels[I].Caption := Names[I];
+      StepLabels[I].Font.Name := 'Segoe UI';
+      StepLabels[I].Font.Size := 11;
+      Y := Y + ScaleY(31);
+    end;
+  SideBar := TPanel.Create(WizardForm);
+  SideBar.Parent := Side;
+  SideBar.BevelOuter := bvNone;
+  SideBar.ParentBackground := False;
+  SideBar.Color := $FF9A5B;
+  SideBar.SetBounds(ScaleX(18), 0, ScaleX(3), ScaleY(20));
+
+  Foot := TLabel.Create(WizardForm);
+  Foot.Parent := Side;
+  Foot.Transparent := True;
+  Foot.AutoSize := True;
+  Foot.Left := ScaleX(30);
+  Foot.Top := WizardForm.ClientHeight - ScaleY(34);
+  Foot.Anchors := [akLeft, akBottom];
+  Foot.Caption := 'Version {#AppVersion}';
+  Foot.Font.Color := $B7A38F;
+  Foot.Font.Size := 9;
+
+  // The tall picture of the first and last page is the panel now: their words get the whole width.
+  WizardForm.WizardBitmapImage.Visible := False;
+  WizardForm.WizardBitmapImage2.Visible := False;
+  WizardForm.WelcomeLabel1.Left := ScaleX(40);
+  WizardForm.WelcomeLabel1.Top := ScaleY(46);
+  WizardForm.WelcomeLabel1.Width := WizardForm.OuterNotebook.Width - ScaleX(80);
+  WizardForm.WelcomeLabel2.Left := ScaleX(40);
+  WizardForm.WelcomeLabel2.Top := ScaleY(110);
+  WizardForm.WelcomeLabel2.Width := WizardForm.OuterNotebook.Width - ScaleX(80);
+  WizardForm.WelcomeLabel2.Font.Size := 11;
+  if ExistingData then
+  begin
+    WizardForm.WelcomeLabel1.Caption := 'Update {#AppName}';
+    WizardForm.WelcomeLabel2.Caption := 'This brings {#AppName} on this computer to version {#AppVersion}. It takes about two minutes.' + #13#10 + #13#10 +
+      'Your clients, bills, settings and password stay as they are. A copy of the data is saved before anything changes.' + #13#10 + #13#10 +
+      'Ask the others to save their work, then press Next.';
+  end;
+  WizardForm.ReadyMemo.ScrollBars := ssVertical;
+  WizardForm.ReadyMemo.WordWrap := True;
+  WizardForm.FinishedHeadingLabel.Left := ScaleX(40);
+  WizardForm.FinishedHeadingLabel.Top := ScaleY(46);
+  WizardForm.FinishedHeadingLabel.Width := WizardForm.OuterNotebook.Width - ScaleX(80);
+  WizardForm.FinishedLabel.Left := ScaleX(40);
+  WizardForm.FinishedLabel.Width := WizardForm.OuterNotebook.Width - ScaleX(80);
+  WizardForm.FinishedLabel.Font.Size := 11;
+  WizardForm.RunList.Left := ScaleX(40);
+  WizardForm.RunList.Width := WizardForm.OuterNotebook.Width - ScaleX(80);
+  WizardForm.PageNameLabel.Font.Name := 'Segoe UI Semibold';
+  WizardForm.PageNameLabel.Font.Size := 14;
+  WizardForm.PageNameLabel.Font.Color := $3A2314;
+  WizardForm.WizardSmallBitmapImage.Visible := False; // the logo is in the panel
+  WizardForm.PageNameLabel.Left := WizardForm.InnerNotebook.Left;
+  WizardForm.PageNameLabel.Width := WizardForm.InnerNotebook.Width;
+  WizardForm.PageDescriptionLabel.Left := WizardForm.InnerNotebook.Left;
+  WizardForm.PageDescriptionLabel.Width := WizardForm.InnerNotebook.Width;
+  WizardForm.PageNameLabel.Top := ScaleY(9);
+  WizardForm.PageNameLabel.Height := ScaleY(28);
+  WizardForm.PageDescriptionLabel.Top := ScaleY(37);
+  WizardForm.WelcomeLabel1.Font.Color := $3A2314;
+  WizardForm.FinishedHeadingLabel.Font.Color := $3A2314;
+end;
+
+procedure ShowStep(Now: Integer);
+var
+  I: Integer;
+begin
+  for I := 0 to StepCount - 1 do
+    if StepShown[I] then
+      if I = Now then
+      begin
+        StepLabels[I].Font.Color := clWhite;
+        StepLabels[I].Font.Style := [fsBold];
+        SideBar.Top := StepLabels[I].Top;
+        SideBar.Height := StepLabels[I].Height;
+      end
+      else
+      begin
+        StepLabels[I].Font.Style := [];
+        if I < Now then StepLabels[I].Font.Color := $FFC79B else StepLabels[I].Font.Color := $A08E7E;
+      end;
+end;
+
 procedure InitializeWizard;
 var
   Saved, SavedDir: AnsiString;
 begin
   ExistingData := DirExists(DataDir + '\db');
+  BuildSide;
 
   PortPage := CreateInputQueryPage(wpSelectTasks,
     'Network settings',
@@ -287,7 +497,7 @@ begin
 
   ClientDirPage := CreateInputDirPage(PortPage.ID,
     'Client folders',
-    'Where should each client''s folder be kept?',
+    'Where they are kept on this computer.',
     '{#AppName} keeps a folder for every client, named after the client. Each folder holds the client''s ' +
     'details and a printable copy of every bill, and is updated automatically whenever something changes. ' +
     'It is a second, human-readable copy of your records that you can open, copy to a USB drive or send to the client.' + #13#10 + #13#10 +
@@ -310,8 +520,8 @@ begin
 
   // Two short pages instead of one long one, so every box is visible at any screen size and display scaling.
   AdminPage := CreateInputQueryPage(ClientDirPage.ID,
-    'Administrator account',
-    'Create the first administrator login',
+    'Your login',
+    'The name and username of the administrator.',
 #if Edition == "Arata"
     'This is the only account. No staff accounts can be added.' + #13#10 + #13#10 +
 #else
@@ -323,8 +533,8 @@ begin
   AdminPage.Values[1] := 'admin';
 
   PasswordPage := CreateInputQueryPage(AdminPage.ID,
-    'Administrator password',
-    'Choose the administrator''s password',
+    'Your password',
+    'You need it every time you log in.',
     'At least 8 characters, using normal keyboard characters. Write it down and keep it safe: ' +
     '"Forgot password" works only after you set up Email in Settings.');
   PasswordPage.Add('Password:', True);
@@ -333,6 +543,8 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
+  // An update asks for the terms only when they are new.
+  if (PageID = wpLicense) and ExistingData and TermsAccepted then begin Result := True; Exit; end;
   // On an upgrade the administrator already exists in the kept database.
   Result := ((PageID = AdminPage.ID) or (PageID = PasswordPage.ID)) and ExistingData;
 #if Edition == "Arata"
@@ -533,6 +745,7 @@ begin
   Port := Trim(PortPage.Values[0]);
 
   SaveStringToFile(Data + '\port.txt', Port, False);
+  SaveStringToFile(Data + '\terms-accepted.txt', TermsDate, False);
   SaveStringToFile(Data + '\client-files-dir.txt', GetClientDir, False);
 
   // Read by the server (and by the seed/restore tools) from its working directory.
@@ -546,7 +759,8 @@ begin
          'SINGLE_ADMIN=true' + #13#10 +
          'PAYROLL=true' + #13#10 +
          'DOCUMENT_STYLE=letterhead' + #13#10 +
-         'BRAND_DIR=' + Slashes(App) + '/brand' + #13#10;
+         'BRAND_DIR=' + Slashes(App) + '/brand' + #13#10 +
+         'UPDATE_URL={#UpdateUrl}' + #13#10;
 #endif
   SaveStringToFile(App + '\server\.env', Env, False);
 
@@ -622,7 +836,8 @@ begin
     else
     begin
       WizardForm.StatusLabel.Caption := 'Waiting for {#AppName} to start (the first start sets up the database)...';
-      if not WaitForServer(Port, 90) then
+      Running := WaitForServer(Port, 90);
+      if not Running then
         MsgBox('The {#AppName} service started, but it is not answering on port ' + Port + ' yet.' + #13#10 + #13#10 +
                'Wait a minute and open http://localhost:' + Port + ' in your browser. If it still does not open, ' +
                'look in ' + DataDir + '\logs for the reason, or run this installer again and choose another port.',
@@ -633,6 +848,22 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  ShowStep(StepOf(CurPageID));
+  if CurPageID = wpFinished then
+  begin
+    WizardForm.FinishedLabel.Top := ScaleY(104);
+    WizardForm.RunList.Height := ScaleY(30);
+    WizardForm.RunList.Top := WizardForm.OuterNotebook.Height - ScaleY(52);
+    WizardForm.FinishedLabel.Height := WizardForm.RunList.Top - WizardForm.FinishedLabel.Top - ScaleY(8);
+    if not Running then
+    begin
+      WizardForm.FinishedHeadingLabel.Caption := 'Installed, but not started yet';
+      WizardForm.FinishedLabel.Caption := 'The files of {#AppName} are on this computer, but it did not answer when it was started.' + #13#10 + #13#10 +
+        'Restart the computer, wait two minutes, and open http://localhost:' + GetPort('') + #13#10 + #13#10 +
+        'If the page still does not open, the reason is in the newest file in' + #13#10 + '    ' + DataDir + '\logs';
+      Exit;
+    end;
+  end;
   if CurPageID = wpFinished then
 #if Edition == "Arata"
   begin
@@ -640,14 +871,14 @@ begin
       WizardForm.FinishedLabel.Caption :=
         '{#AppName} is updated to version {#AppVersion} and running. Everything you had is still there.' + #13#10 + #13#10 +
         'Press Finish and log in as before. The version is shown under the menu.' + #13#10 + #13#10 +
-        'Other computers need nothing: an open page asks to be reloaded.'
+        'A computer that was never allowed here has to be allowed once, under Office, Computers.'
     else
     WizardForm.FinishedLabel.Caption :=
       '{#AppName} is installed and running.' + #13#10 + #13#10 +
       'Press Finish. Your browser opens: log in with the username and password you chose. The software then takes you ' +
       'through the few things it still needs, one at a time.' + #13#10 + #13#10 +
       'Next time, use the {#AppName} icon on the desktop.' + #13#10 + #13#10 +
-      'From another computer in the office, open:' + #13#10 +
+      'On the staff''s computers, open this address and press "Ask to connect". Then allow them here, under Office, Computers:' + #13#10 +
       '    http://' + GetComputerNameString + ':' + GetPort('');
   end;
 #else

@@ -1,27 +1,32 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { useAuth } from "../auth";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
-import Pager from "../components/Pager";
-import Segmented from "../components/Segmented";
+import Pager, { usePageSize, usePaged } from "../components/Pager";
 import RemindAll from "../components/RemindAll";
+import RepeatTag from "../components/RepeatTag";
+import { Figures, More, Row, Rows } from "../components/Rows";
+import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
+import { copyText } from "../copy";
 import { useLoad } from "../hooks";
-import { formatDate, formatRupees } from "../money";
+import { dayText, rupees } from "../money";
+import { named, person, phoneText, themOf } from "../people";
+import { useKept } from "../trail";
 import type { Page, Settings } from "../types";
 import { whatsappNumber } from "./BillView";
 
 export interface DueBill {
   id: number; bill_no: string; bill_date: string; due_date: string | null; total_paise: number; balance_paise: number;
-  overdue: boolean; days_overdue: number; reminders_off: boolean;
+  overdue: boolean; days_overdue: number; reminders_off: boolean; repeat_id: number | null;
 }
 export interface DueClient {
-  client_id: number; client_name: string; client_phone: string | null; client_email: string | null; group_name: string | null; reminders_off: boolean;
+  client_id: number; client_name: string; client_title: string | null; to_phone: string | null; client_phone: string | null; client_email: string | null; group_name: string | null; reminders_off: boolean;
   bills: DueBill[]; balance_paise: number; overdue_paise: number; days_overdue: number;
-  last_reminder_on: string | null; last_reminder_channel: "email" | "whatsapp" | null; reminders_sent: number;
+  last_reminder_on: string | null; last_reminder_channel: "email" | "whatsapp" | null; reminders_sent: number; advance_paise: number;
   automatic: string; automatic_bill_ids: number[];
 }
 export interface Queue {
@@ -31,7 +36,7 @@ export interface Queue {
 }
 interface LogRow {
   id: number; channel: "email" | "whatsapp"; status: "sent" | "opened" | "failed"; automatic: boolean; sent_to: string | null; message: string; error: string | null;
-  total_paise: number; created_at: string; client_name: string; created_by_name: string | null; bill_nos: string;
+  total_paise: number; created_at: string; client_name: string; client_title: string | null; created_by_name: string | null; bill_nos: string;
 }
 interface ReminderSettings {
   email_on: boolean; days_before: number; every_days: number; max_per_bill: number; hour: number; skip_sunday: boolean;
@@ -45,372 +50,153 @@ const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
 /** Clients with unpaid bills: remind them on WhatsApp or by email, and see what was sent. */
 export default function Reminders() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<"due" | "log">("due");
-  const [show, setShow] = useState<"all" | "overdue" | "unpaid">("all");
-  const [target, setTarget] = useState<{ client: DueClient; channel: "email" | "whatsapp" } | null>(null);
+  const [tab, setTab] = useKept<"due" | "log">("tab", "due");
+  const [show, setShow] = useKept<"all" | "overdue" | "unpaid">("show", "all");
+  const [page, setPage] = useKept("page", 1);
+  const [size, setSize] = usePageSize();
+  const [target, setTarget] = useState<DueClient | null>(null);
   const [allOpen, setAllOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const queue = useLoad(() => api<Queue>("/reminders"), "queue");
   const d = queue.data;
-
-  // "Remind" on the main page opens this page with ?client=ID: go straight to that client's message, once.
+  // "Remind" on another page opens this page with ?client=ID: go straight to that client's message, once.
   const [params, setParams] = useSearchParams();
   const wanted = Number(params.get("client")) || 0;
   useEffect(() => {
-    if (params.get("all") && d) {
-      setAllOpen(true);
-      setParams({}, { replace: true });
-      return;
-    }
+    if (params.get("all") && d) { setAllOpen(true); setParams({}, { replace: true }); return; }
     if (!wanted || !d) return;
     const found = d.items.find((c) => c.client_id === wanted);
-    if (found) setTarget({ client: found, channel: "whatsapp" });
+    if (found) setTarget(found); else setNotice("This client has nothing to pay.");
     setParams({}, { replace: true });
   }, [wanted, params, d, setParams]);
-
   async function setOff(c: DueClient, off: boolean) {
     setError("");
-    try {
-      await api(`/reminders/clients/${c.client_id}`, { method: "PUT", body: { off } });
-      setNotice(off ? `${c.client_name} will not get automatic emails.` : `Reminders are on again for ${c.client_name}.`);
-      queue.reload();
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    try { await api(`/reminders/clients/${c.client_id}`, { method: "PUT", body: { off } }); setNotice(off ? `${named(c)} will not get automatic emails.` : `Reminders are on again for ${named(c)}.`); setTarget(null); queue.reload(); } catch (e) { setError((e as Error).message); }
   }
-
   const rows = d?.items.filter((c) => show === "all" || (show === "overdue" ? c.overdue_paise > 0 : c.overdue_paise === 0)) ?? [];
+  const shown = usePaged(rows, page, size);
   return (
     <>
-      <PageHeader title="Reminders" subtitle="Clients with unpaid bills. One message covers all of a client's bills.">
-        <button className="primary" onClick={() => setAllOpen(true)} disabled={!d?.items.length}>
-          <Icon name="mail" />
-          Remind all by email
-        </button>
-        {user?.role === "admin" && (
-          <button onClick={() => setSettingsOpen(true)}>
-            <Icon name="settings" />
-            Automatic emails
-          </button>
-        )}
+      <PageHeader title="Reminders" subtitle={d ? `${plural(d.totals.clients, "client")} still to pay. One message covers all of a client's bills.` : " "}>
+        <button className="primary" onClick={() => setAllOpen(true)} disabled={!d?.items.length}>Remind all by email</button>
       </PageHeader>
       {notice && <Message kind="notice">{notice}</Message>}
       {(error || queue.error) && <Message kind="error">{error || queue.error}</Message>}
-      {d?.last_run?.note && <Message kind="warn">Automatic emails on {formatDate(d.last_run.ran_on)}: {plural(d.last_run.sent, "email")} sent, {d.last_run.failed} failed. {d.last_run.note}</Message>}
-
-      {d && (
-        <div className="tiles">
-          <div className={`tile${d.totals.overdue_paise > 0 ? " alert" : ""}`}>
-            <div className="tile-label">Overdue</div>
-            <div className="tile-value">{formatRupees(d.totals.overdue_paise)}</div>
-            <div className="tile-sub">{plural(d.totals.overdue_clients, "client")}</div>
-          </div>
-          <div className="tile">
-            <div className="tile-label">Unpaid in all</div>
-            <div className="tile-value">{formatRupees(d.totals.balance_paise)}</div>
-            <div className="tile-sub">{plural(d.totals.clients, "client")}</div>
-          </div>
-          <div className="tile">
-            <div className="tile-label">Automatic emails</div>
-            <div className="tile-value">{d.email_on ? "On" : "Off"}</div>
-            <div className="tile-sub">
-              {d.email_on ? `${plural(d.totals.next_run, "client")} in the next run` : d.mail_configured ? "Switch on with the button above" : "Set up Email in Settings first"}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="tabs">
+      {d?.last_run?.note && <Message kind="warn">Automatic emails on {dayText(d.last_run.ran_on)}: {plural(d.last_run.sent, "email")} sent, {d.last_run.failed} failed. {d.last_run.note}</Message>}
+      <div className="row" style={{ marginBottom: "1.1rem" }}>
         <Segmented label="Show" value={tab} onChange={setTab} options={[{ value: "due", label: "To remind" }, { value: "log", label: "Sent so far" }]} />
+        {tab === "due" && <Segmented label="Which clients" value={show} onChange={(v) => { setShow(v); setPage(1); }} options={[{ value: "all", label: "All" }, { value: "overdue", label: "Overdue" }, { value: "unpaid", label: "Not yet due" }]} />}
       </div>
-
-      {tab === "log" ? (
-        <Log />
-      ) : (
-        <div className="card flush">
-          <div className="filters">
-            <Segmented label="Which clients" value={show} onChange={setShow} options={[{ value: "all", label: "All" }, { value: "overdue", label: "Overdue" }, { value: "unpaid", label: "Not yet due" }]} />
+      {tab === "log" ? <Log /> : (
+        <div className="cols">
+          <div>
+            <Rows title="To remind" side="Longest overdue first" cw="118px" dw="176px" empty={!!d && !rows.length} none="Nobody has anything to pay here." foot={<Pager page={page} limit={size} total={rows.length} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} />}>
+              {shown.map((c) => <Row key={c.client_id} name={c.client_name} a={named(c)}
+                b={[plural(c.bills.length, "bill"), c.last_reminder_on ? `reminded ${c.last_reminder_on === d!.today ? "today" : dayText(c.last_reminder_on)}` : "not reminded yet", c.advance_paise > 0 && `has ${rupees(c.advance_paise)} advance with us`, !c.to_phone && !c.client_email && "no mobile or email"].filter(Boolean).join(", ")}
+                c={rupees(c.balance_paise)} tone={c.overdue_paise > 0 ? "danger" : "info"} d={c.overdue_paise > 0 ? `${plural(c.days_overdue, "day")} overdue` : c.bills[0]?.due_date ? `Due ${dayText(c.bills[0].due_date)}` : "To pay"} to={`/clients/${c.client_id}`} act={<button type="button" className="act" onClick={() => { setNotice(""); setTarget(c); }}>Remind</button>} />)}
+            </Rows>
           </div>
-          <div className="table-wrap">
-            <table className="table-report">
-              <thead>
-                <tr>
-                  <th>Client</th>
-                  <th>Bills</th>
-                  <th className="num">Due</th>
-                  <th>Last reminder</th>
-                  {d?.email_on && <th>Automatic email</th>}
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((c) => (
-                  <tr key={c.client_id}>
-                    <td>
-                      <strong style={{ fontWeight: 600 }}>{c.client_name}</strong>
-                      <div className="muted tiny">{[c.client_phone ?? "No mobile number", c.client_email ?? "No email"].join(" · ")}</div>
-                    </td>
-                    <td>
-                      {c.bills.slice(0, 3).map((b) => (
-                        <div key={b.id} className="small nowrap">
-                          <Link to={`/bills/${b.id}`}>{b.bill_no}</Link>{" "}
-                          <span className="muted">{b.overdue ? `${plural(b.days_overdue, "day")} overdue` : b.due_date ? `due ${formatDate(b.due_date)}` : "no due date"}</span>
-                        </div>
-                      ))}
-                      {c.bills.length > 3 && <div className="muted tiny">and {c.bills.length - 3} more</div>}
-                    </td>
-                    <td className="num">
-                      <strong style={{ fontWeight: 600 }}>{formatRupees(c.balance_paise)}</strong>
-                      <div style={{ marginTop: 2 }}>{c.overdue_paise > 0 ? <span className="badge danger">Overdue</span> : <span className="badge info">Unpaid</span>}</div>
-                    </td>
-                    <td className="nowrap">
-                      {c.last_reminder_on ? (
-                        <>
-                          {c.last_reminder_on === d?.today ? "Today" : formatDate(c.last_reminder_on)}
-                          <div className="muted tiny">
-                            {CHANNEL[c.last_reminder_channel!]}, {c.reminders_sent} in all
-                          </div>
-                        </>
-                      ) : (
-                        <span className="muted">Never</span>
-                      )}
-                    </td>
-                    {d?.email_on && (
-                      <td className="nowrap">
-                        {c.automatic}
-                        <div>
-                          <button className="link tiny" style={{ padding: 0, minHeight: 0 }} onClick={() => setOff(c, !c.reminders_off)}>
-                            {c.reminders_off ? "Switch on" : "Switch off"}
-                          </button>
-                        </div>
-                      </td>
-                    )}
-                    <td className="right nowrap">
-                      <button className="tinted" onClick={() => setTarget({ client: c, channel: "whatsapp" })}>
-                        <Icon name="message" />
-                        WhatsApp
-                      </button>{" "}
-                      <button onClick={() => setTarget({ client: c, channel: "email" })} disabled={!d?.mail_configured} title={d?.mail_configured ? undefined : "Set up Email in Settings first"}>
-                        <Icon name="mail" />
-                        Email
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {d && !rows.length && (
-                  <tr>
-                    <td colSpan={6} className="empty-cell">
-                      {d.items.length ? "No clients here." : "Every bill is paid. There is no one to remind."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="side">
+            {d && <Figures items={[{ k: "Overdue", v: rupees(d.totals.overdue_paise), bad: d.totals.overdue_paise > 0, onClick: () => { setShow("overdue"); setPage(1); } }, { k: "To collect in all", v: rupees(d.totals.balance_paise), onClick: () => { setShow("all"); setPage(1); } }, { k: "Automatic emails", v: d.email_on ? "On" : "Off", ...(user?.role === "admin" ? { onClick: () => setSettingsOpen(true) } : {}) }]} />}
+            <More items={[
+              user?.role === "admin" && { icon: "again", text: "Automatic emails and wording", onClick: () => setSettingsOpen(true) },
+              { icon: "bills", text: "Unpaid bills", to: "/bills?status=outstanding" },
+              user?.role === "admin" && { icon: "clock", text: "How old the dues are", to: "/reports/ages" },
+            ]} />
           </div>
         </div>
       )}
-
-      <SendSheet
-        target={target}
-        onClose={() => setTarget(null)}
-        onDone={(m) => {
-          setTarget(null);
-          setNotice(m);
-          queue.reload();
-        }}
-      />
-      <RemindAll
-        open={allOpen}
-        queue={d}
-        onClose={(sent) => {
-          setAllOpen(false);
-          if (sent) queue.reload();
-        }}
-      />
-      <AutomaticSheet
-        open={settingsOpen}
-        mailReady={d?.mail_configured ?? false}
-        onClose={() => setSettingsOpen(false)}
-        onSaved={(m) => {
-          setSettingsOpen(false);
-          setNotice(m);
-          queue.reload();
-        }}
-      />
+      <ReminderSheet client={target} emailReady={!!d?.mail_configured} onClose={() => setTarget(null)} onOff={setOff} automaticOn={!!d?.email_on} onDone={(m) => { setTarget(null); setNotice(m); queue.reload(); }} />
+      <RemindAll open={allOpen} queue={d} onClose={(sent) => { setAllOpen(false); if (sent) queue.reload(); }} />
+      <AutomaticSheet open={settingsOpen} mailReady={!!d?.mail_configured} onClose={() => setSettingsOpen(false)} onSaved={(m) => { setSettingsOpen(false); setNotice(m); queue.reload(); }} />
     </>
   );
 }
 
-/** Choose the bills, read and change the message, then send it. */
-function SendSheet({ target, onClose, onDone }: { target: { client: DueClient; channel: "email" | "whatsapp" } | null; onClose: () => void; onDone: (message: string) => void }) {
+interface Draft { message: string; subject: string; firm: boolean; people: { id: number; name: string; title: string | null; relation: string | null; phone: string | null; is_main: boolean }[]; phone: string | null }
+/** The message for one client: which bills, to whom, and how it goes. It never gives a bill's number. */
+function ReminderSheet({ client: c, emailReady, automaticOn, onClose, onDone, onOff }: { client: DueClient | null; emailReady: boolean; automaticOn: boolean; onClose: () => void; onDone: (message: string) => void; onOff: (c: DueClient, off: boolean) => void }) {
   const [ids, setIds] = useState<number[]>([]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [contact, setContact] = useState<number | null>(null);
   const [text, setText] = useState("");
   const [to, setTo] = useState("");
   const [cc, setCc] = useState("91");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const c = target?.client;
-
   useEffect(() => {
-    if (!target) return;
-    const on = target.client.bills.filter((b) => !b.reminders_off).map((b) => b.id);
-    setIds(on.length ? on : target.client.bills.map((b) => b.id));
-    setTo(target.client.client_email ?? "");
-    setError("");
-    setBusy(false);
+    if (!c) return;
+    const on = c.bills.filter((b) => !b.reminders_off).map((b) => b.id);
+    setIds(on.length ? on : c.bills.map((b) => b.id));
+    setContact(null); setDraft(null); setText(""); setTo(c.client_email ?? ""); setError(""); setBusy(false);
     api<Settings>("/settings").then((s) => setCc(s.default_country_code)).catch(() => {});
-  }, [target]);
-
+  }, [c]);
   const key = ids.join(",");
   useEffect(() => {
     if (!c || !ids.length) return;
     let current = true;
-    api<{ message: string }>("/reminders/draft", { method: "POST", body: { client_id: c.client_id, bill_ids: ids } })
-      .then((r) => current && setText(r.message))
-      .catch((e: Error) => current && setError(e.message));
-    return () => {
-      current = false;
-    };
+    api<Draft>("/reminders/draft", { method: "POST", body: { client_id: c.client_id, bill_ids: ids, contact_id: contact } }).then((r) => { if (current) { setDraft(r); setText(r.message); } }).catch((e: Error) => current && setError(e.message));
+    return () => { current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c, key]);
-
-  if (!target || !c) return <Sheet open={false} title="" onClose={onClose} children={null} />;
-  const number = whatsappNumber(c.client_phone, cc);
+  }, [c, key, contact]);
+  if (!c) return <Sheet open={false} title="" onClose={onClose} children={null} />;
+  const chosen = draft?.people.find((p) => p.id === contact) ?? draft?.people.find((p) => p.is_main) ?? draft?.people[0];
+  const phone = draft?.phone ?? null;
+  const number = whatsappNumber(phone, cc);
   const body = { client_id: c.client_id, bill_ids: ids, message: text };
   const ready = ids.length > 0 && text.trim() !== "";
-
   async function email() {
     setBusy(true);
     setError("");
-    try {
-      const r = await api<{ sent_to: string }>("/reminders/email", { method: "POST", body: { ...body, to: to.trim() } });
-      onDone(`Reminder emailed to ${r.sent_to}.`);
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+    try { const r = await api<{ sent_to: string }>("/reminders/email", { method: "POST", body: { ...body, to: to.trim() } }); onDone(`Reminder emailed to ${r.sent_to}.`); } catch (e) { setError((e as Error).message); setBusy(false); }
   }
   // The link itself opens WhatsApp (so no browser blocks it); this notes it in the records.
-  function opened() {
-    api("/reminders/whatsapp", { method: "POST", body })
-      .then(() => onDone(`WhatsApp opened for ${c!.client_name}. Press send there to finish.`))
-      .catch((e: Error) => setError(`WhatsApp was opened, but the reminder was not recorded: ${e.message}`));
-  }
-
+  const opened = () => void api("/reminders/whatsapp", { method: "POST", body: { ...body, phone } }).then(() => onDone("WhatsApp opened. Press send there.")).catch((e: Error) => setError(`WhatsApp was opened, but the reminder was not noted: ${e.message}`));
   return (
-    <Sheet
-      open
-      wide
-      title={`Remind ${c.client_name}`}
-      subtitle={target.channel === "email" ? "The chosen bills are attached as PDFs (the first five)." : number ? `Opens the chat with +${number} with this message ready. You press send.` : "No mobile number is saved, so WhatsApp will ask you to choose the chat."}
-      onClose={onClose}
-      onSubmit={target.channel === "email" ? email : undefined}
-      submitLabel="Send email"
-      busy={busy}
-      submitDisabled={!ready || !to.trim()}
-    >
+    <Sheet open wide title={`Remind ${named(c)}`} subtitle={`${rupees(c.balance_paise)} to pay${c.overdue_paise > 0 ? `, ${rupees(c.overdue_paise)} of it overdue` : ""}`} onClose={onClose}>
       {error && <Message kind="error">{error}</Message>}
-      <label style={{ margin: 0 }}>Bills in this reminder</label>
-      <div style={{ marginBottom: "0.9rem" }}>
-        {c.bills.map((b) => (
-          <label key={b.id} className="pick">
-            <input type="checkbox" checked={ids.includes(b.id)} onChange={(e) => setIds(c.bills.map((x) => x.id).filter((id) => (id === b.id ? e.target.checked : ids.includes(id))))} />
-            <span className="grow">
-              {b.bill_no} <span className="muted">dated {formatDate(b.bill_date)}</span>
-              {b.overdue && <span className="badge danger" style={{ marginLeft: 6 }}>{plural(b.days_overdue, "day")} overdue</span>}
-            </span>
-            <span className="num-text">{formatRupees(b.balance_paise)}</span>
-          </label>
-        ))}
-      </div>
-      {target.channel === "email" && (
-        <div className="field" style={{ marginBottom: "0.85rem" }}>
-          <label htmlFor="r-to">Send to</label>
-          <input id="r-to" type="email" maxLength={200} placeholder="No email saved for this client" value={to} onChange={(e) => setTo(e.target.value)} />
+      {c.advance_paise > 0 && <Message kind="warn">{rupees(c.advance_paise)} of {themOf(c.client_title) === "them" ? "their" : themOf(c.client_title) === "him" ? "his" : "her"} money is with us as an advance. Use it on a bill before asking for more.</Message>}
+      {c.bills.length > 1 && (
+        <div style={{ marginBottom: "0.9rem" }}><span className="label">Which amounts?</span>
+          {c.bills.map((b) => (
+            <label key={b.id} className="pick">
+              <input type="checkbox" checked={ids.includes(b.id)} onChange={(e) => setIds(c.bills.map((x) => x.id).filter((id) => (id === b.id ? e.target.checked : ids.includes(id))))} />
+              <span className="grow">{rupees(b.balance_paise)} <span className="muted">issued {dayText(b.bill_date)}{b.due_date && `, due ${dayText(b.due_date)}`}. Bill {b.bill_no}</span> <RepeatTag on={!!b.repeat_id} /></span>
+              {b.overdue && <span className="badge danger">{plural(b.days_overdue, "day")} overdue</span>}
+            </label>
+          ))}
         </div>
       )}
-      <div className="field">
-        <label htmlFor="r-text">Message</label>
-        <textarea id="r-text" rows={13} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
+      {draft && draft.people.length > 1 && draft.firm && <div className="field" style={{ marginBottom: "0.9rem" }}><span className="label">To whom?</span><div className="row" role="group" aria-label="To whom">{draft.people.map((p) => <button type="button" key={p.id} className="small-btn" aria-pressed={chosen?.id === p.id} style={chosen?.id === p.id ? { background: "var(--select)" } : undefined} onClick={() => setContact(p.id)}>{person(p)}{p.relation ? `, ${p.relation.toLowerCase()}` : ""}</button>)}</div></div>}
+      <div className="field"><label htmlFor="r-text">Message</label><textarea id="r-text" rows={11} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} /></div>
+      <div className="row" style={{ marginTop: "0.9rem" }}>
+        {ready ? <a className="btn primary" href={`https://wa.me/${number}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={opened}>Open in WhatsApp</a> : <button type="button" className="primary" disabled>Open in WhatsApp</button>}
+        <button type="button" disabled={!ready} onClick={() => copyText(text).then(() => onDone("Words copied. Paste them where you want.")).catch((e: Error) => setError(e.message))}><Icon name="words" />Copy the words</button>
+        <span className="muted small">{number ? `Goes to ${phoneText(phone)}` : "No mobile is saved, so WhatsApp will ask for the chat"}</span>
       </div>
-      {target.channel === "whatsapp" && (
-        <div style={{ marginTop: "0.9rem" }}>
-          {ready ? (
-            <a className="btn primary" href={`https://wa.me/${number}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={opened}>
-              <Icon name="message" />
-              Open WhatsApp
-            </a>
-          ) : (
-            <button type="button" className="primary" disabled>
-              <Icon name="message" />
-              Open WhatsApp
-            </button>
-          )}
-        </div>
-      )}
+      <div className="field" style={{ marginTop: "1.2rem" }}><label htmlFor="r-to">Or by email, with the bill attached</label>
+        <div className="row" style={{ flexWrap: "nowrap" }}><input id="r-to" type="email" maxLength={200} placeholder="No email is saved for this client" value={to} onChange={(e) => setTo(e.target.value)} /><button type="button" disabled={!emailReady || busy || !ready || !to.trim()} onClick={() => void email()}>{busy ? "Sending…" : "Send email"}</button></div>
+        {!emailReady && <div className="hint">Email is not set up yet. See Settings, Email.</div>}</div>
+      {automaticOn && <p className="muted small" style={{ marginTop: "1rem" }}>Automatic email: {c.automatic.toLowerCase()}. <button type="button" className="link" onClick={() => onOff(c, !c.reminders_off)}>{c.reminders_off ? "Switch on for this client" : "Switch off for this client"}</button></p>}
     </Sheet>
   );
 }
 
 function Log() {
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useKept("log-page", 1);
+  const [size, setSize] = usePageSize();
   const [open, setOpen] = useState<LogRow | null>(null);
-  const { data, error } = useLoad(() => api<Page<LogRow>>(`/reminders/log${qs({ page })}`), String(page));
+  const { data, error } = useLoad(() => api<Page<LogRow>>(`/reminders/log${qs({ page, limit: size })}`), `${page}|${size}`);
   return (
-    <div className="card flush">
+    <>
       {error && <Message kind="error">{error}</Message>}
-      <div className="table-wrap">
-        <table className="table-report">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Client</th>
-              <th>Bills</th>
-              <th className="num">Due then</th>
-              <th>Sent by</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data?.items.map((r) => (
-              <tr key={r.id}>
-                <td className="nowrap">{new Date(r.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</td>
-                <td>{r.client_name}</td>
-                <td>{r.bill_nos}</td>
-                <td className="num">{formatRupees(r.total_paise)}</td>
-                <td>
-                  {CHANNEL[r.channel]}
-                  <div className="muted tiny">{r.automatic ? "Automatic" : r.created_by_name}</div>
-                </td>
-                <td>
-                  {r.status === "failed" ? <span className="badge danger">Failed</span> : <span className={`badge ${r.status === "sent" ? "ok" : "neutral"}`}>{r.status === "sent" ? "Sent" : "Opened"}</span>}
-                  {r.error && <div className="tiny" style={{ color: "var(--danger)" }}>{r.error}</div>}
-                </td>
-                <td className="right">
-                  <button className="link" onClick={() => setOpen(r)}>
-                    Message
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {data && !data.items.length && (
-              <tr>
-                <td colSpan={7} className="empty-cell">
-                  No reminders sent yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      {data && <Pager page={data.page} limit={data.limit} total={data.total} onPage={setPage} />}
-      <Sheet open={open !== null} title={open ? `Reminder to ${open.client_name}` : ""} subtitle={open?.sent_to ?? undefined} onClose={() => setOpen(null)}>
-        <div className="pre small">{open?.message}</div>
-      </Sheet>
-    </div>
+      <Rows title="Sent so far" side="Newest first" cw="118px" dw="150px" empty={!!data && !data.items.length} none="No reminders sent yet." foot={data && <Pager page={data.page} limit={size} total={data.total} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} />}>
+        {data?.items.map((r) => <Row key={r.id} name={r.client_name} a={named(r)} b={`${new Date(r.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}, ${CHANNEL[r.channel]}, ${r.automatic ? "by itself" : `by ${r.created_by_name}`}${r.error ? `. ${r.error}` : ""}`} c={rupees(r.total_paise)} tone={r.status === "failed" ? "danger" : r.status === "sent" ? "ok" : "neutral"} d={r.status === "failed" ? "Failed" : r.status === "sent" ? "Sent" : "Opened"} onClick={() => setOpen(r)} />)}
+      </Rows>
+      <Sheet open={open !== null} title={open ? `To ${named(open)}` : ""} subtitle={open ? `${open.sent_to ?? ""}${open.sent_to ? ". " : ""}Bill ${open.bill_nos}` : undefined} onClose={() => setOpen(null)}><div className="pre">{open?.message}</div></Sheet>
+    </>
   );
 }
 
@@ -491,7 +277,7 @@ function AutomaticSheet({ open, mailReady, onClose, onSaved }: { open: boolean; 
             </div>
           ))}
           <div className="hint muted tiny">
-            {"{client}"}, {"{amount}"}, {"{bills}"}, {"{payment}"} and {"{firm}"} are filled in for each client. {"{payment}"} is your bank and UPI details from Settings.
+            {"{client}"} is the name with Mr., Mrs. or M/s.; {"{bills}"} the amount, the day it was issued and the due date; {"{payment}"} how to pay, from Settings; {"{amount}"} the total; {"{firm}"} your firm. The bill number is not given.
           </div>
         </>
       )}

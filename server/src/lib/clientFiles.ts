@@ -72,6 +72,10 @@ function statusText(b: any): string {
   return `${b.paid_paise > 0 ? "Part paid, " : ""}balance ${money(b.balance_paise)}${b.overdue ? " (OVERDUE)" : ""}`;
 }
 
+/** These files can be opened by anyone who uses the PC, so they carry only the last four characters of a PAN. */
+const shortPan = (pan: string | null) => (pan ? `XXXXXX${pan.slice(-4)}` : "");
+const masked = <T>(doc: T): T => (doc && (doc as any).client_pan ? { ...doc, client_pan: shortPan((doc as any).client_pan) } : doc);
+
 export function createClientFiles(db: Db, dir: string | null): ClientFiles {
   let lastError: string | null = null;
   let lastSync: string | null = null;
@@ -141,7 +145,7 @@ export function createClientFiles(db: Db, dir: string | null): ClientFiles {
 
     const billIds = (await db.query<{ id: number }>("SELECT id FROM bills WHERE client_id = $1 ORDER BY bill_date, id", [clientId])).rows;
     const bills: any[] = [];
-    for (const { id } of billIds) bills.push(await getBill(db, id));
+    for (const { id } of billIds) bills.push(masked(await getBill(db, id)));
 
     const cnIds = (
       await db.query<{ id: number }>(
@@ -150,7 +154,7 @@ export function createClientFiles(db: Db, dir: string | null): ClientFiles {
       )
     ).rows;
     const creditNotes: any[] = [];
-    for (const { id } of cnIds) creditNotes.push(await getCreditNote(db, id));
+    for (const { id } of cnIds) creditNotes.push(masked(await getCreditNote(db, id)));
 
     // Rewrite everything, or (after one bill changed) just that bill and its credit notes.
     await writeDocuments(
@@ -175,7 +179,7 @@ export function createClientFiles(db: Db, dir: string | null): ClientFiles {
     const receipts: Receipt[] = [];
     for (const id of await receiptIdsForClient(db, clientId)) {
       const r = await getReceipt(db, id);
-      if (r) receipts.push(r);
+      if (r) receipts.push(masked(r));
     }
     if (receipts.length || (await exists(path.join(clientDir, "receipts")))) {
       await writeDocuments(
@@ -199,7 +203,7 @@ export function createClientFiles(db: Db, dir: string | null): ClientFiles {
       `Email:        ${client.email ?? ""}`,
       `City:         ${client.city ?? ""}`,
       `Address:      ${(client.address ?? "").replace(/\r?\n/g, ", ")}`,
-      `PAN:          ${client.pan ?? ""}`,
+      `PAN:          ${shortPan(client.pan)}`,
       `GSTIN:        ${client.gstin ?? ""}`,
       `Referred by:  ${client.referred_by ?? ""}`,
       "",
@@ -223,7 +227,7 @@ export function createClientFiles(db: Db, dir: string | null): ClientFiles {
     await writeAtomic(path.join(clientDir, "client-details.txt"), "﻿" + lines.join("\r\n") + "\r\n");
     await writeAtomic(
       path.join(clientDir, "client-data.json"),
-      JSON.stringify({ exported_at: new Date().toISOString(), client, bills, credit_notes: creditNotes, receipts }, null, 2),
+      JSON.stringify({ exported_at: new Date().toISOString(), client, bills, credit_notes: creditNotes, receipts }, (k, v) => (k === "pan" ? shortPan(v) : v), 2),
     );
   }
 

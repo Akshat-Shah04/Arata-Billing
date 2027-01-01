@@ -7,8 +7,13 @@ import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
 import { useLoad } from "../hooks";
 import { formatDate, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPaise, todayISO } from "../money";
+import BonusSheet from "../components/BonusSheet";
+import Leave from "./Leave";
 import Partners from "./Partners";
-import { METHODS, MoneyField, plural } from "./payrollParts";
+import Attendance, { DAYS } from "./Attendance";
+import { panNote } from "../people";
+import { useKept } from "../trail";
+import { METHODS, MoneyField, MonthPicker, monthLabel, plural, thisMonth } from "./payrollParts";
 
 interface Line {
   id: number | null; employee_id: number; employee_name: string; designation: string | null; days_in_month: number; paid_days: number; unpaid_days: number; leave_days: number;
@@ -22,26 +27,20 @@ interface Month {
 }
 interface Advance { id: number; given_on: string; amount_paise: number; recovery_paise: number; method: string; reference: string | null; notes: string | null; due_paise: number }
 interface Employee {
-  id: number; name: string; employee_code: string | null; designation: string | null; mobile: string | null; email: string | null; pan: string | null; joined_on: string; left_on: string | null;
+  id: number; born_on: string | null; parent_name: string | null; uan: string | null; name: string; employee_code: string | null; designation: string | null; mobile: string | null; email: string | null; pan: string | null; joined_on: string; left_on: string | null;
+  /** Own weekly off, 0 = Sunday. null: the office's. */
+  week_off: number[] | null;
   tax_regime: "new" | "old"; bank_account_number: string | null; bank_ifsc: string | null; upi_id: string | null;
   salaries: { id: number; month: string; basic_paise: number; hra_paise: number; other_paise: number }[];
   advances: Advance[];
 }
 
-const thisMonth = () => todayISO().slice(0, 7);
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const shiftMonth = (m: string, by: number) => {
-  const n = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + by;
-  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
-};
-
-type Tab = "month" | "attendance" | "employees" | "partners";
+type Tab = "month" | "attendance" | "leave" | "employees" | "partners";
 
 /** Payroll (administrator): monthly salaries, attendance, employees with their advances, and partners. */
 export default function Payroll() {
-  const [tab, setTab] = useState<Tab>("month");
-  const [month, setMonth] = useState(thisMonth());
+  const [tab, setTab] = useKept<Tab>("tab", "attendance");
+  const [month, setMonth] = useKept("month", thisMonth());
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,13 +80,14 @@ export default function Payroll() {
             setNotice("");
             setError("");
           }}
-          options={[{ value: "month", label: "Salaries" }, { value: "attendance", label: "Attendance" }, { value: "employees", label: "Employees" }, { value: "partners", label: "Partners" }]}
+          options={[{ value: "attendance", label: "Attendance" }, { value: "month", label: "Salaries" }, { value: "leave", label: "Leave" }, { value: "employees", label: "Employees" }, { value: "partners", label: "Partners" }]}
         />
       </div>
       {notice && <Message kind="notice">{notice}</Message>}
       {error && <Message kind="error">{error}</Message>}
       {tab === "month" && <MonthTab {...props} toEmployees={() => setTab("employees")} />}
-      {tab === "attendance" && <AttendanceTab {...props} />}
+      {tab === "attendance" && <Attendance {...props} />}
+      {tab === "leave" && <Leave fy={fy} say={props.say} />}
       {tab === "employees" && <EmployeesTab {...props} />}
       {tab === "partners" && <Partners say={props.say} fail={props.fail} />}
     </>
@@ -96,19 +96,6 @@ export default function Payroll() {
 
 interface TabProps { month: string; setMonth: (m: string) => void; say: (m: string) => void; fail: (m: string) => void }
 
-function MonthPicker({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
-  return (
-    <div className="row">
-      <button className="icon-only" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}>
-        <Icon name="chevronLeft" />
-      </button>
-      <strong style={{ minWidth: 130, textAlign: "center" }}>{monthLabel(month)}</strong>
-      <button className="icon-only" aria-label="Next month" disabled={month >= thisMonth()} onClick={() => setMonth(shiftMonth(month, 1))}>
-        <Icon name="chevronRight" />
-      </button>
-    </div>
-  );
-}
 
 /* ====================================================================== */
 
@@ -116,6 +103,7 @@ function MonthTab({ month, setMonth, say, fail, toEmployees }: TabProps & { toEm
   const { data: p, error, reload } = useLoad(() => api<Month>(`/payroll/months/${month}`), month);
   const [editing, setEditing] = useState<Line | null>(null);
   const [paying, setPaying] = useState<Line | null>(null);
+  const [bonus, setBonus] = useState(false);
   const [busy, setBusy] = useState(false);
   const final = p?.status === "final";
 
@@ -172,9 +160,14 @@ function MonthTab({ month, setMonth, say, fail, toEmployees }: TabProps & { toEm
                 Reopen
               </button>
             ) : (
-              <button className="primary" disabled={busy || p.lines.some((l) => l.problem)} onClick={finalise}>
-                Finalise {monthLabel(month)}
-              </button>
+              <>
+                <button disabled={busy} onClick={() => setBonus(true)}>
+                  Bonus…
+                </button>
+                <button className="primary" disabled={busy || p.lines.some((l) => l.problem)} onClick={finalise}>
+                  Finalise {monthLabel(month)}
+                </button>
+              </>
             ))}
         </div>
         <div className="table-wrap">
@@ -270,6 +263,7 @@ function MonthTab({ month, setMonth, say, fail, toEmployees }: TabProps & { toEm
       <p className="section-foot" style={{ marginTop: 0 }}>
         Absence does not reduce pay unless you switch that on under Employees. To cut a salary yourself, use Edit. Someone who joins or leaves during the month is paid for the days employed. PF and ESI are not worked out here; use “Other deductions” if one applies.
       </p>
+      <BonusSheet open={bonus} month={month} label={monthLabel(month)} people={p?.lines.map((l) => ({ id: l.employee_id, name: l.employee_name })) ?? []} onClose={() => setBonus(false)} onDone={(m) => { setBonus(false); say(m); reload(); }} />
       <InputSheet
         line={editing}
         month={month}
@@ -396,106 +390,16 @@ export function PaidSheet({ open, title, subtitle, url, onClose, onSaved }: { op
 
 /* ====================================================================== */
 
-type Mark = "A" | "H" | "L";
-const NEXT: Record<string, Mark | null> = { "": "A", A: "H", H: "L", L: null };
-const MARKS: Record<Mark, string> = { A: "Absent", H: "Half day", L: "Paid leave" };
-
-function AttendanceTab({ month, setMonth, fail }: TabProps) {
-  const { data, error, reload } = useLoad(
-    () => api<{ last: string; locked: boolean; label: string; employees: { id: number; name: string; from: string; to: string; marks: Record<string, Mark> }[] }>(`/payroll/attendance${qs({ month })}`),
-    month,
-  );
-  const [local, setLocal] = useState<Record<string, Mark | null>>({}); // shown at once, before the server answers
-  useEffect(() => setLocal({}), [data]);
-  const days = data ? Array.from({ length: Number(data.last.slice(8)) }, (_x, i) => `${month}-${String(i + 1).padStart(2, "0")}`) : [];
-  const sunday = (d: string) => new Date(`${d}T00:00:00`).getDay() === 0;
-
-  async function mark(id: number, day: string, now: Mark | null) {
-    const status = NEXT[now ?? ""];
-    setLocal((l) => ({ ...l, [`${id}|${day}`]: status }));
-    try {
-      await api("/payroll/attendance", { method: "PUT", body: { employee_id: id, day, status } });
-    } catch (e) {
-      fail((e as Error).message);
-      reload();
-    }
-  }
-
-  return (
-    <>
-      {error && <Message kind="error">{error}</Message>}
-      <div className="card flush">
-        <div className="filters">
-          <MonthPicker month={month} setMonth={setMonth} />
-          {data?.locked && <span className="badge ok">Finalised</span>}
-          <span className="spacer" />
-          <span className="muted small">
-            <strong style={{ color: "var(--danger)" }}>A</strong> absent, <strong style={{ color: "var(--warn)" }}>H</strong> half day, <strong style={{ color: "var(--link)" }}>L</strong> paid leave
-          </span>
-        </div>
-        <div className="table-wrap">
-          <table className="attendance">
-            <thead>
-              <tr>
-                <th>Employee</th>
-                {days.map((d) => (
-                  <th key={d} className={sunday(d) ? "sunday" : ""}>
-                    {Number(d.slice(8))}
-                  </th>
-                ))}
-                <th>Absent</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data?.employees.map((e) => {
-                const at = (d: string) => (`${e.id}|${d}` in local ? local[`${e.id}|${d}`] : (e.marks[d] ?? null));
-                const unpaid = days.reduce((t, d) => t + (at(d) === "A" ? 1 : at(d) === "H" ? 0.5 : 0), 0);
-                return (
-                  <tr key={e.id}>
-                    <td>{e.name}</td>
-                    {days.map((d) => {
-                      const m = at(d);
-                      const employed = d >= e.from && d <= e.to;
-                      return (
-                        <td key={d}>
-                          {employed && (
-                            <button className={`mark ${m ?? ""}`} disabled={data.locked} aria-label={`${e.name}, ${formatDate(d)}: ${m ? MARKS[m] : "normal day"}`} title={m ? MARKS[m] : undefined} onClick={() => mark(e.id, d, m ?? null)}>
-                              {m ?? "·"}
-                            </button>
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="num-text">{unpaid || "–"}</td>
-                  </tr>
-                );
-              })}
-              {data && !data.employees.length && (
-                <tr>
-                  <td colSpan={33} className="empty-cell">
-                    No one was employed in {data.label}.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <p className="section-foot" style={{ marginTop: 0 }}>
-        Mark only the exceptions. A dot is a normal day, including Sundays and holidays. Click a day to change it.
-      </p>
-    </>
-  );
-}
-
 /* ====================================================================== */
 
-const EMPTY = { name: "", employee_code: "", designation: "", mobile: "", email: "", pan: "", joined_on: todayISO(), left_on: "", tax_regime: "new", bank_account_number: "", bank_ifsc: "", upi_id: "" };
+const EMPTY = { born_on: "", parent_name: "", uan: "", name: "", employee_code: "", designation: "", mobile: "", email: "", pan: "", joined_on: todayISO(), left_on: "", tax_regime: "new", bank_account_number: "", bank_ifsc: "", upi_id: "" };
 
 function EmployeesTab({ month, say, fail }: TabProps) {
   const { data, error, reload } = useLoad(() => api<{ items: Employee[] }>("/payroll/employees"), "employees");
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
   const [form, setForm] = useState(EMPTY);
+  const [off, setOff] = useState<number[] | null>(null);
+  const [offFrom, setOffFrom] = useState(todayISO());
   const [pay, setPay] = useState({ basic: "", hra: "", other: "", month: month });
   const [raise, setRaise] = useState<Employee | null>(null);
   const [advance, setAdvance] = useState<Employee | null>(null);
@@ -506,6 +410,8 @@ function EmployeesTab({ month, say, fail }: TabProps) {
   function open(e: Employee | "new") {
     setSheetError("");
     setEditing(e);
+    setOff(e === "new" ? null : e.week_off);
+    setOffFrom(todayISO());
     setPay({ basic: "", hra: "", other: "", month });
     setForm(e === "new" ? EMPTY : (Object.fromEntries(Object.keys(EMPTY).map((k) => [k, (e as any)[k] ?? ""])) as typeof EMPTY));
   }
@@ -526,13 +432,16 @@ function EmployeesTab({ month, say, fail }: TabProps) {
   const salaryBody = { basic_paise: rupeesToPaise(pay.basic) ?? 0, hra_paise: rupeesToPaise(pay.hra || "0") ?? 0, other_paise: rupeesToPaise(pay.other || "0") ?? 0 };
   const salaryOk = !!rupeesToPaise(pay.basic) && rupeesToPaise(pay.hra || "0") !== null && rupeesToPaise(pay.other || "0") !== null;
   const save = () => {
-    const body = { ...form, left_on: form.left_on || null };
+    const body = { ...form, left_on: form.left_on || null, born_on: form.born_on || null, week_off: off, week_off_from: editing !== "new" && offChanged ? offFrom : null };
     return submit(
       () => (editing === "new" ? api("/payroll/employees", { method: "POST", body: { ...body, salary: salaryBody } }) : api(`/payroll/employees/${(editing as Employee).id}`, { method: "PUT", body })),
       `${form.name.trim()} saved.`,
       () => setEditing(null),
     );
   };
+  const offs = (x: number[] | null) => (x ? [...x].sort().join() : "office");
+  const offChanged = editing !== null && editing !== "new" && offs(off) !== offs(editing.week_off);
+  const pan = panNote(form.pan, "person");
   const text = (key: keyof typeof EMPTY, label: string, props: object = {}, hint = "") => (
     <div className="field">
       <label htmlFor={`e-${key}`}>{label}</label>
@@ -579,7 +488,7 @@ function EmployeesTab({ month, say, fail }: TabProps) {
                   <tr key={e.id} className={e.left_on && e.left_on < todayISO() ? "dim" : ""}>
                     <td>
                       <strong style={{ fontWeight: 600 }}>{e.name}</strong>
-                      <div className="muted tiny">{[e.designation, e.mobile, e.email].filter(Boolean).join(" · ")}</div>
+                      <div className="muted tiny">{[e.designation, e.mobile, e.week_off ? `off on ${e.week_off.map((d) => DAYS[d]).join(" and ") || "no day"}` : null].filter(Boolean).join(", ")}</div>
                     </td>
                     <td className="nowrap">
                       From {formatDate(e.joined_on)}
@@ -649,17 +558,20 @@ function EmployeesTab({ month, say, fail }: TabProps) {
       </div>
       <PtSetting say={say} fail={fail} />
 
-      <Sheet open={editing !== null} wide title={editing === "new" ? "Add employee" : `Edit ${form.name}`} onClose={() => setEditing(null)} onSubmit={save} submitLabel="Save" busy={busy} submitDisabled={!form.name.trim() || !form.joined_on || (editing === "new" && !salaryOk)}>
+      <Sheet open={editing !== null} wide title={editing === "new" ? "Add employee" : `Edit ${form.name}`} onClose={() => setEditing(null)} onSubmit={save} submitLabel="Save" busy={busy} submitDisabled={!!pan?.bad || (off !== null && !off.length) || !form.name.trim() || !form.joined_on || (editing === "new" && !salaryOk)}>
         {sheetError && <Message kind="error">{sheetError}</Message>}
         <div className="grid">
           {text("name", "Name", { autoFocus: true })}
           {text("designation", "Designation", { maxLength: 100 })}
           {text("employee_code", "Employee code", { maxLength: 30 })}
+          {text("parent_name", "Father's, mother's or spouse's name", { maxLength: 150 }, "Asked for on a wage slip.")}
+          {text("uan", "UAN (optional)", { maxLength: 12, inputMode: "numeric" }, "12 digits. Only where provident fund applies.")}
           {text("joined_on", "Joined on", { type: "date" })}
           {text("left_on", "Left on", { type: "date" }, "Fill in when they leave.")}
           {text("mobile", "Mobile", { maxLength: 10, inputMode: "numeric", placeholder: "10 digits" })}
+          {text("born_on", "Date of birth", { type: "date" }, "The password of an emailed payslip, as DDMMYYYY.")}
           {text("email", "Email", { type: "email" }, "For emailing payslips.")}
-          {text("pan", "PAN", { maxLength: 10, style: { textTransform: "uppercase" } })}
+          {text("pan", "PAN", { maxLength: 10, style: { textTransform: "uppercase" }, "aria-invalid": pan?.bad || undefined }, pan?.text ?? "")}
           <div className="field">
             <label htmlFor="e-regime">Tax regime for TDS</label>
             <select id="e-regime" value={form.tax_regime} onChange={(e) => setForm({ ...form, tax_regime: e.target.value })}>
@@ -671,6 +583,10 @@ function EmployeesTab({ month, say, fail }: TabProps) {
           {text("bank_ifsc", "IFSC", { maxLength: 15, style: { textTransform: "uppercase" } })}
           {text("upi_id", "UPI ID", { maxLength: 100 })}
         </div>
+        <h3 style={{ margin: "1.3rem 0 0.3rem" }}>Weekly off</h3>
+        <div className="row"><Segmented label="Weekly off" value={off ? "own" : "office"} onChange={(v) => setOff(v === "own" ? [0] : null)} options={[{ value: "office", label: "As the office" }, { value: "own", label: "Their own days" }]} />
+          {off && <div className="row" role="group" aria-label="Days off">{DAYS.map((d, i) => <button type="button" key={d} className="small-btn" aria-pressed={off.includes(i)} style={off.includes(i) ? { background: "var(--select)" } : undefined} onClick={() => setOff(off.includes(i) ? off.filter((x) => x !== i) : [...off, i])}>{d.slice(0, 3)}</button>)}</div>}</div>
+        {offChanged && <div className="field" style={{ marginTop: "0.8rem", maxWidth: 260 }}><label htmlFor="e-off-from">From which day?</label><input id="e-off-from" type="date" value={offFrom} onChange={(e) => setOffFrom(e.target.value)} /><div className="hint">The days before keep the weekly off they had.</div></div>}
         {editing === "new" && (
           <>
             <h3 style={{ margin: "1.1rem 0 0.5rem" }}>Salary for a full month</h3>

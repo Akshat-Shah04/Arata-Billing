@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as fontkit from "fontkit";
@@ -7,6 +8,8 @@ import { METHOD_LABELS, dueLine, fyLongLabel, jurisdictionLine, money, paymentLi
 import type { FeesReport } from "./feesReport.js";
 import type { Ledger } from "./ledger.js";
 import { monthLabel, type PayLine } from "./payroll.js";
+import { billTitle, gstFacts, gstLines } from "./gst.js";
+import { qrShape, upiLink } from "./upi.js";
 import { drawPicture, pictureSize, type Picture } from "./picture.js";
 import { receivedHow, type Receipt } from "./receipt.js";
 import { amountInWords } from "./words.js";
@@ -53,7 +56,8 @@ let PAPER: string | null = STYLES.classic.paper;
 /** The letterhead style: its own header, a watermark on every page and the firm's registration line at the foot. */
 let LETTERHEAD = false;
 const ACCENT = "#b83420";
-const FOOTER_H = 92; // kept free at the foot of the letterhead style
+const FOOTER_H = 96; // kept free at the foot of the letterhead style
+const EDGE = 21.5; // the letterhead's own margin, as printed: its lines run across the whole sheet, its words start here
 
 function setStyle(style: keyof typeof STYLES) {
   const s = STYLES[style];
@@ -123,7 +127,7 @@ class Pen {
       this.doc.opacity(0.07);
       const m = pictureSize(this.doc, this.mark!);
       const scale = size / Math.max(m.width, m.height);
-      drawPicture(this.doc, this.mark!, PAGE.width - 7 - (size + m.width * scale) / 2, PAGE.height - 91 - (size + m.height * scale) / 2, m.width * scale);
+      drawPicture(this.doc, this.mark!, PAGE.width + 10 - (size + m.width * scale) / 2, PAGE.height - 91 - (size + m.height * scale) / 2, m.width * scale);
     } catch {
       this.mark = null; // an unreadable image is skipped rather than failing the whole document
     } finally {
@@ -220,8 +224,8 @@ const printedMobile = (m: string) => `+91 ${m.slice(0, 5)} ${m.slice(5)}`;
 function firmLetterhead(pen: Pen, org: Settings, logo: Logo | null) {
   const { doc } = pen;
   if (logo?.mark) pen.setWatermark(logo.mark);
-  const right = PAGE.width - PAGE.margin;
-  const top = PAGE.margin;
+  const right = PAGE.width - EDGE;
+  const top = EDGE;
   let logoBottom = top;
   let drawn = false;
   if (logo) {
@@ -239,24 +243,24 @@ function firmLetterhead(pen: Pen, org: Settings, logo: Logo | null) {
     pen.draw(org.org_name, right, top, { size: 16, bold: true, align: "right" });
     logoBottom = top + 24;
   }
-  pen.y = top + 4;
+  pen.y = top - 2;
   const row = (symbol: keyof typeof SYMBOLS | null, text: string, bold = false) => {
     if (symbol) {
       doc.save();
-      doc.translate(PAGE.margin, pen.y + 1.5).scale(0.46);
+      doc.translate(EDGE - 1, pen.y + 1.2).scale(0.5);
       doc.path(SYMBOLS[symbol]).fillColor(ACCENT).fill("even-odd");
       doc.restore();
     }
-    pen.paragraph(text, PAGE.margin + 16, CONTENT_WIDTH - 16 - 185, { size: 9.5, bold, gap: 2 });
+    pen.paragraph(text, EDGE + 16, right - EDGE - 16 - 185, { size: 10, bold, gap: 2 });
   };
   const mobiles = [org.org_mobile, org.org_mobile2].filter(Boolean).map(printedMobile).join("  |  ");
   if (mobiles) row("phone", mobiles, true);
   if (org.org_address) row("place", org.org_address);
   if (org.org_email) row("mail", org.org_email);
   if (org.org_gstin) row(null, `GSTIN: ${org.org_gstin}`, true);
-  pen.y = Math.max(pen.y, logoBottom) + 12;
-  pen.rule(pen.y, PAGE.margin, right, RULE, 1.6);
-  pen.y += 16;
+  pen.y = Math.max(pen.y, logoBottom) + 11;
+  pen.rule(pen.y, 0, PAGE.width, RULE, 1);
+  pen.y += 22;
 }
 
 /** Lines of text centred across the page, wrapped to the content width. */
@@ -292,6 +296,8 @@ function letterhead(pen: Pen, org: Settings, logo: Logo | null) {
   const mobiles = [org.org_mobile, org.org_mobile2].filter(Boolean).join(", ");
   const contact = [mobiles && `Mobile: ${mobiles}`, org.org_email && `Email: ${org.org_email}`, org.org_gstin && `GSTIN: ${org.org_gstin}`].filter(Boolean).join("     ");
   if (contact) centred(pen, contact, { size: 9, bold: true });
+  // An LLP's papers have to carry its number and that its liability is limited (LLP Act 2008, section 21), in every style.
+  if (org.org_registration) centred(pen, org.org_registration, { size: 8.5, color: MUTED });
   pen.y += 8;
   pen.rule(pen.y, PAGE.margin, PAGE.width - PAGE.margin, RULE, 1);
   pen.y += 14;
@@ -313,7 +319,7 @@ function partyAndTitle(
   // Left: the client.
   pen.draw("TO", PAGE.margin, pen.y, { size: 7.5, bold: true, color: MUTED });
   pen.y += 12;
-  pen.paragraph(d.client_name, PAGE.margin, leftW, { size: 12, bold: true, gap: 1 });
+  pen.paragraph(d.bill_to || d.client_name, PAGE.margin, leftW, { size: 12, bold: true, gap: 1 });
   if (d.client_address) pen.paragraph(d.client_address, PAGE.margin, leftW, { size: 9 });
   if (d.client_city) pen.paragraph(d.client_city, PAGE.margin, leftW, { size: 9 });
   const ids = [d.client_pan && `PAN: ${d.client_pan}`, d.client_gstin && `GSTIN: ${d.client_gstin}`].filter(Boolean).join("     ");
@@ -407,17 +413,20 @@ function remarks(pen: Pen, lines: string[]) {
  * (The jurisdiction line goes in the footer of the last page, so this block stays compact.)
  */
 function signOff(pen: Pen, org: Settings) {
-  pen.ensure(66);
+  const sign = org.signature;
+  pen.ensure(sign ? 92 : 66);
   pen.y += 2;
   const right = PAGE.width - PAGE.margin;
   const top = pen.y;
   pen.draw(`For, ${org.org_name || "the firm"}`, right, top, { size: 10, bold: true, align: "right" });
-  const signY = top + 36; // room for the signature
+  const signY = top + (sign ? 56 : 36); // room for the signature
+  if (sign) pen.doc.image(sign.data, right - 165, top + 14, { fit: [165, 36], align: "right", valign: "bottom" });
   pen.rule(signY - 4, right - 170, right, BOX, 0.7);
   pen.draw(org.signatory_name || "Authorised Signatory", right, signY, { size: 9.5, bold: !!org.signatory_name, align: "right" });
   if (org.signatory_name) pen.draw("Authorised Signatory", right, signY + 13, { size: 8, color: MUTED, align: "right" });
   if (org.org_state) pen.draw(`State: ${org.org_state}`, PAGE.margin, signY, { size: 9.5, bold: true });
-  pen.y = signY + 26;
+  if (sign?.code) pen.draw(`Check code ${sign.code}`, right, signY + (org.signatory_name ? 24 : 13), { size: 7.5, color: MUTED, align: "right" });
+  pen.y = signY + (sign ? 36 : 26);
 }
 
 function totals(pen: Pen, rows: { label: string; value: string; strong?: boolean; color?: string }[]) {
@@ -463,11 +472,12 @@ function fitText(pen: Pen, text: string, width: number): string {
   return `${t}...`;
 }
 
-function paymentBox(pen: Pen, org: Settings) {
+/** Where to pay, with a UPI code for the exact balance at the right when there is a UPI ID. */
+function paymentBox(pen: Pen, org: Settings, link: string | null = null) {
   const lines = paymentLines(org);
   if (!lines.length && !org.payment_instructions) return;
-  const instructions = org.payment_instructions ? pen.lines(org.payment_instructions, 9, false, CONTENT_WIDTH - 24) : [];
-  const height = 26 + lines.length * 14 + (instructions.length ? 6 + instructions.length * 12.2 : 0) + 10;
+  const instructions = org.payment_instructions ? pen.lines(org.payment_instructions, 9, false, CONTENT_WIDTH - 24 - (link ? 100 : 0)) : [];
+  const height = Math.max(26 + lines.length * 14 + (instructions.length ? 6 + instructions.length * 12.2 : 0) + 10, link ? 106 : 0);
   pen.ensure(height + 6);
   const top = pen.y;
   pen.doc.roundedRect(PAGE.margin, top, CONTENT_WIDTH, height, 5).lineWidth(0.8).strokeColor(BOX).stroke();
@@ -481,6 +491,16 @@ function paymentBox(pen: Pen, org: Settings) {
   if (instructions.length) {
     y += 6;
     instructions.forEach((l, n) => pen.draw(l, PAGE.margin + 12, y + n * 12.2, { size: 9 }));
+  }
+  if (link) {
+    // On white with a clear edge around it, whatever the page's tint: some apps can't read a code without one.
+    const side = 76, x = PAGE.margin + CONTENT_WIDTH - side - 14, qr = qrShape(link);
+    pen.doc.rect(x - 4, top + 6, side + 8, side + 8).fill("#ffffff");
+    pen.doc.save();
+    pen.doc.translate(x, top + 10).scale(side / qr.size);
+    pen.doc.path(qr.d).fill("#000000");
+    pen.doc.restore();
+    pen.draw("Scan to pay by UPI", x - 4, top + side + 16, { size: 7.5, bold: true, color: MUTED, align: "center", width: side + 8 });
   }
   pen.y = top + height + 12;
 }
@@ -501,16 +521,17 @@ function decoratePages(pen: Pen, org: Settings, docLabel: string, stamp: string 
       doc.restore();
     }
     if (LETTERHEAD) {
-      pen.rule(PAGE.height - 78, PAGE.margin, PAGE.width - PAGE.margin, ACCENT, 0.8);
+      pen.rule(PAGE.height - 57.5, 0, PAGE.width, ACCENT, 1);
       const one = [org.org_name.toUpperCase(), org.org_registration].filter(Boolean).join(" | ");
       const two = org.org_address ? `Regd. office: ${org.org_address.replace(/\s*\n\s*/g, " ")}` : "";
-      if (one) pen.draw(fitTextAt(pen, one, CONTENT_WIDTH, 8.5, true), PAGE.margin, PAGE.height - 68, { size: 8.5, bold: true });
-      if (two) pen.draw(fitTextAt(pen, two, CONTENT_WIDTH, 8.5, false), PAGE.margin, PAGE.height - 55, { size: 8.5 });
+      if (one) pen.draw(fitTextAt(pen, one, PAGE.width - 2 * EDGE, 9, true), EDGE, PAGE.height - 48, { size: 9, bold: true });
+      if (two) pen.draw(fitTextAt(pen, two, PAGE.width - 2 * EDGE, 9, false), EDGE, PAGE.height - 33.5, { size: 9 });
     }
-    pen.draw(docLabel, PAGE.margin, PAGE.height - 30, { size: 8, color: MUTED });
-    pen.draw(`Page ${i + 1} of ${range.count}`, PAGE.width - PAGE.margin, PAGE.height - 30, { size: 8, color: MUTED, align: "right" });
+    const line = PAGE.height - (LETTERHEAD ? 74 : 30); // the letterhead's own foot comes below it
+    pen.draw(docLabel, PAGE.margin, line, { size: 8, color: MUTED });
+    pen.draw(`Page ${i + 1} of ${range.count}`, PAGE.width - PAGE.margin, line, { size: 8, color: MUTED, align: "right" });
     if (lastPageNote && i === range.count - 1) {
-      pen.draw(lastPageNote, PAGE.margin, PAGE.height - 30, { size: 8.5, bold: true, color: INK, align: "center", width: CONTENT_WIDTH });
+      pen.draw(lastPageNote, PAGE.margin, line, { size: 8.5, bold: true, color: INK, align: "center", width: CONTENT_WIDTH });
     }
   }
 }
@@ -520,10 +541,12 @@ function build(
   org: Settings,
   draw: (pen: Pen) => { footer: string; stamp: string | null; note?: string },
   layout: "portrait" | "landscape" = "portrait",
+  /** Asked for when the PDF is opened. */
+  password: string | null = null,
 ): Promise<Buffer> {
   setLayout(layout);
   setStyle(org.document_style);
-  const doc = new PDFDocument({ size: "A4", layout, margin: PAGE.margin, bufferPages: true, info: { Title: title, Author: org.org_name || "Billing Software" } });
+  const doc = new PDFDocument({ ...(password || org.signature ? { ...(password ? { userPassword: password } : {}), ownerPassword: randomBytes(24).toString("hex"), pdfVersion: "1.7" as const, permissions: { printing: "highResolution" as const, copying: true, modifying: false, annotating: false, fillingForms: false, contentAccessibility: true, documentAssembly: false } } : {}), size: "A4", layout, margin: PAGE.margin, bufferPages: true, info: { Title: title, Author: org.org_name || "Billing Software" } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve, reject) => {
@@ -549,23 +572,24 @@ export function renderBillPdf(bill: any, org: Settings, logo: Logo | null): Prom
     partyAndTitle(
       pen,
       bill,
-      "PROFESSIONAL INVOICE",
+      billTitle(bill),
       [
         ["Bill No.", bill.bill_no],
         ["Date", prettyDate(bill.bill_date)],
         ...(bill.client_file_no ? ([["File No.", bill.client_file_no]] as [string, string][]) : []),
+        ...gstFacts(bill, org),
       ],
       cancelled ? { text: "CANCELLED", color: RED } : bill.state === "paid" ? { text: "PAID", color: GREEN } : undefined,
     );
     const fees = bill.items.filter((i: any) => i.kind !== "reimbursement");
     const onBehalf = bill.items.filter((i: any) => i.kind === "reimbursement");
     if (fees.length) itemsTable(pen, fees, { heading: "Being the charges for services rendered", year: true });
-    if (onBehalf.length) itemsTable(pen, onBehalf, { heading: "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) });
+    if (onBehalf.length) itemsTable(pen, onBehalf, { heading: bill.is_opening ? "Balance brought forward" : "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) });
 
     const rows: Parameters<typeof totals>[1] = [];
-    if (bill.gst_rate_percent > 0 || bill.reimbursement_paise > 0) rows.push({ label: "Fees", value: money(bill.subtotal_paise) });
-    if (bill.gst_rate_percent > 0) rows.push({ label: `GST @ ${bill.gst_rate_percent}% (on fees)`, value: money(bill.gst_paise) });
-    if (bill.reimbursement_paise > 0) rows.push({ label: "Paid on your behalf", value: money(bill.reimbursement_paise) });
+    if (!bill.is_opening && (bill.gst_rate_percent > 0 || bill.reimbursement_paise > 0)) rows.push({ label: "Fees", value: money(bill.subtotal_paise) });
+    for (const g of gstLines(bill, org)) rows.push({ label: g.label, value: money(g.paise) });
+    if (!bill.is_opening && bill.reimbursement_paise > 0) rows.push({ label: "Paid on your behalf", value: money(bill.reimbursement_paise) });
     rows.push({ label: bill.reimbursement_paise > 0 ? "Total payable" : "Total", value: money(bill.total_paise), strong: true });
     totals(pen, rows);
     inWords(pen, bill.total_paise);
@@ -593,7 +617,7 @@ export function renderBillPdf(bill: any, org: Settings, logo: Logo | null): Prom
     if ((bill.credit_notes ?? []).length) {
       section(pen, "Credit notes", bill.credit_notes.map((c: any) => [c.cn_no, prettyDate(c.cn_date), money(c.total_paise)]), [150, CONTENT_WIDTH - 150 - 110, 110], ["left", "left", "right"]);
     }
-    if (!cancelled) paymentBox(pen, org);
+    if (!cancelled) paymentBox(pen, org, upiLink(org, bill.balance_paise, `Bill ${bill.bill_no}`));
     signOff(pen, org);
     return { footer: bill.bill_no, stamp: cancelled ? "CANCELLED" : null, note: jurisdictionLine(org) };
   });
@@ -613,7 +637,7 @@ export function renderCreditNotePdf(cn: any, org: Settings, logo: Logo | null): 
     const rows: Parameters<typeof totals>[1] = [];
     if (cn.gst_rate_percent > 0) {
       rows.push({ label: "Subtotal", value: money(cn.subtotal_paise) });
-      rows.push({ label: `GST @ ${cn.gst_rate_percent}%`, value: money(cn.gst_paise) });
+      for (const g of gstLines(cn, org)) rows.push({ label: g.label, value: money(g.paise) });
     }
     rows.push({ label: "Credit total", value: money(cn.total_paise), strong: true });
     totals(pen, rows);
@@ -647,12 +671,12 @@ export function renderReceiptPdf(r: Receipt, org: Settings, logo: Logo | null): 
 
     const how = receivedHow(r.method, METHOD_LABELS[r.method as PaymentMethod] ?? r.method, r.reference);
     pen.paragraph(
-      `Received with thanks from ${r.client_name} the sum of ${money(r.amount_paise)} (${amountInWords(r.amount_paise)}) ${how} on ${prettyDate(r.paid_on)}, towards bill No. ${r.bill_no} dated ${prettyDate(r.bill_date)}.`,
+      `Received with thanks from ${r.bill_to || r.client_name} the sum of ${money(r.amount_paise)} (${amountInWords(r.amount_paise)}) ${how} on ${prettyDate(r.paid_on)}, towards bill No. ${r.bill_no} dated ${prettyDate(r.bill_date)}.`,
       PAGE.margin, CONTENT_WIDTH, { size: 11, gap: 14 },
     );
 
     const rows: Parameters<typeof totals>[1] = [{ label: `Bill ${r.bill_no}`, value: money(r.bill_total_paise) }];
-    if (r.reduced_paise > 0) rows.push({ label: "Credit notes / discount", value: `- ${money(r.reduced_paise)}` });
+    if (r.reduced_paise > 0) rows.push({ label: "Credit notes / discount / TDS", value: `- ${money(r.reduced_paise)}` });
     if (r.received_before_paise > 0) rows.push({ label: "Received earlier", value: `- ${money(r.received_before_paise)}` });
     rows.push({ label: "Received now (this receipt)", value: `- ${money(r.amount_paise)}`, color: GREEN });
     rows.push({ label: "Balance due on the bill", value: money(r.balance_after_paise), strong: true });
@@ -926,8 +950,9 @@ export function renderFeesReportPdf(r: FeesReport, org: Settings, logo: Logo | n
   }, "landscape");
 }
 
-/** One employee's payslip for a finalised month: days, earnings beside deductions, and the net in words. */
-export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_account_number: string | null; joined_on: string }, org: Settings, logo: Logo | null): Promise<Buffer> {
+/** One employee's payslip for a finalised month. It has what Form V, the wage slip under the Code on Wages, asks for: who, the rate and the
+ *  days, earnings beside deductions, and the net. */
+export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_last4: string | null; joined_on: string; parent_name: string | null; uan: string | null; rate_basic_paise: number | null; rate_hra_paise: number | null; rate_other_paise: number | null; issued_on: string | null }, org: Settings, logo: Logo | null, password: string | null = null): Promise<Buffer> {
   return build(`Payslip ${monthLabel(l.month)} ${l.employee_name}`, org, (pen) => {
     letterhead(pen, org, logo);
     titleBlock(pen, "PAYSLIP", [`For the month of ${monthLabel(l.month)}`]);
@@ -936,27 +961,33 @@ export function renderPayslipPdf(l: PayLine & { month: string; employee_code: st
       ["Employee", fitTextAt(pen, l.employee_name, CONTENT_WIDTH / 3 - 8, 11, true)],
       ["Designation", fitTextAt(pen, l.designation || "-", CONTENT_WIDTH / 3 - 8, 11, true)],
       ["Employee code", l.employee_code || "-"],
+      ["Father, mother or spouse", fitTextAt(pen, l.parent_name || "-", CONTENT_WIDTH / 3 - 8, 11, true)],
       ["PAN", l.pan || "-"],
+      ["UAN (provident fund)", l.uan || "-"],
       ["Date of joining", prettyDate(l.joined_on)],
-      ["Bank account", l.bank_account_number ? `Ending ${l.bank_account_number.slice(-4)}` : "-"],
+      ["Bank account", l.bank_last4 ? `Ending ${l.bank_last4}` : "-"],
+      ["Date of issue", l.issued_on ? prettyDate(l.issued_on) : "-"],
       ["Days in month", days(l.days_in_month)],
       ["Paid days", days(l.paid_days)],
       ["Absent / paid leave (days)", `${days(l.unpaid_days)} / ${days(l.leave_days)}`],
     ]);
     pen.y += 6;
 
-    const earnings: [string, number][] = [["Basic", l.basic_paise], ["House rent allowance", l.hra_paise], ["Other allowances", l.other_paise], ["Bonus / overtime", l.bonus_paise], ["Less: salary cut", -l.cut_paise]];
+    const earnings: [string, number][] = [["Basic", l.basic_paise], ["House rent allowance", l.hra_paise], ["Other allowances", l.other_paise], ["Bonus or overtime", l.bonus_paise], ["Less: salary cut", -l.cut_paise]];
     const deductions: [string, number][] = [["Profession tax", l.pt_paise], ["Income tax (TDS)", l.tds_paise], ["Advance taken back", l.recovery_paise], ["Other deductions", l.deduction_paise]];
     const earned = (p: number) => (p < 0 ? `- ${amt(-p)}` : amt(p));
+    const rate: Record<string, number | null> = { Basic: l.rate_basic_paise, "House rent allowance": l.rate_hra_paise, "Other allowances": l.rate_other_paise };
+    const rated = l.rate_basic_paise !== null;
+    const rateOf = (name: string | undefined) => (name && rate[name] != null ? amt(rate[name]!) : "");
     const shown = (xs: [string, number][]) => xs.filter(([, v], i) => v !== 0 || i === 0);
     const [e, d] = [shown(earnings), shown(deductions)];
-    const rows = Array.from({ length: Math.max(e.length, d.length) }, (_x, i) => ({ cells: [e[i]?.[0] ?? "", e[i] ? earned(e[i][1]) : "", d[i]?.[0] ?? "", d[i] ? amt(d[i][1]) : ""] }));
+    const rows = Array.from({ length: Math.max(e.length, d.length) }, (_x, i) => ({ cells: [e[i]?.[0] ?? "", rateOf(e[i]?.[0]), e[i] ? earned(e[i][1]) : "", d[i]?.[0] ?? "", d[i] ? amt(d[i][1]) : ""] }));
     grid(pen, [
-      { label: "Earnings", width: 150 }, { label: "Amount (₹)", width: 90, align: "right" },
-      { label: "   Deductions", width: 160 }, { label: "Amount (₹)", width: 90, align: "right" },
+      { label: "Earnings", width: 130 }, { label: rated ? "Full month (₹)" : "", width: 80, align: "right" }, { label: "Earned (₹)", width: 80, align: "right" },
+      { label: "   Deductions", width: 120 }, { label: "Amount (₹)", width: 80, align: "right" },
     ], [
-      ...rows.map((x) => ({ cells: [x.cells[0], x.cells[1], x.cells[2] ? `   ${x.cells[2]}` : "", x.cells[3]] })),
-      { cells: ["Gross salary", amt(l.gross_paise), "   Total deductions", amt(l.gross_paise - l.net_paise)], bold: true, rule: true },
+      ...rows.map((x) => ({ cells: [x.cells[0], x.cells[1], x.cells[2], x.cells[3] ? `   ${x.cells[3]}` : "", x.cells[4]] })),
+      { cells: ["Gross salary", "", amt(l.gross_paise), "   Total deductions", amt(l.gross_paise - l.net_paise)], bold: true, rule: true },
     ], 10);
     totals(pen, [{ label: "Net salary", value: money(l.net_paise), strong: true }]);
     inWords(pen, l.net_paise);
@@ -966,5 +997,5 @@ export function renderPayslipPdf(l: PayLine & { month: string; employee_code: st
     ]);
     signOff(pen, org);
     return { footer: `Payslip: ${l.employee_name}, ${monthLabel(l.month)}`, stamp: null };
-  });
+  }, "portrait", password);
 }

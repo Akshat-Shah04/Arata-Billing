@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, downloadFile, openPdf } from "../api";
 import { useAuth } from "../auth";
@@ -6,13 +6,17 @@ import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
 import PaymentDetails, { hasPaymentDetails } from "../components/PaymentDetails";
+import RepeatSheet from "../components/RepeatSheet";
+import RepeatTag from "../components/RepeatTag";
 import Sheet from "../components/Sheet";
 import StatusBadge from "../components/StatusBadge";
 import { useLoad, useLogoUrl } from "../hooks";
+import { billTitle, gstFacts, gstLines } from "../gst";
+import { named } from "../people";
 import { amountInWords } from "../words";
 import YearInput, { YEAR_HINT, YearList } from "../components/YearInput";
 import { calculateTotals, formatDate, formatRupees, fyLabel, paiseToInput, rupeesToPaise, todayISO } from "../money";
-import type { Bill, Discount, HistoryEntry, Payment, PaymentMethod, Receipt, Settings } from "../types";
+import type { Bill, Discount, HistoryEntry, Payment, PaymentMethod, Receipt, SettledBy, Settings } from "../types";
 
 export const METHODS: [PaymentMethod, string][] = [
   ["upi", "UPI"],
@@ -22,9 +26,9 @@ export const METHODS: [PaymentMethod, string][] = [
   ["card", "Card"],
   ["other", "Other"],
 ];
-const methodLabel = (m: PaymentMethod) => METHODS.find(([v]) => v === m)?.[1].replace(/ \(.*\)$/, "") ?? m;
+const methodLabel = (m: SettledBy) => m === "tds" ? "TDS deducted by client" : m === "advance" ? "Advance used" : METHODS.find(([v]) => v === m)?.[1].replace(/ \(.*\)$/, "") ?? m;
 
-type SheetName = null | "payment" | "credit" | "cancel" | "void" | "whatsapp" | "discount" | "void-discount" | "receipt";
+type SheetName = null | "payment" | "credit" | "cancel" | "void" | "whatsapp" | "discount" | "void-discount" | "receipt" | "repeat" | "advance";
 
 /** A phone number as WhatsApp wants it: country code + number, digits only. */
 export function whatsappNumber(phone: string | null, countryCode: string): string {
@@ -32,6 +36,14 @@ export function whatsappNumber(phone: string | null, countryCode: string): strin
   if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
   if (d.length === 10) d = `${countryCode || "91"}${d}`;
   return d.length >= 8 ? d : "";
+}
+
+/** The same day next month after a bill's date, or today when that has passed. */
+function nextMonth(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const next = new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
+  return next < todayISO() ? todayISO() : next;
 }
 
 export default function BillView() {
@@ -67,6 +79,27 @@ export default function BillView() {
     setNotice(message);
   }
 
+  async function useAdvance() {
+    setActionError("");
+    try {
+      await api(`/advances/use`, { method: "POST", body: { bill_id: b.id, amount_paise: Math.min(b.client_advance_paise, b.balance_paise) } });
+      done("Advance used on this bill.");
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
+  }
+
+  async function freshen() {
+    if (!window.confirm("Put the client's present name, address, PAN and GSTIN on this bill?\n\nDo this only when the bill was wrong. If the client moved later, leave it as it is. The change is written in the history.")) return;
+    setActionError("");
+    try {
+      await api(`/bills/${b.id}/client-details`, { method: "POST" });
+      done("The bill has the client's present details now.");
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
+  }
+
   async function pdf(path: string) {
     setActionError("");
     try {
@@ -78,32 +111,30 @@ export default function BillView() {
 
   return (
     <>
-      <Link to="/bills" className="back no-print">
-        <Icon name="chevronLeft" />
-        Bills
-      </Link>
       <div className="no-print">
         <PageHeader
           title={`Bill ${b.bill_no}`}
           subtitle={
             <span className="row" style={{ gap: "0.5rem" }}>
               <StatusBadge bill={b} />
+              <RepeatTag on={!!b.repeat_id} />
+              {b.is_opening && <span className="badge neutral">Opening balance</span>}
               <span>
-                {b.client_name} · {formatDate(b.bill_date)}
+                {named(b)}, {formatDate(b.bill_date)}
               </span>
             </span>
           }
         >
-          <button onClick={() => window.print()}>
+          <button aria-label="Print" onClick={() => window.print()}>
             <Icon name="print" />
             <span className="btn-label-sm">Print</span>
           </button>
-          <button onClick={() => pdf(`/bills/${b.id}/pdf?inline=1`)}>
+          <button aria-label="PDF" onClick={() => pdf(`/bills/${b.id}/pdf?inline=1`)}>
             <Icon name="pdf" />
             <span className="btn-label-sm">PDF</span>
           </button>
           {!cancelled && (
-            <Link to={`/bills/${b.id}/edit`} className="btn">
+            <Link to={`/bills/${b.id}/edit`} aria-label="Edit" className="btn">
               <Icon name="edit" />
               <span className="btn-label-sm">Edit</span>
             </Link>
@@ -111,6 +142,12 @@ export default function BillView() {
         </PageHeader>
         {notice && <Message kind="notice">{notice}</Message>}
         {actionError && <Message kind="error">{actionError}</Message>}
+        {b.client_changed && !cancelled && (
+          <Message kind="info">
+            The details of {named(b)} were changed after this bill was made. The bill keeps what it was made with.{" "}
+            <button className="link" onClick={freshen}>Put the present details on it</button>
+          </Message>
+        )}
       </div>
 
       <div className="bill-layout">
@@ -127,12 +164,13 @@ export default function BillView() {
                 {[[org.org_mobile, org.org_mobile2].filter(Boolean).length > 0 && `Mobile: ${[org.org_mobile, org.org_mobile2].filter(Boolean).join(", ")}`, org.org_email && `Email: ${org.org_email}`, org.org_gstin && `GSTIN: ${org.org_gstin}`].filter(Boolean).join("   ·   ")}
               </div>
             )}
+            {org?.org_registration && <div className="small">{org.org_registration}</div>}
           </header>
 
           <div className="party">
             <div className="party-to">
               <div className="doc-label">To</div>
-              <strong className="party-name">{b.client_name}</strong>
+              <strong className="party-name">{b.bill_to || named(b)}</strong>
               {b.client_address && <div className="pre">{b.client_address}</div>}
               {b.client_city && <div>{b.client_city}</div>}
               {(b.client_pan || b.client_gstin) && (
@@ -142,7 +180,7 @@ export default function BillView() {
             </div>
             <div>
               <div className="invoice-box">
-                <div className="invoice-title">Professional Invoice</div>
+                <div className="invoice-title">{{ "OPENING BALANCE": "Opening Balance", "TAX INVOICE": "Tax Invoice", "PROFESSIONAL INVOICE": "Professional Invoice" }[billTitle(b)]}</div>
                 <dl>
                   <dt>Bill No.</dt>
                   <dd>{b.bill_no}</dd>
@@ -154,6 +192,7 @@ export default function BillView() {
                       <dd>{b.client_file_no}</dd>
                     </>
                   )}
+                  {org && gstFacts(b, org).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
                 </dl>
               </div>
               {cancelled && <div className="stamp">Cancelled</div>}
@@ -232,12 +271,7 @@ export default function BillView() {
                 <span>{formatRupees(b.subtotal_paise)}</span>
               </div>
             )}
-            {b.gst_rate_percent > 0 && (
-              <div>
-                <span>GST @ {b.gst_rate_percent}% (on fees)</span>
-                <span>{formatRupees(b.gst_paise)}</span>
-              </div>
-            )}
+            {org && gstLines(b, org).map((g) => <div key={g.label}><span>{g.label}</span><span>{formatRupees(g.paise)}</span></div>)}
             {b.reimbursement_paise > 0 && (
               <div>
                 <span>Paid on your behalf</span>
@@ -265,12 +299,12 @@ export default function BillView() {
             </div>
           )}
 
-          {!cancelled && <PaymentDetails org={org} />}
+          {!cancelled && <PaymentDetails org={org} paise={b.balance_paise} note={`Bill ${b.bill_no}`} />}
           {!cancelled && admin && org && !hasPaymentDetails(org) && (
             <div className="no-print" style={{ marginTop: "1.25rem" }}>
               <Message kind="warn">
                 No payment details are printed on this bill because none are set. Add your bank account and UPI ID in{" "}
-                <Link to="/settings">Settings → Payment details</Link>; they then appear on every bill and PDF.
+                <Link to="/settings?open=payment">Settings, Payment details</Link>; they then appear on every bill and PDF.
               </Message>
             </div>
           )}
@@ -343,6 +377,12 @@ export default function BillView() {
                   <dt className="total">Balance</dt>
                   <dd className="total">{formatRupees(Math.max(b.balance_paise, 0))}</dd>
                 </dl>
+                {open && b.client_advance_paise > 0 && (
+                  <div className="info-box" style={{ display: "block", marginTop: "0.85rem", marginBottom: 0 }}>
+                    {named(b)} has {formatRupees(b.client_advance_paise)} of advance not used yet.{" "}
+                    <button className="link" onClick={useAdvance}>Use {formatRupees(Math.min(b.client_advance_paise, b.balance_paise))} on this bill</button>
+                  </div>
+                )}
                 <div className="action-grid" style={{ marginTop: "1rem" }}>
                   {open && (
                     <button className="primary wide" onClick={() => setSheet("payment")}>
@@ -366,6 +406,9 @@ export default function BillView() {
                     Client won't pay the rest? Settle the bill…
                   </button>
                 )}
+                <button className="link" style={{ marginTop: "0.75rem", display: "block" }} onClick={() => setSheet("repeat")}>
+                  Repeat this bill…
+                </button>
                 {/* Cancelling is only for a bill with nothing recorded against it; otherwise a credit note is the way. */}
                 {admin && !b.amounts_locked && (
                   <button className="link danger" style={{ marginTop: "0.75rem" }} onClick={() => setSheet("cancel")}>
@@ -398,14 +441,14 @@ export default function BillView() {
                         {formatDate(p.paid_on)}
                         {p.reference && ` · ${p.reference}`} · by {p.created_by_name}
                       </div>
-                      <div className="meta">Receipt {p.receipt_no}</div>
+                      <div className="meta">{p.method === "tds" || p.method === "advance" ? p.receipt_no : `Receipt ${p.receipt_no}`}</div>
                       {p.notes && <div className="meta">{p.notes}</div>}
                       {p.voided_at && (
                         <div className="meta">
                           Voided by {p.voided_by_name}: {p.void_reason}
                         </div>
                       )}
-                      <button
+                      {p.method !== "tds" && p.method !== "advance" && <button
                         className="link"
                         style={{ marginLeft: "-0.35rem" }}
                         onClick={() => {
@@ -415,7 +458,7 @@ export default function BillView() {
                         }}
                       >
                         {p.voided_at ? "Void receipt (PDF)" : "Receipt…"}
-                      </button>
+                      </button>}
                       {admin && !p.voided_at && (
                         <button
                           className="link danger"
@@ -529,6 +572,12 @@ export default function BillView() {
         </aside>
       </div>
 
+      <RepeatSheet
+        open={sheet === "repeat"}
+        start={{ client_id: b.client_id, client_name: named(b), notes: b.notes, next_on: nextMonth(b.bill_date), items: b.items.map((i) => ({ service_id: i.service_id, description: i.description, details: i.details, quantity: i.quantity, unit_price_paise: i.unit_price_paise, kind: i.kind, years_back: i.fy_start !== null && i.fy_start < b.fy_start ? 1 : 0 })) }}
+        onClose={() => setSheet(null)}
+        onDone={(r) => done(`Repeat bill saved. The next one is on ${formatDate(r.next_on)}.`)}
+      />
       <PaymentSheet
         open={sheet === "payment"}
         bill={b}
@@ -634,6 +683,7 @@ function SettleChoice({ bill, amount, value, onChange }: { bill: Bill; amount: n
 
 function PaymentSheet({ open, bill, onClose, onDone }: { open: boolean; bill: Bill; onClose: () => void; onDone: (b: Bill) => void }) {
   const [amount, setAmount] = useState("");
+  const [tds, setTds] = useState("");
   const [paidOn, setPaidOn] = useState(todayISO());
   const [method, setMethod] = useState<PaymentMethod>("upi");
   const [reference, setReference] = useState("");
@@ -651,6 +701,7 @@ function PaymentSheet({ open, bill, onClose, onDone }: { open: boolean; bill: Bi
     setLastOpen(open);
     if (open) {
       setAmount(paiseToInput(Math.max(bill.balance_paise, 0)));
+      setTds("");
       setPaidOn(todayISO());
       setReference("");
       setNotes("");
@@ -662,13 +713,23 @@ function PaymentSheet({ open, bill, onClose, onDone }: { open: boolean; bill: Bi
   }
 
   const paise = rupeesToPaise(amount);
-  const short = paise !== null && paise > 0 && paise < bill.balance_paise ? bill.balance_paise - paise : 0;
+  const tdsPaise = tds.trim() === "" ? 0 : rupeesToPaise(tds);
+  const settled = (paise ?? 0) + (tdsPaise ?? 0);
+  const short = settled > 0 && settled < bill.balance_paise ? bill.balance_paise - settled : 0;
+  // Tax is deducted on the fees, not on GST or on amounts paid for the client. Whole rupees.
+  const tenPercent = Math.min(Math.round(bill.subtotal_paise / 1000) * 100, bill.balance_paise);
+  function setTax(text: string) {
+    setTds(text);
+    const t = text.trim() === "" ? 0 : rupeesToPaise(text);
+    if (t !== null && t <= bill.balance_paise) setAmount(paiseToInput(bill.balance_paise - t));
+  }
   async function submit() {
-    if (paise === null || paise <= 0) return setError("Enter the amount received, for example 2500 or 2500.50");
+    if (tdsPaise === null) return setError("Enter the TDS as an amount, for example 1000");
+    if (paise === null || settled <= 0) return setError("Enter the amount received, for example 2500 or 2500.50");
     setBusy(true);
     setError("");
     try {
-      onDone(await api<Bill>(`/bills/${bill.id}/payments`, { method: "POST", body: { amount_paise: paise, paid_on: paidOn, method, reference, notes, settle_rest: short > 0 && settleRest, settle_as: settleAs, discount_reason: discountReason } }));
+      onDone(await api<Bill>(`/bills/${bill.id}/payments`, { method: "POST", body: { amount_paise: paise, tds_paise: tdsPaise, paid_on: paidOn, method, reference, notes, settle_rest: short > 0 && settleRest, settle_as: settleAs, discount_reason: discountReason } }));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -708,6 +769,18 @@ function PaymentSheet({ open, bill, onClose, onDone }: { open: boolean; bill: Bi
           <label htmlFor="p-ref">Reference (optional)</label>
           <input id="p-ref" maxLength={100} placeholder={method === "cheque" ? "Cheque number" : method === "cash" ? "Receipt number" : "UTR / transaction ID"} value={reference} onChange={(e) => setReference(e.target.value)} />
         </div>
+      </div>
+      <div className="field" style={{ marginTop: "0.85rem" }}>
+        <label htmlFor="p-tds">TDS deducted by the client (₹, optional)</label>
+        <div className="row">
+          <input id="p-tds" inputMode="decimal" maxLength={15} style={{ maxWidth: "11rem" }} value={tds} onChange={(e) => setTax(e.target.value)} />
+          {bill.subtotal_paise > 0 && (
+            <button type="button" onClick={() => setTax(paiseToInput(tenPercent))}>
+              10% of fees: {formatRupees(tenPercent)}
+            </button>
+          )}
+        </div>
+        <div className="hint">{tdsPaise ? `${formatRupees(paise ?? 0)} received + ${formatRupees(tdsPaise)} TDS = ${formatRupees(settled)} settled. It is listed under Reports for matching with 26AS.` : "The bill counts it as paid, so the client is not reminded for it."}</div>
       </div>
       {short > 0 && (
         <div className="info-box" style={{ display: "block", marginTop: "0.85rem", marginBottom: 0 }}>

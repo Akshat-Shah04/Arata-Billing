@@ -1,21 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth, type AppInfo } from "../auth";
 import type { SetupState } from "../pages/Setup";
-import BrandMark from "./BrandMark";
-import type { Dues } from "./DuesAlert";
+import ComputerAlert from "./ComputerAlert";
 import Icon, { type IconName } from "./Icon";
 import Message from "./Message";
-import ThemeToggle from "./ThemeToggle";
+import { useLoad } from "../hooks";
+import { above, useScrollPlace, useTrail } from "../trail";
+import FirmLogo from "./FirmLogo";
+import Caught from "./Caught";
+import Glide from "./Glide";
+import { Avatar } from "./Rows";
+import TopBar from "./TopBar";
 
-const initials = (name = "") =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
+/** One client with a bill past its due date. */
+export interface Dues { today: string; clients: { client_id: number; client_name: string; overdue_paise: number }[] }
 
 /**
  * Clients with a bill past its due date, for the count in the menu and the alert on the main page. Loaded again on every
@@ -85,74 +85,67 @@ function useSetup(admin: boolean) {
   return { setup, setSetup };
 }
 
+/** What waits in each part, for the small numbers in the menu. */
+interface Waiting { late: number; notes_open: number; visits_waiting: number }
+function useWaiting(): Waiting | null {
+  const { pathname } = useLocation();
+  return useLoad(() => api<Waiting>("/work/alerts"), `waiting-${pathname}`, true).data;
+}
+
+type Item = [path: string, label: string, icon: IconName, count?: number, late?: boolean];
 export default function Layout() {
   const updated = useUpdated();
   const dues = useDues();
-  const overdue = dues?.clients.length ?? 0;
+  const waiting = useWaiting();
   const { app, user, logout } = useAuth();
   const { pathname } = useLocation();
   const { setup, setSetup } = useSetup(user?.role === "admin");
+  useTrail();
+  useScrollPlace();
   const todo = setup?.items.filter((i) => i.required && (i.state === "missing" || i.state === "problem")) ?? [];
-  const links: [string, string, IconName][] = [
-    ["/bills", "Bills", "bills"],
-    ["/clients", "Clients", "clients"],
-    ["/reminders", "Reminders", "bell"],
-    ["/services", "Services", "services"],
+  const admin = user?.role === "admin";
+  const groups: [string, (Item | false)[]][] = [
+    ["Every day", [["/status", "Status", "status", waiting?.visits_waiting], ["/clients", "Clients", "clients"], ["/work", "Work", "work", waiting?.late, true], ["/office", "Office", "office", waiting?.notes_open]]],
+    ["Money", [["/bills", "Bills", "bills"], ["/reminders", "Reminders", "bell", dues?.clients.length, true], ["/services", "Services", "services"], admin && ["/accounts", "Accounts", "accounts"], admin && ["/reports", "Reports", "report"]]],
+    ["Staff", [admin && app.payroll && ["/payroll", "Payroll", "payroll"], admin && !app.single_admin && ["/staff", "Staff logins", "staff"]]],
+    ["Software", [admin && ["/settings", "Settings", "settings"]]],
   ];
-  if (user?.role === "admin") {
-    if (app.payroll) links.push(["/payroll", "Payroll", "payroll"]);
-    links.push(["/reports", "Reports", "report"]);
-    if (!app.single_admin) links.push(["/staff", "Staff", "staff"]);
-    links.push(["/settings", "Settings", "settings"]);
-  }
+  // Pages that are opened from another one keep that one marked in the menu.
+  const inside = (to: string) => pathname === to || pathname.startsWith(`${to}/`) || above(pathname) === to;
 
   return (
     <div className="app">
-      {/* Functional layer: translucent sidebar. Account controls sit right under the menu, not at the window's bottom. */}
-      <aside className="sidebar material">
-        <NavLink to="/bills" className="brand">
-          <BrandMark size={30} />
-          <span>
-            {app.name}
-            <small>{app.payroll ? "Billing and payroll" : "Bills, payments and clients"}</small>
-          </span>
-        </NavLink>
-
-        <nav className="nav" aria-label="Main">
-          {links.map(([to, label, icon]) => (
-            <NavLink key={to} to={to}>
-              <Icon name={icon} />
-              {label}
-              {to === "/reminders" && overdue > 0 && (
-                <span className="nav-count" title={`${overdue} ${overdue === 1 ? "client has" : "clients have"} overdue bills`}>
-                  {overdue}
-                </span>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-
+      <aside className="sidebar">
+        <FirmLogo />
+        <div className="scroll">
+          <nav className="nav" aria-label="Main">
+            <Glide chosen="a.active" />
+            {groups.map(([title, items]) => {
+              const list = items.filter((x): x is Item => !!x);
+              return list.length > 0 && (
+                <Fragment key={title}>
+                  <div className="nav-heading">{title}</div>
+                  {list.map(([to, label, icon, count, late]) => (
+                    <Link key={to} to={to} className={inside(to) ? "active" : ""} aria-current={inside(to) ? "page" : undefined}>
+                      <Icon name={icon} />
+                      {label}
+                      {!!count && <span className={`nav-count${late ? " late" : ""}`}>{count}</span>}
+                    </Link>
+                  ))}
+                </Fragment>
+              );
+            })}
+          </nav>
+        </div>
         <div className="account">
-          <div className="account-who">
-            <span className="avatar" aria-hidden="true">
-              {initials(user?.full_name)}
-            </span>
-            <span className="account-name" title={user?.full_name}>
-              {user?.full_name}
-              <small>{user?.role === "admin" ? "Administrator" : user?.role}</small>
-            </span>
-          </div>
-          <div className="account-row">
-            <ThemeToggle />
-            <button className="icon-only" onClick={logout} aria-label="Log out" title="Log out">
-              <Icon name="logout" />
-            </button>
-          </div>
-          <div className="app-version">Version {__APP_VERSION__}</div>
+          <Avatar name={user?.full_name} small />
+          <span className="account-name" title={user?.full_name}>{user?.full_name}<small>Version {__APP_VERSION__}</small></span>
+          <button className="icon-only" style={{ background: "transparent" }} onClick={logout} aria-label="Log out" title="Log out"><Icon name="logout" /></button>
         </div>
       </aside>
       <div className="content">
         <main>
+          <TopBar />
           {updated && (
             <Message kind="warn">
               The software has been updated. Finish what you are typing, then{" "}
@@ -162,14 +155,17 @@ export default function Layout() {
               to use the new version.
             </Message>
           )}
-          {todo.length > 0 && pathname !== "/setup" && (
+          {app.single_admin && admin && <ComputerAlert />}
+          {todo.length > 0 && pathname !== "/setup" && (pathname !== "/status" || !!setup!.problems) && (
             <Message kind={setup!.problems ? "error" : "warn"}>
               <strong>{setup!.problems ? todo.find((i) => i.state === "problem")!.detail : "Setup is not finished."}</strong>{" "}
               {todo.length > (setup!.problems ? 1 : 0) && `Still needed: ${todo.filter((i) => i.state === "missing").map((i) => i.title.toLowerCase()).join(", ")}. `}
               <Link to="/setup">{setup!.problems ? "Fix it now" : "Finish setup"}</Link>
             </Message>
           )}
-          <Outlet context={{ dues, setup, setSetup } satisfies Shell} />
+          <div className="page" key={pathname}>
+            <Caught where={pathname}><Outlet context={{ dues, setup, setSetup } satisfies Shell} /></Caught>
+          </div>
         </main>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import type { Db } from "../db/index.js";
+import { atLogin } from "./vault.js";
 
 /**
  * The way back in when the administrator's password is lost and the emailed link is no help (no email set up, or the
@@ -16,6 +17,7 @@ export async function recoverAdmin(db: Db, userId: number, password: string): Pr
   await db.tx(async (q) => {
     const r = await q.query("UPDATE users SET password_hash = $2, password_changed_at = now() WHERE id = $1 AND role = 'admin' AND is_active", [userId, await bcrypt.hash(password, 10)]);
     if (!r.rowCount) throw new Error("That administrator account was not found.");
+    await atLogin(q, userId, password); // the key for PAN and account numbers inside backups follows the new password
     await q.query("UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", [userId]);
   });
 }

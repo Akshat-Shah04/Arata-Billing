@@ -1,3 +1,4 @@
+import { GSTIN_SHAPE, gstinCheckOk } from "../lib/clientName.js";
 import fs from "node:fs";
 import path from "node:path";
 import express, { Router } from "express";
@@ -9,6 +10,8 @@ import { HttpError } from "../lib/errors.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { optionalText } from "../lib/paging.js";
 import { readShapes, type Picture } from "../lib/picture.js";
+import type { Signature } from "../lib/signature.js";
+import { SEALED_SETTINGS, seal } from "../lib/vault.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 export interface Settings {
@@ -38,6 +41,8 @@ export interface Settings {
   bank_branch: string;
   upi_id: string;
   payment_instructions: string;
+  /** The service code printed on a bill with GST. */
+  sac_code: string;
   gst_enabled: boolean;
   gst_rate_percent: number;
   /** Days from the bill date to the default due date. */
@@ -46,6 +51,8 @@ export interface Settings {
   default_country_code: string;
   /** How bills, receipts and statements look. */
   document_style: DocumentStyle;
+  /** Only while a signed PDF is being drawn (lib/signature.ts). */
+  signature?: Signature;
 }
 
 const TEXT_KEYS = [
@@ -67,9 +74,10 @@ const TEXT_KEYS = [
   "bank_branch",
   "upi_id",
   "payment_instructions",
+  "sac_code",
 ] as const;
 
-const KEPT_WHEN_LEFT_OUT = new Set<string>(["org_tagline", "org_mobile", "org_mobile2", "org_email", "org_registration", "org_state", "signatory_name", "jurisdiction"]);
+const KEPT_WHEN_LEFT_OUT = new Set<string>(["org_tagline", "org_mobile", "org_mobile2", "org_email", "org_registration", "org_state", "signatory_name", "jurisdiction", "sac_code"]);
 
 export async function loadSettings(q: Queryable): Promise<Settings> {
   const { rows } = await q.query<{ key: string; value: string }>("SELECT key, value FROM settings");
@@ -77,6 +85,7 @@ export async function loadSettings(q: Queryable): Promise<Settings> {
   const text = Object.fromEntries(TEXT_KEYS.map((k) => [k, m[k] ?? ""])) as Record<(typeof TEXT_KEYS)[number], string>;
   return {
     ...text,
+    sac_code: m.sac_code ?? "9982", // legal and accounting services
     gst_enabled: m.gst_enabled === "true",
     gst_rate_percent: Number(m.gst_rate_percent ?? 18),
     payment_terms_days: Number(m.payment_terms_days ?? 15),
@@ -142,7 +151,8 @@ const updateSchema = z.object({
   org_mobile2: optionalMobile(),
   org_email: optionalText(150).refine((v) => v === null || /^\S+@\S+\.\S+$/.test(v), "is not valid, for example office@yourfirm.in"),
   org_registration: optionalText(200),
-  org_gstin: optionalText(15).transform((v) => v?.toUpperCase() ?? null),
+  org_gstin: optionalText(15).transform((v) => v?.toUpperCase() ?? null)
+    .refine((v) => v === null || GSTIN_SHAPE.test(v), "must have 15 characters, like 24ABCDE1234F1Z5").refine((v) => v === null || !GSTIN_SHAPE.test(v) || gstinCheckOk(v), "has one wrong character: the last one does not fit the others"),
   org_state: optionalText(60).transform((v) => v?.toUpperCase() ?? null),
   signatory_name: optionalText(100),
   jurisdiction: optionalText(100),
@@ -153,6 +163,7 @@ const updateSchema = z.object({
   bank_branch: optionalText(150),
   upi_id: optionalText(100),
   payment_instructions: optionalText(500),
+  sac_code: optionalText(8).refine((v) => v === null || /^\d{4}(\d{2}){0,2}$/.test(v), "has 4, 6 or 8 digits, like 9982"),
   gst_enabled: z.boolean(),
   gst_rate_percent: z.number().min(0).max(100),
   // Optional: when left out, the current value is kept.
@@ -182,6 +193,8 @@ export function settingsRoutes(db: Db, files: ClientFiles): Router {
   // ...but only an admin can change anything.
   router.put("/", requireAdmin, async (req, res) => {
     const s = updateSchema.parse(req.body);
+    // Only a registered firm may collect GST (section 32 of the CGST Act).
+    if (s.gst_enabled && !s.org_gstin) throw new HttpError(400, "GST can be charged only by a firm registered under GST. Enter the firm's GSTIN first");
     const values: Record<string, string> = {
       // A field left out is cleared, except the fields added in v0.2.1: those are kept, because a screen from an
       // older version (still open in someone's browser) does not send them and must not wipe them.
@@ -198,7 +211,7 @@ export function settingsRoutes(db: Db, files: ClientFiles): Router {
       for (const [key, value] of Object.entries(values)) {
         await q.query(
           "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-          [key, value],
+          [key, SEALED_SETTINGS.has(key) ? seal(value) : value],
         );
       }
     });

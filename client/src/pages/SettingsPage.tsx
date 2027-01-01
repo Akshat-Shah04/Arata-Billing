@@ -1,14 +1,23 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { api, apiUpload } from "../api";
 import { useAuth } from "../auth";
+import BackupTools from "../components/BackupTools";
+import SignatureCard from "../components/SignatureCard";
 import AccountCard from "../components/AccountCard";
 import BrandMark from "../components/BrandMark";
-import Icon from "../components/Icon";
+import Icon, { type IconName } from "../components/Icon";
+import About from "../components/About";
+import { More, Row, Rows, type Tone } from "../components/Rows";
+import Segmented from "../components/Segmented";
+import { ThemeChooser } from "../components/ThemeToggle";
+import { gstinNote } from "../people";
+import { setPref, usePref } from "../prefs";
+import { useThemeChoice } from "../theme";
 import MailSettings from "../components/MailSettings";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
-import { useLogoUrl } from "../hooks";
+import { useLoad, useLogoUrl } from "../hooks";
 import { prepareLogo } from "../logoImage";
 import type { BackupStatus, Settings } from "../types";
 
@@ -35,8 +44,17 @@ interface FilesStatus {
   lastSync: string | null;
 }
 
+/** What is filled in, in a few words, and what is not. */
+const gaps = (list: [string, unknown][]) => { const g = list.filter(([, v]) => !v).map(([k]) => k); return g.length ? `Still missing: ${g.join(", ")}` : ""; };
+const LOOKS = { letterhead: "Your letterhead", royal: "Royal blue on ivory", classic: "Black on white" };
+type Part = "firm" | "billing" | "payment" | "signature" | "visits" | "email" | "backups" | "folders" | "login" | "look" | "about";
+const PART_NAMES: Record<Part, string> = { firm: "Firm", billing: "Billing", payment: "Payment details", signature: "Signature", visits: "People who come in", email: "Email", backups: "Backups", folders: "Client folders", login: "Your login", look: "How it looks", about: "Version, licence and terms" };
+
 export default function SettingsPage() {
   const { setMark } = useAuth();
+  const [params] = useSearchParams();
+  const asked = params.get("open");
+  const part = asked && asked in PART_NAMES ? (asked as Part) : null;
   const [form, setForm] = useState<Settings | null>(null);
   const [rate, setRate] = useState("18");
   const [terms, setTerms] = useState("15");
@@ -87,7 +105,8 @@ export default function SettingsPage() {
     try {
       const s = await apiUpload<Settings>("/settings/logo", await prepareLogo(file));
       setForm((f) => (f ? { ...f, has_logo: s.has_logo, logo_built_in: s.logo_built_in, logo_version: s.logo_version } : f));
-      setLogoMsg("Logo saved. It now appears on every bill.");
+      setLogoMsg("Logo saved. It is in the menu and on every bill.");
+      window.dispatchEvent(new Event("firm-changed"));
     } catch (err) {
       setLogoError((err as Error).message);
     } finally {
@@ -124,6 +143,7 @@ export default function SettingsPage() {
       const s = await api<Settings>("/settings/logo", { method: "DELETE" });
       setForm((f) => (f ? { ...f, has_logo: s.has_logo, logo_built_in: s.logo_built_in, logo_version: s.logo_version } : f));
       setLogoMsg("Logo removed.");
+      window.dispatchEvent(new Event("firm-changed"));
     } catch (err) {
       setLogoError((err as Error).message);
     } finally {
@@ -197,6 +217,7 @@ export default function SettingsPage() {
       const s = await api<Settings>("/settings", { method: "PUT", body: { ...form, gst_rate_percent, payment_terms_days } });
       setForm(s);
       setSaved(true);
+      window.dispatchEvent(new Event("firm-changed"));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -204,24 +225,26 @@ export default function SettingsPage() {
     }
   }
 
+  const gstin = gstinNote(form?.org_gstin ?? "", "");
+  const mail = useLoad(() => api<{ configured: boolean; smtp_from: string }>("/settings/mail"), `mail|${part}`);
+  const sign = useLoad(() => api<{ stored: boolean; readable: boolean; where: string[] }>("/signature"), `sign|${part}`);
+  const hours = useLoad(() => api<{ hours: { from: number; till: number; check_days: number }; hours_text: string }>("/visits"), `hours|${part}`);
+  const computers = useLoad(() => api<{ items?: unknown[]; computers?: unknown[] }>("/office/computers"), "computers");
+  const me = useLoad(() => api<{ username: string; email: string | null }>("/auth/account"), `me|${part}`);
+  const update = useLoad(() => api<{ newer: boolean; latest: string | null; current: string }>("/update"), "update");
+  const theme = useThemeChoice(), cursor = usePref("cursor"), lines = usePref("lines");
+  useEffect(() => { setSaved(false); setError(""); setLogoMsg(""); setLogoError(""); setBackupMsg(""); setBackupError(""); }, [part]);
+
   if (!form) return error ? <Message kind="error">{error}</Message> : <p className="muted">Loading…</p>;
+  const notices = <>{error && <Message kind="error">{error}</Message>}{saved && <Message kind="notice">Saved.</Message>}</>;
+  const saveButton = <button className="primary" disabled={saving || !!gstin?.bad}>{saving ? "Saving…" : "Save"}</button>;
 
-  return (
-    <>
+  if (part === "firm" || part === "billing" || part === "payment")
+    return (
       <form onSubmit={save}>
-        <PageHeader title="Settings" subtitle="Your firm's details, what prints on bills, and backups.">
-          <Link to="/setup" className="btn">
-            <Icon name="check" />
-            Setup check
-          </Link>
-          <button className="primary" disabled={saving}>
-            {saving ? "Saving…" : "Save changes"}
-          </button>
-        </PageHeader>
-        {error && <Message kind="error">{error}</Message>}
-        {saved && <Message kind="notice">Settings saved.</Message>}
-
-        <div className="section-label">Firm</div>
+        <PageHeader title={PART_NAMES[part]} subtitle={{ firm: "Printed on bills, receipts and payslips.", billing: "How new bills are made.", payment: "How clients pay you. Printed on bills and written in reminders." }[part]}>{saveButton}</PageHeader>
+        {notices}
+        {part === "firm" && (<>
         <div className="card">
           <div className="grid two">
             <div className="field">
@@ -230,7 +253,8 @@ export default function SettingsPage() {
             </div>
             <div className="field">
               <label htmlFor="o-gstin">Firm GSTIN</label>
-              <input id="o-gstin" maxLength={15} style={{ textTransform: "uppercase" }} value={form.org_gstin} onChange={(e) => setForm({ ...form, org_gstin: e.target.value.toUpperCase() })} />
+              <input id="o-gstin" maxLength={15} style={{ textTransform: "uppercase" }} value={form.org_gstin} onChange={(e) => setForm({ ...form, org_gstin: e.target.value.toUpperCase() })} aria-invalid={gstin?.bad || undefined} />
+              {gstin && <div className="hint" style={{ color: gstin.bad ? "var(--danger)" : undefined }}>{gstin.text}</div>}
             </div>
           </div>
           <div className="field" style={{ marginTop: ".85rem" }}>
@@ -238,8 +262,8 @@ export default function SettingsPage() {
             <input id="o-tagline" maxLength={150} placeholder="e.g. Tax Consultants" value={form.org_tagline} onChange={(e) => setForm({ ...form, org_tagline: e.target.value })} />
           </div>
           <div className="field" style={{ marginTop: ".85rem" }}>
-            <label htmlFor="o-addr">Address</label>
-            <textarea id="o-addr" rows={3} maxLength={300} value={form.org_address} onChange={(e) => setForm({ ...form, org_address: e.target.value })} />
+            <label htmlFor="o-addr">Address, printed line by line</label>
+            <textarea id="o-addr" className="address" rows={3} placeholder={"Office number and building\nRoad and area\nCity and PIN code"} maxLength={300} value={form.org_address} onChange={(e) => setForm({ ...form, org_address: e.target.value })} />
           </div>
           <div className="grid two" style={{ marginTop: ".85rem" }}>
             <div className="field">
@@ -320,7 +344,8 @@ export default function SettingsPage() {
         </div>
         <p className="section-foot">All of these are printed on every bill and PDF. The logo is saved as soon as you choose it. PNG or JPEG (WebP is converted). Large images are shrunk automatically.</p>
 
-        <div className="section-label">Billing</div>
+        </>)}
+        {part === "billing" && (<>
         <div className="card">
           <div className="grid">
             <div className="field">
@@ -344,18 +369,28 @@ export default function SettingsPage() {
           </div>
           <div style={{ marginTop: "1.1rem", paddingTop: "1rem", borderTop: "0.5px solid var(--separator)" }}>
             <label className="check">
-              <input type="checkbox" checked={form.gst_enabled} onChange={(e) => setForm({ ...form, gst_enabled: e.target.checked })} />
+              <input type="checkbox" checked={form.gst_enabled} disabled={!form.gst_enabled && !form.org_gstin} onChange={(e) => setForm({ ...form, gst_enabled: e.target.checked })} />
               Charge GST on new bills
             </label>
-            <div className="field" style={{ marginTop: ".75rem", maxWidth: 200 }}>
-              <label htmlFor="o-rate">GST rate (%)</label>
-              <input id="o-rate" inputMode="decimal" disabled={!form.gst_enabled} value={rate} onChange={(e) => setRate(e.target.value)} />
+            {!form.org_gstin && <div className="hint">Only a firm registered under GST may charge it. Enter the firm&apos;s GSTIN under Firm first.</div>}
+            <div className="grid" style={{ marginTop: ".75rem", maxWidth: 440 }}>
+              <div className="field">
+                <label htmlFor="o-rate">GST rate (%)</label>
+                <input id="o-rate" inputMode="decimal" disabled={!form.gst_enabled} value={rate} onChange={(e) => setRate(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="o-sac">Service code (SAC)</label>
+                <input id="o-sac" inputMode="numeric" maxLength={8} disabled={!form.gst_enabled} value={form.sac_code} onChange={(e) => setForm({ ...form, sac_code: e.target.value.replace(/\D/g, "") })} />
+                <div className="hint">9982 is legal and accounting services.</div>
+              </div>
             </div>
+            {form.gst_enabled && <div className="hint">Bills with GST are headed Tax Invoice and show CGST and SGST, or IGST when the client&apos;s GSTIN is of another state. A client without a GSTIN is taken as being in your state. E-invoices with an IRN are not made here.</div>}
           </div>
         </div>
         <p className="section-foot">Changes apply to bills created after you save. Existing bills keep their own GST rate and due date.</p>
 
-        <div className="section-label">Payment details printed on bills</div>
+        </>)}
+        {part === "payment" && (<>
         <div className="card">
           <div className="grid">
             {PAYMENT_FIELDS.map(([key, label]) => (
@@ -378,15 +413,21 @@ export default function SettingsPage() {
           </div>
         </div>
         <p className="section-foot">Anything left empty is not printed. If everything is empty, bills show no payment section.</p>
+        </>)}
       </form>
-
-      <AccountCard />
-      <MailSettings />
-
-      {backup && (
-        <>
-          <div className="section-label">Backups</div>
-          <div className="card">
+    );
+  if (part)
+    return (
+      <>
+        <PageHeader title={PART_NAMES[part]} subtitle={{ signature: "Drawn into PDFs only, behind your login password.", visits: "For clients who come without an appointment.", email: "For receipts, reminders and a forgotten password.", backups: "A copy every day by itself. The 14 newest are kept in each place.", folders: "Each client's details and bills, in folders you can open without this software.", login: "Your name, email and password.", look: "Kept on this computer. Others choose their own.", about: "What this software is, and what it can and can't be used for." }[part]} />
+        {part === "signature" && <SignatureCard />}
+        {part === "login" && <AccountCard />}
+        {part === "email" && <MailSettings />}
+        {part === "visits" && hours.data && <Hours start={hours.data.hours} onSaved={hours.reload} />}
+        {part === "look" && <Look />}
+        {part === "about" && <About />}
+        {part === "backups" && backup && (<>
+<div className="card">
             {backup.enabled ? (
               <>
                 <dl className="facts" style={{ marginBottom: "1rem" }}>
@@ -425,6 +466,7 @@ export default function SettingsPage() {
                   <Icon name="backup" />
                   {backupBusy === "run" || backup.running ? "Backing up…" : "Back up now"}
                 </button>
+                {backup.canBackUpDatabase && <BackupTools status={backup} onStatus={setBackup} />}
               </>
             ) : (
               <p className="muted" style={{ margin: 0 }}>
@@ -433,12 +475,8 @@ export default function SettingsPage() {
             )}
           </div>
           <p className="section-foot">A backup runs every day automatically. The 14 most recent are kept in each place.</p>
-        </>
-      )}
-
-      {files && (
-        <>
-          <div className="section-label">Client folders</div>
+        </>)}
+        {part === "folders" && files && (<>
           <div className="card">
             {files.enabled ? (
               <>
@@ -466,8 +504,85 @@ export default function SettingsPage() {
               </p>
             )}
           </div>
-        </>
-      )}
+        </>)}
+      </>
+    );
+  const tone = (gap: string): [Tone, string] => (gap ? ["warn", "Look at it"] : ["ok", "Ready"]);
+  const firmGap = gaps([["address", form.org_address.trim()], ["mobile", form.org_mobile], ["logo", form.has_logo]]);
+  const payGap = form.upi_id || form.bank_account_number ? "" : "Still missing: UPI or a bank account";
+  const signGap = sign.data && !sign.data.stored ? "Still missing: a signature. PDFs are signed by hand" : sign.data && !sign.data.readable ? "Saved on another computer. Upload it again" : "";
+  const backGap = backup?.enabled && !backup.copyDir ? "Still missing: a second copy on another disk" : (backup?.lastError ?? "");
+  const line = (icon: IconName, a: string, b: string, [t, d]: [Tone, string], to: string) => <Row icon={icon} a={a} b={b} tone={t} d={d} to={to} />;
+  const count = (computers.data?.items ?? computers.data?.computers ?? []).length;
+  return (
+    <>
+      <PageHeader title="Settings" subtitle="Press a line to open it." />
+      <div className="cols">
+        <div>
+          <Rows title="Firm and bills" dw="150px">
+            {line("firm", "Firm", firmGap || [form.org_name, form.org_tagline].filter(Boolean).join(", "), form.org_name ? tone(firmGap) : ["danger", "Fill this in"], "/settings?open=firm")}
+            {line("sheet", "Billing", `Due ${form.payment_terms_days} days after the bill, ${form.gst_enabled ? `GST ${form.gst_rate_percent}%` : "no GST"}, ${LOOKS[form.document_style].toLowerCase()}`, ["ok", "Ready"], "/settings?open=billing")}
+            {line("qr", "Payment details", payGap || [form.upi_id && `UPI ${form.upi_id}`, form.bank_name && `${form.bank_name}, ending ${form.bank_account_number.slice(-4)}`].filter(Boolean).join(", "), tone(payGap), "/settings?open=payment")}
+            {line("pencil", "Signature", signGap || `On ${sign.data?.where.length ?? 0} kinds of documents`, tone(signGap), "/settings?open=signature")}
+          </Rows>
+          <Rows title="Office and data" dw="150px">
+            {line("door", "People who come in", hours.data ? `Longer work is kept for ${hours.data.hours_text}. Check looks ${hours.data.hours.check_days} days ahead` : "", ["ok", "Ready"], "/settings?open=visits")}
+            {line("mail", "Email", mail.data?.configured ? `Sends from ${mail.data.smtp_from}` : "Still missing: your mail server", mail.data?.configured ? ["ok", "Ready"] : ["warn", "Not set up"], "/settings?open=email")}
+            {backup && line("copy", "Backups", backGap || `Last one ${when(backup.lastRunAt)}${backup.locked ? ", locked with a password" : ""}`, tone(backGap), "/settings?open=backups")}
+            {files && line("folder", "Client folders", files.lastError ? files.lastError : files.enabled ? (files.dir ?? "") : "Switched off", files.lastError ? ["danger", "Look at it"] : ["ok", "Ready"], "/settings?open=folders")}
+            {line("screen", "Computers", count ? `${count} ${count === 1 ? "computer" : "computers"} connected` : "Only this one", ["ok", "Ready"], "/office?tab=computers")}
+            {line("lock", "Your login", [me.data?.username, me.data?.email || "no email for a forgotten password"].filter(Boolean).join(", "), me.data && !me.data.email ? ["warn", "Look at it"] : ["ok", "Ready"], "/settings?open=login")}
+          </Rows>
+          <Rows title="How it looks" side="On this computer" dw="150px">
+            {line("half", "Light or dark", { light: "Pearl and navy", dark: "Black with blue light", system: "As this computer is set" }[theme], ["neutral", { light: "Light", dark: "Dark", system: "As computer" }[theme]], "/settings?open=look")}
+            {line("arrow", "Light at the mouse", "A small ring that shows where the mouse is", ["neutral", cursor ? "On" : "Off"], "/settings?open=look")}
+            {line("waves", "Moving lines", "Three faint lines behind the pages", ["neutral", lines ? "On" : "Off"], "/settings?open=look")}
+          </Rows>
+        </div>
+        <div className="side">
+          <More items={[
+            { icon: "tick", text: "Setup, step by step", to: "/setup" },
+            { icon: "clock", text: "Everything that was changed", to: "/activity" },
+            { icon: "copy", text: backupBusy === "run" ? "Backing up…" : "Back up now", onClick: () => void runBackup() },
+            { icon: "shield", text: "Is a document really ours?", to: "/settings?open=signature" },
+            { icon: "again", text: update.data?.newer ? `Version ${update.data.latest} is out` : `Version ${__APP_VERSION__}`, to: "/settings?open=about" },
+            { icon: "book", text: "Licence and terms", to: "/settings?open=about" },
+          ]} />
+          {backupMsg && <Message kind="notice">{backupMsg}</Message>}
+          {backupError && <Message kind="error">{backupError}</Message>}
+        </div>
+      </div>
     </>
+  );
+}
+
+const clock = (h: number) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
+function Hours({ start, onSaved }: { start: { from: number; till: number; check_days: number }; onSaved: () => void }) {
+  const [f, setF] = useState(start);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState("");
+  const list = Array.from({ length: 17 }, (_x, i) => i + 6);
+  const save = () => { setMsg(""); setError(""); api("/visits/hours", { method: "PUT", body: f }).then(() => { setMsg("Saved."); onSaved(); }).catch((e: Error) => setError(e.message)); };
+  return (
+    <div className="card">
+      {error && <Message kind="error">{error}</Message>}{msg && <Message kind="notice">{msg}</Message>}
+      <p>Short things, such as giving papers, paying or signing, are done at once. Longer work is kept for these hours every day, so that the work already promised to others goes on and nobody is sent away.</p>
+      <div className="grid">
+        <div className="field"><label htmlFor="h-from">From</label><select id="h-from" value={f.from} onChange={(e) => setF({ ...f, from: Number(e.target.value) })}>{list.slice(0, -1).map((h) => <option key={h} value={h}>{clock(h)}</option>)}</select></div>
+        <div className="field"><label htmlFor="h-till">Until</label><select id="h-till" value={f.till} onChange={(e) => setF({ ...f, till: Number(e.target.value) })}>{list.slice(1).map((h) => <option key={h} value={h}>{clock(h)}</option>)}</select></div>
+        <div className="field"><label htmlFor="h-days">Check on Status looks ahead (days)</label><input id="h-days" type="number" min={1} max={60} value={f.check_days} onChange={(e) => setF({ ...f, check_days: Number(e.target.value) })} /></div>
+      </div>
+      <button type="button" className="primary" style={{ marginTop: "1.1rem" }} disabled={f.till <= f.from} onClick={save}>Save</button>
+    </div>
+  );
+}
+function Look() {
+  const cursor = usePref("cursor"), lines = usePref("lines");
+  return (
+    <div className="card">
+      <div className="setting-line"><div><strong>Light or dark</strong><p className="muted">Light is pearl and navy. Dark is black with blue light. Bills are white paper in both.</p></div><ThemeChooser /></div>
+      <div className="setting-line"><div><strong>Light at the mouse</strong><p className="muted">A small ring that goes with the mouse, so that it is found at once.</p></div><Segmented label="Light at the mouse" value={cursor ? "on" : "off"} onChange={(v) => setPref("cursor", v === "on")} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} /></div>
+      <div className="setting-line"><div><strong>Moving lines</strong><p className="muted">Three faint lines that drift behind the pages. Switch them off on an older computer.</p></div><Segmented label="Moving lines" value={lines ? "on" : "off"} onChange={(v) => setPref("lines", v === "on")} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} /></div>
+    </div>
   );
 }

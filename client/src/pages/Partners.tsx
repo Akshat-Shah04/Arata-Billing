@@ -5,6 +5,7 @@ import Message from "../components/Message";
 import Sheet from "../components/Sheet";
 import { useDebounced, useLoad } from "../hooks";
 import { formatDate, formatRupees, fyLabel, fyStartOf, rupeesToPaise, todayISO } from "../money";
+import { panNote } from "../people";
 import { PaidSheet } from "./Payroll";
 import { MoneyField } from "./payrollParts";
 
@@ -51,6 +52,7 @@ export default function Partners({ say, fail }: { say: (m: string) => void; fail
     setPf(p === "new" ? { name: "", pan: "", email: "", is_working: true, is_active: true } : { name: p.name, pan: p.pan, email: p.email ?? "", is_working: p.is_working, is_active: p.is_active });
     setPartner(p);
   };
+  const pan = panNote(pf.pan, "");
   const active = d?.partners.filter((p) => p.is_active) ?? [];
 
   return (
@@ -93,7 +95,7 @@ export default function Partners({ say, fail }: { say: (m: string) => void; fail
                   <td>
                     <strong style={{ fontWeight: 600 }}>{p.name}</strong>
                     <div className="muted tiny">
-                      {p.pan} · {p.is_active ? (p.is_working ? "Working partner" : "Not a working partner") : "No longer a partner"}
+                      {p.pan}, {p.is_active ? (p.is_working ? "working partner" : "not a working partner") : "no longer a partner"}
                     </div>
                   </td>
                   <td className="num">{formatRupees(p.credited_paise - p.interest_paise)}</td>
@@ -198,7 +200,7 @@ export default function Partners({ say, fail }: { say: (m: string) => void; fail
         onClose={() => setPartner(null)}
         onSubmit={() => submit(() => (partner === "new" ? api("/payroll/partners", { method: "POST", body: pf }) : api(`/payroll/partners/${(partner as Partner).id}`, { method: "PUT", body: pf })), `${pf.name.trim()} saved.`, () => setPartner(null))}
         busy={busy}
-        submitDisabled={!pf.name.trim() || pf.pan.length !== 10}
+        submitDisabled={!pf.name.trim() || pf.pan.length !== 10 || !!pan?.bad}
       >
         {sheetError && <Message kind="error">{sheetError}</Message>}
         <div className="grid two">
@@ -208,7 +210,8 @@ export default function Partners({ say, fail }: { say: (m: string) => void; fail
           </div>
           <div className="field">
             <label htmlFor="q-pan">PAN</label>
-            <input id="q-pan" maxLength={10} style={{ textTransform: "uppercase" }} value={pf.pan} onChange={(e) => setPf({ ...pf, pan: e.target.value.toUpperCase() })} />
+            <input id="q-pan" maxLength={10} style={{ textTransform: "uppercase" }} value={pf.pan} aria-invalid={pan?.bad || undefined} onChange={(e) => setPf({ ...pf, pan: e.target.value.toUpperCase() })} />
+            {pan && <div className="hint" style={{ color: pan.bad ? "var(--danger)" : undefined }}>{pan.text}</div>}
           </div>
           <div className="field">
             <label htmlFor="q-email">Email (optional)</label>

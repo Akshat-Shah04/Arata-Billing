@@ -5,8 +5,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 
 ## Latest run
 
-- **Date:** 30 Dec 2026
-- **Result:** 212 of 212 tests passed, 0 failed
+- **Date:** 1 Jan 2027
+- **Result:** 328 of 328 tests passed, 0 failed
 - **Command:** `cd server && npm test` (Vitest + Supertest). Each test file starts its own in-memory PostgreSQL
   (PGlite), so no database setup is needed and tests never touch real data.
 - **Also checked:** `npm run typecheck` in `server/` and `npm run build` in `client/` (TypeScript and production build) both pass.
@@ -21,9 +21,20 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/v04.test.ts`](../server/test/v04.test.ts) | v0.4 features (receipts) | 7 | 7 passed |
 | [`server/test/v05.test.ts`](../server/test/v05.test.ts) | v0.5: one administrator, letterhead, reminders, payroll, partners | 29 | 29 passed |
 | [`server/test/flows.test.ts`](../server/test/flows.test.ts) | Every process flow, end to end (see [flows.md](flows.md)) | 36 | 36 passed |
+| [`server/test/legal.test.ts`](../server/test/legal.test.ts) | Licences, terms for setup, GST on bills | 4 | 4 passed |
+| [`server/test/v1.1.1.test.ts`](../server/test/v1.1.1.test.ts) | v1.1.1: titles, owners, any client list, visitors, weekly offs, records that stay as they were | 16 | 16 passed |
 | [`server/test/setup.test.ts`](../server/test/setup.test.ts) | Setup check, email help | 11 | 11 passed |
 | [`server/test/letterhead.test.ts`](../server/test/letterhead.test.ts) | The firm's phones, address and email on every document, in every style | 1 | 1 passed |
-| **Total** | | **212** | **212 passed** |
+| [`server/test/money.v06.test.ts`](../server/test/money.v06.test.ts) | v0.6: TDS by clients, advances, repeat bills, UPI code, dues by age | 10 | 10 passed |
+| [`server/test/work.v06.test.ts`](../server/test/work.v06.test.ts) | v0.6: Excel import, opening balances, work and documents, DSC register | 9 | 9 passed |
+| [`server/test/books.v06.test.ts`](../server/test/books.v06.test.ts) | v0.6: bank statement, expenses, profit, bonus, leave, payslip password | 10 | 10 passed |
+| [`server/test/security.v06.test.ts`](../server/test/security.v06.test.ts) | v0.6: signature, locked backups, restore, activity log, new version | 9 | 9 passed |
+| [`server/test/attendance.v06.test.ts`](../server/test/attendance.v06.test.ts) | v0.6: attendance register, holidays, staff page | 8 | 8 passed |
+| [`server/test/vault.v06.test.ts`](../server/test/vault.v06.test.ts) | v0.6: PAN, account numbers and mail password encrypted, moving to another PC | 10 | 10 passed |
+| [`server/test/office.v11.test.ts`](../server/test/office.v11.test.ts) | v1.1: status check, client page, double data, notes, regular work, staff desk | 19 | 19 passed |
+| [`server/test/deadlines.v11.test.ts`](../server/test/deadlines.v11.test.ts) | v1.1: every legal date of 2027, extensions, work that follows them, calendar file | 9 | 9 passed |
+| [`server/test/computers.v11.test.ts`](../server/test/computers.v11.test.ts) | v1.1: several computers, billing closed to staff computers (every function tried one by one), two people changing the same work | 12 | 12 passed |
+| **Total** | | **308** | **308 passed** |
 
 The lists below describe the tests up to v0.3 one by one. For later versions, the test files themselves are written to be read.
 
@@ -303,6 +314,12 @@ Done in a throwaway preview copy (its own database, sample clients and bills), n
 | Statement of account (v0.3) | Group statement PDF follows the firm's format: STATEMENT OF ACCOUNT AS ON date, To: group (members), Date / Particulars / Bill-Ref / Debit / Credit / Balance with wrapped particulars, Total, OUTSTANDING BALANCE, bills pending with receipts applied oldest first, closing request with bank details, E. & O.E. |
 | Fees report (v0.3) | Reports page shows summary tiles and month by month; landscape PDF fits all columns; Excel has Summary, Month by month and Bills sheets. |
 | Forgot password (v0.3) | Login page has the Forgot password link; the request page shows; reset emails are covered by automated tests with a stand-in mailer (no real email was sent). |
+| Status, client page, office and staff desk (v1.1) | Walked through in a running copy with sample data, on a computer and a phone size, light and dark: search, notes, message for WhatsApp, progress, double PAN, regular work, PIN and desk, printed list. The sample data was made in 0.6.0 and updated to 1.1.0; bills, work and PANs came through. |
+| Several computers (v1.1) | Three browsers over three separate connections to one server with data updated from 0.6.0: main computer, staff computer, second computer of the administrator. Asking, code, allowing, PIN, addresses of billing pages typed on the staff computer, the same work open on two, taking billing back, removing. Real computers on a real office network were not tried. |
+| Every page (v1.1.1) | A script opened all 46 pages in dark and light in four window sizes, from a phone to a large screen, and looked for errors, pages wider than the window and buttons without a name. It then pressed every button on every page. Found and corrected: switching off a look setting emptied the window; three pages were slightly too wide on a phone; three buttons had no name on a phone. |
+| A busy office (v1.1.1) | 2,000 clients, 6,000 bills, 4,500 payments and 3,000 works entered by eight connections at once: no bill number twice and none left out. Every page opened in under 0.7 seconds. Ten computers at the same moment paying one bill, changing one work, adding one client or service, using one advance: one went through, the others were told why not. Found and corrected: a slow search in bills, and two lists that showed everything at once. |
+| Update from 1.1.0 (v1.1.1) | Data made with the 1.1.0 program, opened with 1.1.1: clients, bill, balance, settings and two finalised months came through. The salary raised in November did not touch October's payslip, and a changed address did not touch the old bill. |
+| Setup window (v1.1.1) | Both editions compiled with Inno Setup 6.4 and clicked through to the end under Wine, at 100% and 150% scaling, for a new installation and an update. The program files were stand-ins. |
 | Installer artwork | Icon frames (16 to 256 px) read back correctly; wizard picture checked visually. |
 
 ## Not tested yet

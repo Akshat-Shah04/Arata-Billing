@@ -4,8 +4,10 @@ import type { Settings } from "../routes/settings.js";
 
 export const PAYMENT_METHODS = ["cash", "upi", "bank_transfer", "cheque", "card", "other"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-export const METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash: "cash", upi: "UPI", bank_transfer: "bank transfer", cheque: "cheque", card: "card", other: "other",
+/** "tds" and "advance" settle a bill without money coming in that day; nobody can pick them as a way of paying. */
+export type SettledBy = PaymentMethod | "tds" | "advance";
+export const METHOD_LABELS: Record<SettledBy, string> = {
+  cash: "cash", upi: "UPI", bank_transfer: "bank transfer", cheque: "cheque", card: "card", other: "other", tds: "TDS deducted by client", advance: "advance adjusted",
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

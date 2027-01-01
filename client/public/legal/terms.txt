@@ -1,0 +1,55 @@
+TERMS OF USE
+{{APP}}
+
+By installing or using this software you accept these terms. If you do not accept them, press Cancel
+and do not install it.
+
+
+1. Who made it
+   The software was written by Akshat Shah. Copyright (c) 2026-2027 Akshat Shah. It contains open-source
+   parts that belong to other people. Those come under their own licences, listed in "Open-source parts".
+
+2. What you may do
+   You may install and use it without payment for the work of your own office, on as many of its computers
+   as you need, and make copies as backups or to move it to another computer.
+   You may not sell it, rent it out, offer it to others as a paid service, or remove the names and notices
+   in it, unless Akshat Shah agrees in writing. Open-source parts may be used as their own licences allow.
+
+3. It is a tool, not advice
+   Tax, TDS, salaries, due dates and legal dates are worked out from the rules known when this version was
+   made, and from what you type. Laws, rates and dates change, and extensions are announced at short notice.
+   The software is not legal, tax or accounting advice. Check the result, and check every date on the
+   official portal, before you file, pay or tell a client.
+
+4. What stays with you
+   You are responsible for what is typed into it, for the bills, receipts, payslips and messages that go out
+   in your name, for filing and paying on time, for the passwords, for a second backup copy, and for what
+   the law asks of you about your clients' and employees' data. See "Your clients' data".
+   The software does not file returns, make e-invoices or e-way bills, or pay anyone.
+
+5. Your data is yours
+   Everything you enter is kept on your own computer. The maker cannot see it and receives no copy.
+
+6. No guarantee
+   The software is given as it is. It is tested with care, but there is no promise that it has no faults,
+   will always run, or will suit every purpose.
+
+7. Limit of responsibility
+   As far as the law allows, the maker is not responsible for a loss that comes from using the software or
+   from not being able to use it, such as lost data, lost income, tax, interest, late fees or penalties.
+   Nothing here takes away a right that the law does not allow to be taken away.
+
+8. Names of others
+   Tally, TallyPrime, WhatsApp, Gmail, Google Drive, OneDrive, Windows, Excel and UPI are names that belong
+   to their owners. They are used only to say what the software works with. None of these owners made,
+   checked or approved it.
+
+9. Ending
+   You may stop at any time and remove the software in Windows. Your data, backups and client folders stay
+   on the computer until you delete them yourself. The right to use it ends if these terms are broken.
+
+10. Law
+   Indian law applies. Disputes go to the courts at Ahmedabad, Gujarat.
+
+
+Version {{VERSION}}

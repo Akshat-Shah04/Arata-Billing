@@ -7,6 +7,7 @@ import { feesReportXlsx } from "../lib/feesReportXlsx.js";
 import { safeFileName } from "../lib/format.js";
 import { buildLedger, readRange } from "../lib/ledger.js";
 import { requireAdmin } from "../middleware/auth.js";
+import { signed } from "../lib/signature.js";
 import { loadLogo, loadSettings } from "./settings.js";
 
 function sendFile(res: Response, data: Buffer, filename: string, type: string, inline = false) {
@@ -50,7 +51,7 @@ export function reportRoutes(db: Db): Router {
   router.get("/ledger.pdf", async (req, res) => {
     const ledger = await ledgerFor(req.query);
     const { org, logo } = await firm();
-    const pdf = await renderLedgerPdf(ledger, org, logo);
+    const pdf = await renderLedgerPdf(ledger, await signed(db, org, { kind: "statement", no: `${ledger.from}/${ledger.to}`, name: ledger.name, on: ledger.to, paise: ledger.closing_paise }), logo);
     sendFile(res, pdf, `Statement of account - ${safeFileName(ledger.name)} - as on ${ledger.to}.pdf`, "application/pdf", req.query.inline === "1");
   });
 

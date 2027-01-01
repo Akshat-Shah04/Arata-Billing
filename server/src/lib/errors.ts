@@ -12,7 +12,7 @@ export class HttpError extends Error {
 
 // Field names as a person would say them (database-style names like "gst_rate_percent" never reach the screen).
 const FIELD_NAMES: Record<string, string> = {
-  pan: "PAN", gstin: "GSTIN", org_gstin: "Firm GSTIN", org_name: "Firm name", org_address: "Firm address",
+  pan: "PAN", gstin: "GSTIN", org_gstin: "Firm GSTIN", sac_code: "Service code (SAC)", uan: "UAN", parent_name: "Father's, mother's or spouse's name", org_name: "Firm name", org_address: "Firm address",
   upi_id: "UPI ID", bank_ifsc: "IFSC code", bank_account_number: "Account number", bank_account_holder: "Account holder name",
   referred_by: "Referred by", client_id: "Client", bill_date: "Bill date", full_name: "Full name",
   price_paise: "Price", gst_rate_percent: "GST rate", payment_instructions: "Payment instructions",
@@ -21,6 +21,7 @@ const FIELD_NAMES: Record<string, string> = {
   joined_on: "Joining date", left_on: "Leaving date", basic_paise: "Basic", hra_paise: "HRA", other_paise: "Other allowances", amount_paise: "Amount",
   recovery_paise: "Recovery", bonus_paise: "Bonus", deduction_paise: "Other deductions", tds_paise: "TDS", entry_date: "Date", bill_ids: "Bills", to: "Email address",
   days_before: "Days before the due date", every_days: "Days between reminders", max_per_bill: "Most reminders for a bill", current_password: "Current password", new_password: "New password",
+  next_on: "Next date", next_step: "Next step", ack_no: "Acknowledgement no.", due_on: "Due date", next_period: "First month", due_day: "Due day", due_after: "Months after", deadline_id: "Deadline", period: "Period", area: "Law", client_ids: "Clients", text: "Note", q: "Search",
   // Settings → Email, named as on the form
   smtp_host: "Mail server (SMTP)", smtp_port: "Port", smtp_secure: "Security", smtp_user: "Username", smtp_password: "Password",
   smtp_from: "Send from", app_url: "Address of this software",

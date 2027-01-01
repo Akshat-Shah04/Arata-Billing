@@ -8,6 +8,8 @@ import { likePattern } from "./paging.js";
  * breakdown. Fees are the firm's income; GST and amounts paid on clients' behalf are shown beside them, never inside.
  * Cancelled bills are listed (so the numbering is complete) but left out of every total.
  *
+ * Opening balances (billed before this software was used) are left out; payments received on them are listed.
+ *
  * Beside the bills, the report lists every receipt dated in the range (by the date the money came in, whatever the
  * bill's date), so the money actually collected in a period can be seen and matched with the bank.
  */
@@ -28,6 +30,8 @@ export interface FeesReportRow {
   balance_paise: number;
   status: string;
   cancelled: boolean;
+  /** Made by a repeat bill. */
+  repeat: boolean;
 }
 
 /** One payment received in the period, with its receipt number. */
@@ -48,7 +52,7 @@ export interface FeesReport {
   to: string;
   group_name: string | null;
   rows: FeesReportRow[];
-  /** Payments received in the period (by payment date), oldest first. Voided payments are left out. */
+  /** Money received in the period, bill payments and advances, oldest first. Voided ones, TDS and advances set off are left out. */
   receipts: FeesReportReceipt[];
   summary: {
     bills: number;
@@ -73,6 +77,8 @@ export interface FeesReport {
    * received_paise: received so far on the bills dated in that month. collected_paise: receipts dated in that month
    * (money that came in that month, on any bill).
    */
+  /** Fees by service, the largest first. Typed lines go together under their own words. */
+  services: { name: string; bills: number; fees_paise: number }[];
   months: { month: string; bills: number; fees_paise: number; gst_paise: number; reimbursement_paise: number; received_paise: number; collected_paise: number }[];
 }
 
@@ -82,7 +88,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export async function buildFeesReport(q: Queryable, o: { from: string; to: string; groupId?: number | null }): Promise<FeesReport> {
   const { sql, params } = billFilterSql({ groupId: o.groupId ?? null }, likePattern);
   const { rows } = await q.query<any>(
-    `SELECT ${BILL_LIST_COLUMNS} ${sql} AND b.bill_date BETWEEN $7::date AND $8::date ORDER BY b.bill_date, b.id`,
+    `SELECT ${BILL_LIST_COLUMNS} ${sql} AND NOT b.is_opening AND b.bill_date BETWEEN $7::date AND $8::date ORDER BY b.bill_date, b.id`,
     [...params, o.from, o.to],
   );
   const groupName = o.groupId ? ((await q.query<{ name: string }>("SELECT name FROM client_groups WHERE id = $1", [o.groupId])).rows[0]?.name ?? null) : null;
@@ -119,6 +125,7 @@ export async function buildFeesReport(q: Queryable, o: { from: string; to: strin
       balance_paise: Math.max(0, b.balance_paise),
       status: STATUS_TEXT[b.state] ?? (b.overdue ? "Overdue" : b.part_paid ? "Part paid" : "Unpaid"),
       cancelled,
+      repeat: b.repeat_id !== null,
     };
     if (cancelled) {
       summary.cancelled++;
@@ -146,17 +153,24 @@ export async function buildFeesReport(q: Queryable, o: { from: string; to: strin
     return row;
   });
 
+  const services = (await q.query<FeesReport["services"][number]>(
+    `SELECT min(COALESCE(s.name, i.description)) AS name, COUNT(DISTINCT b.id)::int AS bills, SUM(i.quantity * i.unit_price_paise)::bigint AS fees_paise
+     FROM bill_items i JOIN bills b ON b.id = i.bill_id JOIN clients c ON c.id = b.client_id LEFT JOIN services s ON s.id = i.service_id
+     WHERE b.status = 'active' AND NOT b.is_opening AND i.kind = 'fee' AND b.bill_date BETWEEN $1::date AND $2::date AND ($3::int IS NULL OR c.group_id = $3::int)
+     GROUP BY COALESCE(s.id::text, lower(i.description)) ORDER BY 3 DESC, 1`, [o.from, o.to, o.groupId ?? null])).rows;
   const receipts = (
     await q.query<FeesReportReceipt>(
       `SELECT p.receipt_no, p.paid_on::text AS paid_on, c.name AS client_name,
               (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name,
-              b.bill_no, b.bill_date::text AS bill_date, p.method, p.reference, p.amount_paise
-       FROM payments p
-       JOIN bills b ON b.id = p.bill_id
-       JOIN clients c ON c.id = b.client_id
-       WHERE p.voided_at IS NULL AND p.paid_on BETWEEN $1::date AND $2::date
+              x.bill_no, x.bill_date::text AS bill_date, p.method, p.reference, p.amount_paise
+       FROM (SELECT id, receipt_no, paid_on, method, reference, amount_paise, bill_id, NULL::int AS client_id FROM payments WHERE voided_at IS NULL AND method NOT IN ('tds', 'advance')
+             UNION ALL SELECT id, adv_no, received_on, method, reference, amount_paise, NULL, client_id FROM advances WHERE voided_at IS NULL) p
+       LEFT JOIN bills b ON b.id = p.bill_id
+       CROSS JOIN LATERAL (SELECT COALESCE(b.bill_no, 'Advance') AS bill_no, COALESCE(b.bill_date, p.paid_on) AS bill_date) x
+       JOIN clients c ON c.id = COALESCE(b.client_id, p.client_id)
+       WHERE p.paid_on BETWEEN $1::date AND $2::date
          AND ($3::int IS NULL OR c.group_id = $3::int)
-       ORDER BY p.paid_on, p.id`,
+       ORDER BY p.paid_on, p.receipt_no`,
       [o.from, o.to, o.groupId ?? null],
     )
   ).rows.map((r) => ({ ...r, method: METHOD_LABELS[r.method as PaymentMethod] ?? r.method }));
@@ -165,5 +179,5 @@ export async function buildFeesReport(q: Queryable, o: { from: string; to: strin
     summary.receipts++;
     monthOf(r.paid_on).collected_paise += r.amount_paise;
   }
-  return { from: o.from, to: o.to, group_name: groupName, rows: out, receipts, summary, months: [...months.keys()].sort().map((k) => months.get(k)!) };
+  return { from: o.from, to: o.to, group_name: groupName, rows: out, receipts, summary, services, months: [...months.keys()].sort().map((k) => months.get(k)!) };
 }

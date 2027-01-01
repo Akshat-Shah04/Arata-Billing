@@ -11,7 +11,7 @@
   Windows 10 and Windows 11 computer.
 
   Then compile the installer with Inno Setup 6.3 or newer:
-    ISCC.exe /DAppVersion=0.5.0 installer\billing.iss
+    ISCC.exe /DAppVersion=1.1.1 installer\billing.iss
 
   Options (mainly for testing):
     -NodeExe <path>   use this node.exe for every architecture instead of downloading Node.js
@@ -67,8 +67,7 @@ New-Item -ItemType Directory -Force $Staging, "$Staging\node", "$Staging\server"
 
 Step "Writing the $Edition edition's texts"
 New-Item -ItemType Directory -Force "$Staging\tools" | Out-Null
-$own = if ($Edition -eq "Arata") { "$Installer\arata" } else { $Installer }
-Copy-Item "$own\info-before.txt", "$own\info-after.txt" $Staging
+Run $Repo "node installer/texts.mjs $Edition installer/staging"
 $restore = Get-Content "$Installer\tools\restore.cmd" -Raw
 if ($Edition -eq "Arata") { $restore = $restore.Replace("ProgramData\BillingSoftware", "ProgramData\ArataBilling").Replace("Billing Software", "Arata Billing") }
 [IO.File]::WriteAllText("$Staging\tools\restore.cmd", $restore, [Text.Encoding]::ASCII)

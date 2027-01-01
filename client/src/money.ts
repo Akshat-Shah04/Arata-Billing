@@ -57,3 +57,11 @@ export const formatDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
+
+/** ₹15,000 when there are no paise, for lists and large figures. Bills and receipts always show the paise. */
+export const rupees = (paise: number) => formatRupees(paise).replace(/\.00$/, "");
+/** "6 Jan", with the year only when it is not near. */
+export function dayText(iso: string): string {
+  const near = Math.abs(Date.parse(iso) - Date.now()) < 300 * 86_400_000;
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC", ...(near ? {} : { year: "numeric" }) });
+}

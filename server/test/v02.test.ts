@@ -172,7 +172,7 @@ describe("professional invoice details", () => {
   });
 
   it("checks that mobile numbers are 10 digits, and tidies common ways of writing them", async () => {
-    const post = (phone: string) => api.post("/api/clients").set(auth(staff)).send({ name: "Mobile Check Co", phone });
+    const post = (phone: string) => api.post("/api/clients").set(auth(staff)).send({ name: "Mobile Check Co", phone, same_ok: true });
     expect((await post("+91 98250 12345")).body.phone).toBe("9825012345");
     expect((await post("098250-12345")).body.phone).toBe("9825012345");
     expect((await post("9825012345")).body.phone).toBe("9825012345");
@@ -456,7 +456,7 @@ describe("credit notes", () => {
   });
 
   it("uses the GST rate of the bill it corrects, not today's setting", async () => {
-    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, gst_rate_percent: 18 });
+    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     const c = await newClient("Gst Credit Co");
     const bill = await newBill(c.id, { bill_date: "2002-05-01", items: [line(100_000)] });
     expect(bill).toMatchObject({ gst_rate_percent: 18, total_paise: 118_000 });
@@ -515,7 +515,7 @@ describe("CSV exports for filing", () => {
   };
 
   it("exports the bills register in Excel-friendly form, honouring the filters", async () => {
-    const c = await newClient("Register Co", { gstin: "24AAAAA0000A1Z5" });
+    const c = await newClient("Register Co", { gstin: "24AAAAA0000A1Z8" });
     const bill = await newBill(c.id, { bill_date: "2180-05-01", due_date: "2180-05-10", items: [line(123_456, "Work", 2)] });
     await pay(bill.id, 100_000, { paid_on: "2026-01-15" });
     const text = await csv(`/api/exports/bills.csv?client_id=${c.id}&fy=2180`);
@@ -523,7 +523,7 @@ describe("CSV exports for filing", () => {
     const rows = text.slice(1).trim().split("\r\n");
     expect(rows[0]).toBe("Bill no.,Bill date,Financial year,Due date,Client,Client GSTIN,Status,Overdue,Fees,GST rate %,GST,Paid on behalf,Total,Credit notes,Paid,Last paid on,Discount,Balance due,Created by");
     expect(rows).toHaveLength(2);
-    expect(rows[1]).toBe(`${bill.bill_no},2180-05-01,2180-81,2180-05-10,Register Co,24AAAAA0000A1Z5,Part paid,No,2469.12,0,0.00,0.00,2469.12,0.00,1000.00,2026-01-15,0.00,1469.12,Asha Staff`);
+    expect(rows[1]).toBe(`${bill.bill_no},2180-05-01,2180-81,2180-05-10,Register Co,24AAAAA0000A1Z8,Part paid,No,2469.12,0,0.00,0.00,2469.12,0.00,1000.00,2026-01-15,0.00,1469.12,Asha Staff`);
     expect((await csv(`/api/exports/bills.csv?client_id=${c.id}&fy=2179`)).slice(1).trim().split("\r\n")).toHaveLength(1); // header only
     expect((await api.get("/api/exports/bills.csv?status=bogus").set(auth(staff))).status).toBe(400);
   });
@@ -661,7 +661,7 @@ describe("discounts: the client pays less and the firm agrees to settle", () => 
 
 describe("settling a GST bill: a credit note brings the GST down to what was received", () => {
   const withGst = async <T>(fn: () => Promise<T>) => {
-    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, gst_rate_percent: 18 });
+    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     try {
       return await fn();
     } finally {

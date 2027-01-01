@@ -2,7 +2,7 @@
 
 **Developer:** Akshat Shah
 
-**Status:** v0.5: setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
+**Status:** v1.1.1: new look in dark and light, people who come without an appointment, any client list from Excel, attendance calendar, graphs, GST invoices and wage slips as the law asks, terms of use, larger setup; quick status check, client pages, office management, staff desk; repeat bills, advances, TDS by clients, UPI codes, Excel import, work tracker, DSC register, bank matching, profit summary, signature, locked backups, activity log; setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
 
 ## Description
 
@@ -96,6 +96,33 @@ A billing software for an accountancy firm to manage clients, services and bills
   Excel and a section in the PDF), *Collected in period* in the summary, a *Collected* column month by month, and the last
   payment date of each bill.
 
+## New in v1.1
+
+- **Status**: a caller's name or last 4 digits gives the state of their work in a line that can be read out and the fees due
+- **Client's page**: work, notes, fees, services, contacts, family, papers and history together; the same client is not entered twice by mistake
+- **Office**: all open work with a printed morning list, notes to staff, checks for double and wrong data and regular work
+- **Deadlines**: GST, income tax, TDS, PF/ESI and LLP due dates, who is still open on each, extensions in one step, and a file for the phone's calendar
+- **Staff desk**: staff press their name and keep work up to date, without seeing fees, bills or PAN
+- **Several computers** on the office network: each is allowed once by the administrator, and billing never opens on a staff computer
+
+Side by side with 0.6.0: [What changed in 1.1](docs/changes-v1.1.md).
+
+## New in v0.6
+
+- **Repeat bills** (monthly to yearly, by themselves or after approval), marked in purple in every list
+- **Advances** from clients, **TDS deducted by clients** with a list for Form 26AS, and a **UPI code** for the exact balance on every unpaid bill
+- **Clients and opening balances from Excel**, checked row by row before anything is saved
+- **Work tracker** with a document checklist: a PAN card or Aadhaar received once is ticked on all of the client's work
+- **DSC register** with a warning before a token expires
+- **Bank statement matching**, a simple **expense** list, a **profit summary** and **dues by age**
+- **Attendance**: daily register and month's sheet with weekly offs and holidays, an Excel register, and a page where staff mark themselves
+  present with a PIN, without having accounts
+- **Payroll**: bonus for many at once, leave balances, and emailed payslips that open with the date of birth
+- **Signature** on PDFs with a check code, **backups locked with a password**, a backup put back **from the screen**, and one **activity log**
+- **PAN, bank account numbers and the mail password stored encrypted**, with the key outside the database
+
+Side by side with 0.5.0: [What changed in 0.6](docs/changes-v0.6.md).
+
 ## New in v0.5
 
 - **Reminders** for unpaid and overdue bills. One message covers all of a client's bills. *WhatsApp* opens with the message ready
@@ -160,6 +187,9 @@ billing-software/
 ├── installer/           Windows installer (Inno Setup script, build script, wizard text)
 ├── .github/workflows/   CI tests and the release build
 ├── docs/flows.md        flow chart of every process, and what is allowed in each state
+├── docs/changes-v1.1.1.md what is different from 1.1.0
+├── docs/changes-v1.1.md what is different from 0.6.0
+├── docs/changes-v0.6.md what is different from 0.5.0
 ├── docs/changes-v0.5.md what is different from 0.4.1
 ├── docs/samples/        a sample bill and payslip
 └── docs/decisions.md    why things are the way they are
@@ -172,6 +202,9 @@ billing-software/
 | [User guide](docs/user-guide.md) | Staff and administrators: every screen, step by step, backups and troubleshooting |
 | [Installation guide](docs/installation-guide.md) | Whoever installs Arata Billing: every step with a picture, and how to update |
 | [Process flows](docs/flows.md) | A flow chart of every process, and what is allowed in each state |
+| [What changed in 1.1.1](docs/changes-v1.1.1.md) | Version 1.1.0 and 1.1.1 side by side, and what to do after updating |
+| [What changed in 1.1](docs/changes-v1.1.md) | Version 0.6.0 and 1.1.0 side by side, and what to do after updating |
+| [What changed in 0.6](docs/changes-v0.6.md) | Version 0.5.0 and 0.6.0 side by side, and how each secret is stored |
 | [What changed in 0.5](docs/changes-v0.5.md) | Version 0.4.1 and 0.5.0 side by side, and the faults corrected |
 | [Samples](docs/samples/readme.md) | A bill, a payslip and the payslip's layout |
 | [API reference](docs/api.md) | Every endpoint, field limit, status code and the GST/financial-year rules |
@@ -339,3 +372,8 @@ Client Files/
   in the installer wizard when installed). Admins can see the location, the last error, and press
   **Rebuild all client folders now** under Settings.
 - If the disk cannot be written to, bills still save and Settings shows the error.
+
+## Licence
+
+Copyright (c) 2026-2027 Akshat Shah. What you may do with the software is in the [terms of use](client/public/legal/terms.txt); it may not be sold or offered as a service without
+his agreement in writing. The open-source parts come under their own licences, listed in [third-party-notices.txt](client/public/legal/third-party-notices.txt).

@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
 import { Router, type Response } from "express";
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
@@ -5,13 +7,18 @@ import { esc } from "../lib/documentHtml.js";
 import { renderPayslipPdf } from "../lib/documentPdf.js";
 import { HttpError } from "../lib/errors.js";
 import { PAYMENT_METHODS, money, prettyDate, safeFileName } from "../lib/format.js";
-import { fyLabel, fyStartOf, todayISO } from "../lib/fy.js";
+import { addDays, fyLabel, fyStartOf, todayISO } from "../lib/fy.js";
 import type { Mailer } from "../lib/mailer.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { optionalText } from "../lib/paging.js";
 import { LINE_COLUMNS, advancesOf, cutsAbsence, getPayroll, monthEnd, monthLabel, monthStart, profTax, type PayLine } from "../lib/payroll.js";
+import { attendanceFor, attendanceRules, hashKey, setWeekOff, weekOffs } from "../lib/attendance.js";
+import { attendanceXlsx } from "../lib/attendanceXlsx.js";
+import { leaveBalance } from "../lib/leave.js";
+import { seal } from "../lib/vault.js";
 import { payrollXlsx } from "../lib/payrollXlsx.js";
 import { PARTNER_TDS, partnerRemunerationLimit, partnerTds } from "../lib/tax.js";
+import { signed } from "../lib/signature.js";
 import { loadLogo, loadSettings } from "./settings.js";
 
 const MAX = 100_000_000_00; // ten crore rupees: a typing slip, not a salary
@@ -29,22 +36,32 @@ const employeeSchema = z.object({
   name: z.string().trim().min(1).max(150),
   employee_code: optionalText(30),
   designation: optionalText(100),
+  /** Father's, mother's or spouse's name, for the wage slip. */
+  parent_name: optionalText(150),
+  /** The provident fund number, where there is one. */
+  uan: optionalText(12).refine((v) => v === null || /^\d{12}$/.test(v), "has 12 digits"),
   mobile: optionalMobile(),
   email,
   pan,
   joined_on: day,
   left_on: day.nullish().transform((v) => v ?? null),
   tax_regime: z.enum(["new", "old"]),
+  /** The password of an emailed payslip, as DDMMYYYY. */
+  born_on: day.nullish().transform((v) => v || null).refine((v) => v === null || (v >= "1920-01-01" && v < todayISO()), "is not a date of birth"),
   bank_account_number: optionalText(30),
   bank_ifsc: optionalText(15).transform((v) => v?.toUpperCase() ?? null),
   upi_id: optionalText(100),
+  /** This person's own weekly off (0 = Sunday), or null for the office's. Left out: as it is. */
+  week_off: z.array(z.number().int().min(0).max(6)).max(6, "must leave at least one working day").nullish(),
+  /** The day a changed weekly off starts. Left out: today. Earlier days keep what they had. */
+  week_off_from: day.nullish(),
 });
 const salarySchema = z.object({ month: monthField, basic_paise: positive, hra_paise: amount, other_paise: amount });
 const advanceSchema = z.object({
   employee_id: z.number().int().positive(), given_on: day, amount_paise: positive, recovery_paise: positive,
   method: z.enum(PAYMENT_METHODS), reference: optionalText(100), notes: optionalText(300),
 });
-const attendanceSchema = z.object({ employee_id: z.number().int().positive(), day, status: z.enum(["A", "H", "L"]).nullable() });
+const attendanceSchema = z.object({ employee_id: z.number().int().positive(), day, status: z.enum(["P", "A", "H", "L"]).nullable() });
 const inputSchema = z.object({
   bonus_paise: amount, cut_paise: amount.default(0), deduction_paise: amount, tds_paise: amount.nullable(), recovery_paise: amount.nullable(), note: optionalText(200),
 });
@@ -107,7 +124,8 @@ export async function partnersFor(q: Queryable, fy: number) {
 /**
  * Mounted at /api/payroll for administrators, when payroll is switched on for this copy.
  *   employees, employees/:id/salary, advances      who is paid, how much, and advances given
- *   attendance                                     absences and leave (a day with no mark is a normal paid day)
+ *   attendance, holidays                           present, absent, half day or paid leave each day; a day with no mark is a normal paid day
+ *   leave                                          paid leave allowed, used and left
  *   months/:month                                  a month's payroll: draft, inputs, finalise, reopen, payments
  *   lines/:id/payslip.pdf, lines/:id/email         payslips
  *   partners, partner-entries                      partners' remuneration and interest, with TDS
@@ -117,14 +135,14 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   const router = Router();
 
   /* ---- Employees ---------------------------------------------------- */
-  const EMPLOYEE = `e.id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on::text AS joined_on, e.left_on::text AS left_on, e.tax_regime,
-    e.bank_account_number, e.bank_ifsc, e.upi_id`;
+  const EMPLOYEE = `e.id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on::text AS joined_on, e.left_on::text AS left_on, e.tax_regime, e.born_on::text AS born_on,
+    e.bank_account_number, e.bank_ifsc, e.upi_id, e.parent_name, e.uan`;
 
   async function employee(id: number) {
     const e = (await db.query<any>(`SELECT ${EMPLOYEE} FROM employees e WHERE e.id = $1`, [id])).rows[0];
     if (!e) throw new HttpError(404, "Employee not found");
     const salaries = (await db.query("SELECT id, to_char(effective_month, 'YYYY-MM') AS month, basic_paise, hra_paise, other_paise FROM salary_structures WHERE employee_id = $1 ORDER BY effective_month DESC", [id])).rows;
-    return { ...e, salaries, advances: await advancesOf(db, id) };
+    return { ...e, week_off: (await weekOffs(db)).own(id, todayISO() < e.joined_on ? e.joined_on : todayISO()), salaries, advances: await advancesOf(db, id) };
   }
 
   router.get("/employees", async (_req, res) => {
@@ -148,12 +166,13 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     const salary = salarySchema.omit({ month: true }).parse(req.body?.salary);
     const id = await db.tx(async (q) => {
       const { rows } = await q.query<{ id: number }>(
-        `INSERT INTO employees (name, employee_code, designation, mobile, email, pan, joined_on, left_on, tax_regime, bank_account_number, bank_ifsc, upi_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-        [e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id],
+        `INSERT INTO employees (name, employee_code, designation, mobile, email, pan, joined_on, left_on, tax_regime, bank_account_number, bank_ifsc, upi_id, born_on, parent_name, uan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date, $14, $15) RETURNING id`,
+        [e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on, e.parent_name, seal(e.uan)],
       );
       await q.query("INSERT INTO salary_structures (employee_id, effective_month, basic_paise, hra_paise, other_paise) VALUES ($1, $2, $3, $4, $5)",
         [rows[0].id, monthStart(e.joined_on.slice(0, 7)), salary.basic_paise, salary.hra_paise, salary.other_paise]);
+      if (e.week_off) await setWeekOff(q, rows[0].id, e.joined_on, e.week_off);
       await log(q, req.user!.id, `${e.name} added`);
       return rows[0].id;
     });
@@ -163,14 +182,19 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   router.put("/employees/:id", async (req, res) => {
     const id = Number(req.params.id);
     const e = employeeSchema.parse(req.body);
-    await employee(id);
+    const old = await employee(id);
     await assertDatesFit(id, e.joined_on, e.left_on);
+    const offs = (x: number[] | null | undefined) => (x ? [...new Set(x)].sort().join() : null);
+    const from = [e.week_off_from ?? todayISO(), e.joined_on].sort()[1];
+    const newOff = e.week_off !== undefined && offs(e.week_off) !== offs(old.week_off);
+    if (newOff) await assertOpen(db, from.slice(0, 7));
     await db.tx(async (q) => {
       await q.query(
         `UPDATE employees SET name = $2, employee_code = $3, designation = $4, mobile = $5, email = $6, pan = $7, joined_on = $8, left_on = $9, tax_regime = $10,
-                bank_account_number = $11, bank_ifsc = $12, upi_id = $13 WHERE id = $1`,
-        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on, e.left_on, e.tax_regime, e.bank_account_number, e.bank_ifsc, e.upi_id],
+                bank_account_number = $11, bank_ifsc = $12, upi_id = $13, born_on = $14::date, parent_name = $15, uan = $16 WHERE id = $1`,
+        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on, e.parent_name, seal(e.uan)],
       );
+      if (newOff) await setWeekOff(q, id, from, e.week_off ?? null);
       await log(q, req.user!.id, `${e.name}'s details changed`);
     });
     res.json(await employee(id));
@@ -224,21 +248,34 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
 
   /* ---- Attendance ---------------------------------------------------- */
+  const monthOf = (month: string) => attendanceFor(db, monthStart(month), monthEnd(month), todayISO());
   router.get("/attendance", async (req, res) => {
     const month = monthField.parse(req.query.month);
-    const [first, last] = [monthStart(month), monthEnd(month)];
-    const employees = (
-      await db.query<any>(
-        `SELECT e.id, e.name, GREATEST(e.joined_on, $1::date)::text AS from, LEAST(COALESCE(e.left_on, $2::date), $2::date)::text AS to
-         FROM employees e WHERE e.joined_on <= $2::date AND (e.left_on IS NULL OR e.left_on >= $1::date) ORDER BY lower(e.name), e.id`,
-        [first, last],
-      )
-    ).rows;
-    const marks = (await db.query<{ employee_id: number; day: string; status: string }>("SELECT employee_id, day::text AS day, status FROM attendance WHERE day BETWEEN $1::date AND $2::date", [first, last])).rows;
-    res.json({
-      month, label: monthLabel(month), last, locked: await isFinal(db, month),
-      employees: employees.map((e) => ({ ...e, marks: Object.fromEntries(marks.filter((m) => m.employee_id === e.id).map((m) => [m.day, m.status])) })),
+    const { off: _off, ...a } = await monthOf(month);
+    res.json({ month, label: monthLabel(month), last: monthEnd(month), locked: await isFinal(db, month), ...a });
+  });
+  router.get("/attendance.xlsx", async (req, res) => {
+    const month = monthField.parse(req.query.month);
+    const org = await loadSettings(db);
+    sendFile(res, await attendanceXlsx(org.org_name, month, await monthOf(month)), `Attendance ${monthLabel(month)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  });
+  /** Marks everyone present on the working days of a range that have no mark yet. Offs, holidays and existing marks are left alone. */
+  router.post("/attendance/fill", async (req, res) => {
+    const i = z.object({ from: day, to: day }).parse(req.body);
+    if (i.from > i.to || i.from.slice(0, 7) !== i.to.slice(0, 7)) throw new HttpError(400, "Choose dates in one month");
+    if (i.to > todayISO()) throw new HttpError(400, "A day that has not come yet can't be marked as present");
+    const marked = await db.tx(async (q) => {
+      await assertOpen(q, i.from.slice(0, 7));
+      const a = await attendanceFor(q, i.from, i.to, todayISO());
+      let n = 0;
+      for (const e of a.employees) for (const d of a.days) {
+        // A single day chosen by hand is filled even on a holiday: the office was open.
+        if (d < e.from || d > e.to || e.marks[d] || (i.from !== i.to && a.off(e.id, d))) continue;
+        n += (await q.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, $2::date, 'P') ON CONFLICT DO NOTHING", [e.id, d])).rowCount;
+      }
+      return n;
     });
+    res.json({ marked, log_detail: `${marked} marks, ${prettyDate(i.from)}${i.to > i.from ? ` to ${prettyDate(i.to)}` : ""}` });
   });
 
   router.put("/attendance", async (req, res) => {
@@ -246,9 +283,99 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     await assertOpen(db, a.day.slice(0, 7));
     const e = await employee(a.employee_id);
     if (a.day < e.joined_on || (e.left_on && a.day > e.left_on)) throw new HttpError(400, `${e.name} was not employed on ${prettyDate(a.day)}`);
+    if (a.status === "P" && a.day > todayISO()) throw new HttpError(400, "A day that has not come yet can't be marked as present");
     if (a.status === null) await db.query("DELETE FROM attendance WHERE employee_id = $1 AND day = $2", [a.employee_id, a.day]);
-    else await db.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, $2, $3) ON CONFLICT (employee_id, day) DO UPDATE SET status = EXCLUDED.status", [a.employee_id, a.day, a.status]);
-    res.json({ ok: true });
+    else await db.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, $2, $3) ON CONFLICT (employee_id, day) DO UPDATE SET status = EXCLUDED.status, by_self = FALSE", [a.employee_id, a.day, a.status]);
+    res.json({ ok: true, name: e.name, log_detail: `${prettyDate(a.day)}: ${a.status === null ? "mark removed" : { P: "present", A: "absent", H: "half day", L: "paid leave" }[a.status]}` });
+  });
+
+  /** One mark for several people and days: a long leave by its first and last day. Weekly offs and holidays inside it are left alone. */
+  router.put("/attendance/range", async (req, res) => {
+    const i = z.object({ employee_ids: z.array(z.number().int().positive()).min(1, "Choose at least one employee").max(500), from: day, to: day, status: z.enum(["P", "A", "H", "L"]).nullable(), offs_too: z.boolean().default(false) }).parse(req.body);
+    if (i.from > i.to) throw new HttpError(400, "The last day is before the first day");
+    if (i.to > addDays(i.from, 200)) throw new HttpError(400, "Choose at most 200 days at a time");
+    if (i.status === "P" && i.to > todayISO()) throw new HttpError(400, "A day that has not come yet can't be marked as present");
+    const marked = await db.tx(async (q) => {
+      let n = 0;
+      for (let m = i.from.slice(0, 7); m <= i.to.slice(0, 7); m = addDays(monthEnd(m), 1).slice(0, 7)) {
+        await assertOpen(q, m);
+        const a = await attendanceFor(q, i.from > monthStart(m) ? i.from : monthStart(m), i.to < monthEnd(m) ? i.to : monthEnd(m), todayISO());
+        for (const e of a.employees.filter((x) => i.employee_ids.includes(x.id))) for (const d of a.days) {
+          if (d < e.from || d > e.to) continue;
+          if (i.status === null) n += (await q.query("DELETE FROM attendance WHERE employee_id = $1 AND day = $2::date", [e.id, d])).rowCount;
+          else if (i.from === i.to || i.offs_too || !a.off(e.id, d)) n += (await q.query("INSERT INTO attendance (employee_id, day, status) VALUES ($1, $2::date, $3) ON CONFLICT (employee_id, day) DO UPDATE SET status = EXCLUDED.status, by_self = FALSE", [e.id, d, i.status])).rowCount;
+        }
+      }
+      return n;
+    });
+    const word = i.status === null ? "marks removed" : { P: "present", A: "absent", H: "half day", L: "paid leave" }[i.status];
+    res.json({ marked, log_detail: `${i.employee_ids.length} ${i.employee_ids.length === 1 ? "person" : "people"}, ${prettyDate(i.from)}${i.to > i.from ? ` to ${prettyDate(i.to)}` : ""}: ${word}` });
+  });
+
+  // Weekly offs, holidays, and the page where staff mark themselves.
+  const rules = async () => ({
+    ...(await attendanceRules(db)),
+    holidays: (await db.query("SELECT day::text AS day, name FROM holidays ORDER BY day DESC LIMIT 200")).rows,
+    devices: (await db.query("SELECT id, name, created_at FROM attendance_devices ORDER BY id")).rows,
+    people: (await db.query("SELECT id, name, pin_hash IS NOT NULL AS has_pin FROM employees WHERE left_on IS NULL OR left_on >= $1::date ORDER BY lower(name), id", [todayISO()])).rows,
+  });
+  router.get("/attendance/rules", async (_req, res) => { res.json(await rules()); });
+  router.put("/attendance/rules", async (req, res) => {
+    const i = z.object({ week_off: z.array(z.number().int().min(0).max(6)).max(6, "At least one day of the week must be a working day"), self_on: z.boolean(), desk_on: z.boolean().optional() }).parse(req.body);
+    await db.tx(async (q) => {
+      // From today on. The days before keep the weekly off they had.
+      if ([...new Set(i.week_off)].sort().join() !== [...(await attendanceRules(q)).week_off].sort().join()) await setWeekOff(q, null, todayISO(), i.week_off);
+      for (const [k, v] of [["attendance_week_off", [...new Set(i.week_off)].sort().join(",")], ["attendance_self", String(i.self_on)], ...(i.desk_on === undefined ? [] : [["desk_on", String(i.desk_on)]])]) await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [k, v]);
+    });
+    res.json(await rules());
+  });
+  router.post("/holidays", async (req, res) => {
+    const i = z.object({ day, name: z.string().trim().min(1, "is required").max(80) }).parse(req.body);
+    await db.query("INSERT INTO holidays (day, name) VALUES ($1::date, $2) ON CONFLICT (day) DO UPDATE SET name = EXCLUDED.name", [i.day, i.name]);
+    res.status(201).json({ ...(await rules()), log_detail: `${i.name}, ${prettyDate(i.day)}` });
+  });
+  router.delete("/holidays/:day", async (req, res) => {
+    const d = day.parse(req.params.day);
+    const r = await db.query("DELETE FROM holidays WHERE day = $1::date", [d]);
+    if (!r.rowCount) throw new HttpError(404, "Holiday not found");
+    res.json({ ...(await rules()), log_detail: prettyDate(d) });
+  });
+  /** { pin: "2580" }, or null to take it away. Only a hash is kept, so a forgotten PIN is replaced, not looked up. */
+  router.put("/attendance/pin/:employeeId", async (req, res) => {
+    const { pin } = z.object({ pin: z.string().regex(/^\d{4,6}$/, "must be 4 to 6 digits").nullable() }).parse(req.body);
+    if (pin && (/^(\d)\1+$/.test(pin) || "0123456789 9876543210".includes(pin))) throw new HttpError(400, "That PIN is too easy to guess");
+    const e = await employee(Number(req.params.employeeId));
+    await db.query("UPDATE employees SET pin_hash = $2 WHERE id = $1", [e.id, pin ? await bcrypt.hash(pin, 10) : null]);
+    res.json({ ...(await rules()), log_detail: e.name });
+  });
+  /** Approves the computer the administrator is sitting at. Its key is given once and stays in that browser. */
+  router.post("/attendance/devices", async (req, res) => {
+    const { name } = z.object({ name: z.string().trim().min(1, "is required").max(80) }).parse(req.body);
+    const key = crypto.randomBytes(32).toString("base64url");
+    await db.query("INSERT INTO attendance_devices (name, key_hash) VALUES ($1, $2)", [name, hashKey(key)]);
+    res.status(201).json({ ...(await rules()), key, log_detail: name });
+  });
+  router.delete("/attendance/devices/:id", async (req, res) => {
+    const r = await db.query<{ name: string }>("DELETE FROM attendance_devices WHERE id = $1 RETURNING name", [Number(req.params.id)]);
+    if (!r.rowCount) throw new HttpError(404, "Computer not found");
+    res.json({ ...(await rules()), log_detail: r.rows[0].name });
+  });
+
+  /* ---- Paid leave: what is allowed, used and left ------------------------- */
+  const leaveFor = async (fy: number) => {
+    const people = (await db.query<any>("SELECT id, name, joined_on::text AS joined_on, left_on::text AS left_on FROM employees WHERE joined_on <= $2::date AND (left_on IS NULL OR left_on >= $1::date) ORDER BY lower(name), id", [`${fy}-04-01`, `${fy + 1}-03-31`])).rows;
+    const items = [];
+    for (const e of people) items.push({ employee_id: e.id, name: e.name, joined_on: e.joined_on, balance: await leaveBalance(db, e, fy) });
+    return { fy, label: fyLabel(fy), items };
+  };
+  router.get("/leave", async (req, res) => { res.json(await leaveFor(readFy(req.query.fy))); });
+  router.put("/leave/:employeeId", async (req, res) => {
+    const days = z.number().min(0).max(366).refine((n) => Number.isInteger(n * 2), "must be in whole or half days");
+    const i = z.object({ fy: z.number().int().min(2000).max(2100), quota_days: days, carry_days: days.default(0), brought_days: days.nullable().default(null) }).parse(req.body);
+    const e = await employee(Number(req.params.employeeId));
+    await db.query("INSERT INTO leave_years (employee_id, fy_start, quota_days, carry_days, brought_days) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (employee_id, fy_start) DO UPDATE SET quota_days = EXCLUDED.quota_days, carry_days = EXCLUDED.carry_days, brought_days = EXCLUDED.brought_days", [e.id, i.fy, i.quota_days, i.carry_days, i.brought_days]);
+    await log(db, req.user!.id, `${e.name}: ${i.quota_days} days of paid leave a year from FY ${fyLabel(i.fy)}`);
+    res.json(await leaveFor(i.fy));
   });
 
   /* ---- A month's payroll ---------------------------------------------- */
@@ -270,6 +397,31 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     res.json(await getPayroll(db, month));
   });
 
+  // The same bonus for several people at once. It takes the place of any bonus already typed for that month.
+  router.post("/months/:month/bonus", async (req, res) => {
+    const month = monthField.parse(req.params.month);
+    const i = z.object({
+      employee_ids: z.array(z.number().int().positive()).min(1, "Choose at least one employee").max(500),
+      how: z.enum(["fixed", "month", "year_basic"]), amount_paise: amount.default(0), percent: z.number().min(0).max(1000).default(0), note: optionalText(200),
+    }).parse(req.body);
+    await db.tx(async (q) => {
+      await assertOpen(q, month);
+      const p = await getPayroll(q, month);
+      for (const id of new Set(i.employee_ids)) {
+        const l = p.lines.find((x) => x.employee_id === id);
+        if (!l) throw new HttpError(400, `One of the employees was not employed in ${p.label}`);
+        const s = (await q.query<{ basic: number; full: number }>("SELECT basic_paise AS basic, (basic_paise + hra_paise + other_paise)::bigint AS full FROM salary_structures WHERE employee_id = $1 AND effective_month <= $2::date ORDER BY effective_month DESC LIMIT 1", [id, monthStart(month)])).rows[0];
+        if (!s && i.how !== "fixed") throw new HttpError(409, `${l.employee_name}: no salary is set for this month`);
+        const bonus = i.how === "fixed" ? i.amount_paise : Math.round(((i.how === "month" ? s.full : s.basic * 12) * i.percent) / 100 / 100) * 100;
+        if (bonus > MAX) throw new HttpError(400, "The bonus is too large");
+        await q.query(`INSERT INTO payroll_inputs (month, employee_id, bonus_paise, deduction_paise, note) VALUES ($1, $2, $3, 0, $4)
+          ON CONFLICT (month, employee_id) DO UPDATE SET bonus_paise = EXCLUDED.bonus_paise, note = COALESCE(EXCLUDED.note, payroll_inputs.note)`, [monthStart(month), id, bonus, i.note]);
+        await log(q, req.user!.id, `Bonus of ${money(bonus)} for ${l.employee_name} in ${p.label}`);
+      }
+    });
+    res.json(await getPayroll(db, month));
+  });
+
   router.post("/months/:month/finalise", async (req, res) => {
     const month = monthField.parse(req.params.month);
     if (month > todayISO().slice(0, 7)) throw new HttpError(409, `${monthLabel(month)} has not started yet`);
@@ -284,12 +436,14 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
       if (bad) throw new HttpError(409, `${bad.employee_name}: ${bad.problem}`);
       await q.query("INSERT INTO payroll_runs (month, finalised_by) VALUES ($1, $2)", [monthStart(month), req.user!.id]);
       for (const l of p.lines) {
+        // What the payslip prints about the person is kept with it, so it reads the same years later.
+        const own = (await q.query<any>("SELECT e.employee_code, e.joined_on::text AS joined_on, e.bank_account_number, e.parent_name, e.uan, s.basic_paise, s.hra_paise, s.other_paise FROM employees e LEFT JOIN LATERAL (SELECT * FROM salary_structures x WHERE x.employee_id = e.id AND x.effective_month <= $2::date ORDER BY x.effective_month DESC LIMIT 1) s ON TRUE WHERE e.id = $1", [l.employee_id, monthStart(month)])).rows[0];
         await q.query(
           `INSERT INTO payroll_lines (month, employee_id, employee_name, designation, pan, days_in_month, paid_days, unpaid_days, leave_days, basic_paise, hra_paise, other_paise,
-             bonus_paise, gross_paise, pt_paise, tds_paise, recovery_paise, deduction_paise, net_paise, note, cut_paise)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
-          [monthStart(month), l.employee_id, l.employee_name, l.designation, l.pan, l.days_in_month, l.paid_days, l.unpaid_days, l.leave_days, l.basic_paise, l.hra_paise, l.other_paise,
-            l.bonus_paise, l.gross_paise, l.pt_paise, l.tds_paise, l.recovery_paise, l.deduction_paise, l.net_paise, l.note, l.cut_paise],
+             bonus_paise, gross_paise, pt_paise, tds_paise, recovery_paise, deduction_paise, net_paise, note, cut_paise, employee_code, joined_on, bank_last4, kept, parent_name, uan, rate_basic_paise, rate_hra_paise, rate_other_paise)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::date, $24, TRUE, $25, $26, $27, $28, $29)`,
+          [monthStart(month), l.employee_id, l.employee_name, l.designation, seal(l.pan), l.days_in_month, l.paid_days, l.unpaid_days, l.leave_days, l.basic_paise, l.hra_paise, l.other_paise,
+            l.bonus_paise, l.gross_paise, l.pt_paise, l.tds_paise, l.recovery_paise, l.deduction_paise, l.net_paise, l.note, l.cut_paise, own.employee_code, own.joined_on, own.bank_account_number?.slice(-4) ?? null, own.parent_name, seal(own.uan), own.basic_paise, own.hra_paise, own.other_paise],
         );
       }
       await log(q, req.user!.id, `${p.label} finalised: ${p.lines.length} ${p.lines.length === 1 ? "employee" : "employees"}, net ${money(p.totals.net_paise)}`);
@@ -312,16 +466,18 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
 
   /* ---- Paying and payslips -------------------------------------------- */
-  async function line(id: number): Promise<PayLine & { month: string; email: string | null; employee_code: string | null; bank_account_number: string | null; joined_on: string }> {
+  async function line(id: number): Promise<PayLine & { month: string; email: string | null; employee_code: string | null; bank_last4: string | null; joined_on: string; born_on: string | null; parent_name: string | null; uan: string | null; rate_basic_paise: number | null; rate_hra_paise: number | null; rate_other_paise: number | null; issued_on: string | null }> {
     const l = (
       await db.query<any>(
-        `SELECT ${LINE_COLUMNS}, to_char(l.month, 'YYYY-MM') AS month, e.email, e.employee_code, e.bank_account_number, e.joined_on::text AS joined_on
+        `SELECT ${LINE_COLUMNS}, to_char(l.month, 'YYYY-MM') AS month, e.email, COALESCE(l.employee_code, CASE WHEN NOT l.kept THEN e.employee_code END) AS employee_code, l.kept, l.bank_last4, e.bank_account_number, COALESCE(l.joined_on, e.joined_on)::text AS joined_on, e.born_on::text AS born_on,
+                l.parent_name, l.uan, l.rate_basic_paise, l.rate_hra_paise, l.rate_other_paise, (SELECT (r.finalised_at AT TIME ZONE 'Asia/Kolkata')::date::text FROM payroll_runs r WHERE r.month = l.month) AS issued_on
          FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.id = $1`,
         [id],
       )
     ).rows[0];
     if (!l) throw new HttpError(404, "Payslip not found");
-    return l;
+    const { kept, bank_account_number, ...rest } = l;
+    return { ...rest, bank_last4: kept ? l.bank_last4 : (bank_account_number?.slice(-4) ?? null) };
   }
 
   router.post("/lines/:id/pay", async (req, res) => {
@@ -345,10 +501,10 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     res.json(await getPayroll(db, l.month));
   });
 
-  async function payslip(id: number) {
+  async function payslip(id: number, locked = false) {
     const l = await line(id);
     const [org, logo] = await Promise.all([loadSettings(db), loadLogo(db)]);
-    return { l, org, pdf: await renderPayslipPdf(l, org, logo), name: `Payslip ${safeFileName(monthLabel(l.month))} - ${safeFileName(l.employee_name)}.pdf` };
+    return { l, org, pdf: await renderPayslipPdf(l, await signed(db, org, { kind: "payslip", no: l.month, name: l.employee_name, on: monthEnd(l.month), paise: l.net_paise }), logo, locked && l.born_on ? l.born_on.split("-").reverse().join("") : null), name: `Payslip ${safeFileName(monthLabel(l.month))} - ${safeFileName(l.employee_name)}.pdf` };
   }
 
   router.get("/lines/:id/payslip.pdf", async (req, res) => {
@@ -357,9 +513,10 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
 
   router.post("/lines/:id/email", async (req, res) => {
-    const { l, org, pdf, name } = await payslip(Number(req.params.id));
+    const { l, org, pdf, name } = await payslip(Number(req.params.id), true);
     if (!l.email) throw new HttpError(400, `${l.employee_name} has no email address saved. Add it under Employees.`);
-    const text = `Dear ${l.employee_name},\n\nYour payslip for ${monthLabel(l.month)} is attached. Net salary: ${money(l.net_paise)}.\n\nRegards,\n${org.org_name}`;
+    if (!l.born_on) throw new HttpError(400, `Add ${l.employee_name}'s date of birth under Employees first. It is the password of the payslip, so that no one else can open it.`);
+    const text = `Dear ${l.employee_name},\n\nYour payslip for ${monthLabel(l.month)} is attached. It opens with your date of birth as the password, in the form DDMMYYYY (5 August 1990 is 05081990).\n\nRegards,\n${org.org_name}`;
     try {
       await mailer.send({
         to: l.email, subject: `Payslip for ${monthLabel(l.month)}`, text, html: `<div style="font:15px/1.5 Segoe UI,Arial,sans-serif;white-space:pre-line">${esc(text)}</div>`,
@@ -400,14 +557,14 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
 
   router.post("/partners", async (req, res) => {
     const p = partnerSchema.parse(req.body);
-    await db.query("INSERT INTO partners (name, pan, email, is_working, is_active) VALUES ($1, $2, $3, $4, $5)", [p.name, p.pan, p.email, p.is_working, p.is_active]);
+    await db.query("INSERT INTO partners (name, pan, email, is_working, is_active) VALUES ($1, $2, $3, $4, $5)", [p.name, seal(p.pan), p.email, p.is_working, p.is_active]);
     await log(db, req.user!.id, `Partner ${p.name} added`);
     res.status(201).json({ ok: true });
   });
 
   router.put("/partners/:id", async (req, res) => {
     const p = partnerSchema.parse(req.body);
-    const { rowCount } = await db.query("UPDATE partners SET name = $2, pan = $3, email = $4, is_working = $5, is_active = $6 WHERE id = $1", [Number(req.params.id), p.name, p.pan, p.email, p.is_working, p.is_active]);
+    const { rowCount } = await db.query("UPDATE partners SET name = $2, pan = $3, email = $4, is_working = $5, is_active = $6 WHERE id = $1", [Number(req.params.id), p.name, seal(p.pan), p.email, p.is_working, p.is_active]);
     if (!rowCount) throw new HttpError(404, "Partner not found");
     await log(db, req.user!.id, `Partner ${p.name}'s details changed`);
     res.json({ ok: true });

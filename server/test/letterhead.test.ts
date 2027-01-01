@@ -22,10 +22,10 @@ const ok = async (method: "get" | "put" | "post", url: string, body?: object) =>
   expect(r.status, `${url} ${JSON.stringify(r.body)}`).toBeLessThan(300);
   return r.body;
 };
-const firm = { org_name: "Arata Associates LLP", org_address: "101, Example Complex\nAhmedabad - 380001", org_mobile: "9800011111", org_mobile2: "9800022222", org_email: "office@example.com", gst_enabled: false, gst_rate_percent: 18 };
+const firm = { org_name: "Arata Associates LLP", org_address: "101, Example Complex\nAhmedabad - 380001", org_mobile: "9800011111", org_mobile2: "9800022222", org_email: "office@example.com", org_registration: "LLPIN: AAA-0000 | Registered with limited liability | Office: +91 98000 44444", gst_enabled: false, gst_rate_percent: 18 };
 const squash = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, "");
 /** Everything that is about the firm, as it must be found once the spaces are taken out. */
-const expected = ["9800011111", "9800022222", "101,ExampleComplex", "Ahmedabad-380001", "office@example.com"];
+const expected = ["LLPIN:AAA-0000", "Registeredwithlimitedliability", "9800044444", "9800011111", "9800022222", "101,ExampleComplex", "Ahmedabad-380001", "office@example.com"];
 
 /** The words drawn on a PDF, whichever fonts they are split into. */
 async function words(url: string): Promise<string> {
