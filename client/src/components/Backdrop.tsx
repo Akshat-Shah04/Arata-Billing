@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { usePref } from "../prefs";
 
 /** Three faint lines that drift behind the page, and the small light that goes with the mouse. Both can be switched off in Settings. */
@@ -15,9 +15,13 @@ function Strands() {
   );
 }
 function Spot() {
-  const ref = useRef<HTMLDivElement>(null);
+  // Made by hand, not by React: it moves into whichever dialog is open, and React may only remove what is where it put it.
   useEffect(() => {
-    const el = ref.current!;
+    const el = document.createElement("div");
+    el.className = "spot";
+    el.setAttribute("aria-hidden", "true");
+    el.append(document.createElement("span"));
+    document.body.append(el);
     const move = (e: PointerEvent) => {
       // A finger needs no light, and covers it.
       if (e.pointerType === "touch") { el.style.opacity = "0"; return; }
@@ -30,12 +34,11 @@ function Spot() {
       if (el.parentElement !== top) top.append(el);
       el.style.opacity = "1";
     };
-    const home = el.parentElement!;
     const away = () => { el.style.opacity = "0"; };
     const kinds = ["pointermove", "pointerdown", "pointerup"] as const;
     for (const k of kinds) window.addEventListener(k, move, { passive: true });
     document.documentElement.addEventListener("pointerleave", away);
-    return () => { for (const k of kinds) window.removeEventListener(k, move); document.documentElement.removeEventListener("pointerleave", away); home.append(el); };
+    return () => { for (const k of kinds) window.removeEventListener(k, move); document.documentElement.removeEventListener("pointerleave", away); el.remove(); };
   }, []);
-  return <div ref={ref} className="spot" aria-hidden="true"><span /></div>;
+  return null;
 }

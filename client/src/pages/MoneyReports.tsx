@@ -3,6 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 import { api, downloadFile } from "../api";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
+import { useList } from "../components/Pager";
 import PageHeader from "../components/PageHeader";
 import RepeatTag from "../components/RepeatTag";
 import { useLoad } from "../hooks";
@@ -42,6 +43,7 @@ export function AgesReport() {
   const r = useLoad(() => api<{ on: string; items: Age[]; totals: Record<string, number> }>("/ages"), "ages");
   const dl = useDownload();
   const d = r.data;
+  const [shown, pager] = useList(d?.items ?? []);
   return (
     <>
       <PageHeader title="Dues by age" subtitle={`Who owes what, and for how many days past the due date${d ? `, as on ${formatDate(d.on)}` : ""}.`}>
@@ -53,12 +55,12 @@ export function AgesReport() {
         <>
           <div className="two-graphs">
             <Lines title="By age" side={`${rupees(d.totals.total)} in all`} inOrder items={COLS.map(([k, name]) => ({ name, value: d.totals[k] }))} text={(n) => `${rupees(n)}${d.totals.total ? `, ${Math.round((n / d.totals.total) * 100)}%` : ""}`} />
-            <Lines title="Who owes the most" items={d.items.map((c) => ({ name: named(c), value: c.total }))} text={rupees} colour={3} most={5} />
+            <Lines title="Who owes the most" items={shown.map((c) => ({ name: named(c), value: c.total }))} text={rupees} colour={3} most={5} />
           </div>
           <div className="card flush"><div className="table-wrap"><table>
             <thead><tr><th>Client</th>{COLS.map(([k, l]) => <th key={k} className="num">{l}</th>)}<th className="num">Total</th></tr></thead>
             <tbody>
-              {d.items.map((c) => (
+              {shown.map((c) => (
                 <tr key={c.client_id}>
                   <td><Link to={`/bills?client_id=${c.client_id}&status=outstanding`}>{named(c)}</Link> <RepeatTag on={c.repeat} /><div className="muted tiny">{c.bills} {c.bills === 1 ? "bill" : "bills"}{c.oldest_days ? `, oldest ${c.oldest_days} days late` : ""}{c.advance ? `, unused advance ${formatRupees(c.advance)}` : ""}</div></td>
                   {COLS.map(([k]) => <td key={k} className="num" style={k === "older" && c[k] ? { color: "var(--danger)", fontWeight: 600 } : undefined}>{c[k] ? formatRupees(c[k]) : "–"}</td>)}
@@ -68,7 +70,7 @@ export function AgesReport() {
               {d.items.length > 0 && <tr><td><strong>Total</strong></td>{COLS.map(([k]) => <td key={k} className="num"><strong>{formatRupees(d.totals[k])}</strong></td>)}<td className="num"><strong>{formatRupees(d.totals.total)}</strong></td></tr>}
               {!d.items.length && <tr><td colSpan={7} className="empty-cell">Nothing is due.</td></tr>}
             </tbody>
-          </table></div></div>
+          </table></div>{pager}</div>
         </>
       )}
     </>
@@ -83,6 +85,7 @@ export function TdsReport() {
   const dl = useDownload();
   const [error, setError] = useState("");
   const d = r.data;
+  const [shown, pager] = useList(d?.items ?? []);
   const mark = (t: Tds) => api(`/tds/${t.id}/seen`, { method: "PUT", body: { seen: !t.seen_on } }).then(r.reload).catch((e: Error) => setError(e.message));
   return (
     <>
@@ -106,7 +109,7 @@ export function TdsReport() {
           <div className="card flush"><div className="table-wrap"><table>
             <thead><tr><th>Client</th><th>Bill</th><th>Date</th><th className="num">Fees on bill</th><th className="num">TDS</th><th>In 26AS</th></tr></thead>
             <tbody>
-              {d.items.map((t) => (
+              {shown.map((t) => (
                 <tr key={t.id}>
                   <td>{named(t)}<div className="muted tiny">{t.client_pan ? `PAN ${t.client_pan}` : "No PAN saved"}</div></td>
                   <td className="nowrap"><Link to={`/bills/${t.bill_id}`}>{t.bill_no}</Link><div className="muted tiny">{t.receipt_no}</div></td>
@@ -118,7 +121,7 @@ export function TdsReport() {
               ))}
               {!d.items.length && <tr><td colSpan={6} className="empty-cell">No TDS recorded for this year. Enter it with the payment on the bill.</td></tr>}
             </tbody>
-          </table></div></div>
+          </table></div>{pager}</div>
         </>
       )}
     </>

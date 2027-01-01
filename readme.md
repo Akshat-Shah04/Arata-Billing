@@ -2,7 +2,7 @@
 
 **Developer:** Akshat Shah
 
-**Status:** v1.1: quick status check, client pages, office management, staff desk; repeat bills, advances, TDS by clients, UPI codes, Excel import, work tracker, DSC register, bank matching, profit summary, signature, locked backups, activity log; setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
+**Status:** v1.1.1: new look in dark and light, people who come without an appointment, any client list from Excel, attendance calendar, graphs, GST invoices and wage slips as the law asks, terms of use, larger setup; quick status check, client pages, office management, staff desk; repeat bills, advances, TDS by clients, UPI codes, Excel import, work tracker, DSC register, bank matching, profit summary, signature, locked backups, activity log; setup guide, export to Tally, payment reminders, payroll, single-administrator edition, letterhead bills, payment receipts, statements of account, fees report, client groups, payments, credit notes, PDF bills, exports and off-PC backups (backend, frontend and automated tests)
 
 ## Description
 
@@ -187,6 +187,7 @@ billing-software/
 ├── installer/           Windows installer (Inno Setup script, build script, wizard text)
 ├── .github/workflows/   CI tests and the release build
 ├── docs/flows.md        flow chart of every process, and what is allowed in each state
+├── docs/changes-v1.1.1.md what is different from 1.1.0
 ├── docs/changes-v1.1.md what is different from 0.6.0
 ├── docs/changes-v0.6.md what is different from 0.5.0
 ├── docs/changes-v0.5.md what is different from 0.4.1
@@ -201,6 +202,7 @@ billing-software/
 | [User guide](docs/user-guide.md) | Staff and administrators: every screen, step by step, backups and troubleshooting |
 | [Installation guide](docs/installation-guide.md) | Whoever installs Arata Billing: every step with a picture, and how to update |
 | [Process flows](docs/flows.md) | A flow chart of every process, and what is allowed in each state |
+| [What changed in 1.1.1](docs/changes-v1.1.1.md) | Version 1.1.0 and 1.1.1 side by side, and what to do after updating |
 | [What changed in 1.1](docs/changes-v1.1.md) | Version 0.6.0 and 1.1.0 side by side, and what to do after updating |
 | [What changed in 0.6](docs/changes-v0.6.md) | Version 0.5.0 and 0.6.0 side by side, and how each secret is stored |
 | [What changed in 0.5](docs/changes-v0.5.md) | Version 0.4.1 and 0.5.0 side by side, and the faults corrected |
@@ -370,3 +372,8 @@ Client Files/
   in the installer wizard when installed). Admins can see the location, the last error, and press
   **Rebuild all client folders now** under Settings.
 - If the disk cannot be written to, bills still save and Settings shows the error.
+
+## Licence
+
+Copyright (c) 2026-2027 Akshat Shah. What you may do with the software is in the [terms of use](client/public/legal/terms.txt); it may not be sold or offered as a service without
+his agreement in writing. The open-source parts come under their own licences, listed in [third-party-notices.txt](client/public/legal/third-party-notices.txt).

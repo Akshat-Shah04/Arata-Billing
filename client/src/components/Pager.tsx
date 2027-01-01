@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import Icon from "./Icon";
 
 export const SIZES = [10, 25, 50];
@@ -40,4 +41,18 @@ export default function Pager({ page, limit, total, onPage, onLimit }: Props) {
 export function usePaged<T>(items: T[], page: number, size: number): T[] {
   const at = Math.min(page, Math.max(1, Math.ceil(items.length / size)));
   return items.slice((at - 1) * size, at * size);
+}
+/** A list with its pager in one go: what to show now, and what goes under it. While the page is printed the whole list is there. */
+export function useList<T>(items: T[]): [T[], ReactNode] {
+  const [page, setPage] = useState(1);
+  const [size, setSize] = usePageSize();
+  const [paper, setPaper] = useState(false);
+  useEffect(() => {
+    const on = () => flushSync(() => setPaper(true)), off = () => setPaper(false);
+    window.addEventListener("beforeprint", on);
+    window.addEventListener("afterprint", off);
+    return () => { window.removeEventListener("beforeprint", on); window.removeEventListener("afterprint", off); };
+  }, []);
+  const shown = usePaged(items, page, size);
+  return [paper ? items : shown, items.length > SIZES[0] ? <div className="no-print"><Pager page={page} limit={size} total={items.length} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} /></div> : null];
 }

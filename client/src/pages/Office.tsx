@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
+import { useList } from "../components/Pager";
 import PageHeader from "../components/PageHeader";
 import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
@@ -68,13 +69,15 @@ function Today() {
   const [work, setWork] = useState<Task | null>(null);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
+  const today = data?.today ?? "", all = data?.items ?? [];
+  const first = all.filter((t) => t.late || t.due_on === today);
+  const promised = all.filter((t) => !first.includes(t) && t.next_on !== null && t.next_on <= today);
+  const [, label, fits] = VIEWS.find(([k]) => k === view) ?? VIEWS[0];
+  const items = all.filter((t) => fits(t, today));
+  const [firstNow, firstPager] = useList(first), [promisedNow, promisedPager] = useList(promised), [itemsNow, itemsPager] = useList(items);
   if (error) return <Message kind="error">{error}</Message>;
   if (!data || !visits.data) return <p className="muted">Loading…</p>;
-  const v = visits.data, today = data.today;
-  const first = data.items.filter((t) => t.late || t.due_on === today);
-  const promised = data.items.filter((t) => !first.includes(t) && t.next_on !== null && t.next_on <= today);
-  const [, label, fits] = VIEWS.find(([k]) => k === view) ?? VIEWS[0];
-  const items = data.items.filter((t) => fits(t, today));
+  const v = visits.data;
   const workRow = (t: Task) => <Row key={t.id} name={t.client_name} a={named(t)} b={[workName(t), t.next_step].filter(Boolean).join(". Next: ")} c={t.due_on ? dueText(t.due_on, today) : ""} tone={t.late ? "danger" : STEP_TONE[t.status]} d={STATUS_WORDS[t.status]} to={`/work/${t.id}`} act={<button type="button" className="act" onClick={() => setWork(t)}>Update</button>} />;
   return (
     <>
@@ -85,8 +88,8 @@ function Today() {
         <div>
           <div className="no-print">
             {(v.waiting.length > 0 || v.today_later.length > 0 || v.done.length > 0) && <TodayVisits v={{ ...v, coming: [] }} title="First, whoever is here" onChanged={visits.reload} onError={setProblem} />}
-            <Rows title="Late, or due today" side={`${first.length}`} cw="108px" dw="196px" empty={!first.length} none="Nothing is late, and nothing is due today.">{first.map(workRow)}</Rows>
-            <Rows title="Promised for today" side={`${promised.length}`} cw="108px" dw="196px" empty={!promised.length} none="No next step falls on today.">{promised.map(workRow)}</Rows>
+            <Rows title="Late, or due today" side={`${first.length}`} cw="108px" dw="196px" empty={!first.length} none="Nothing is late, and nothing is due today." foot={firstPager}>{firstNow.map(workRow)}</Rows>
+            <Rows title="Promised for today" side={`${promised.length}`} cw="108px" dw="196px" empty={!promised.length} none="No next step falls on today." foot={promisedPager}>{promisedNow.map(workRow)}</Rows>
           </div>
           <div className="card flush print-list">
             <div className="filters no-print"><strong>{label}, {items.length}</strong><span className="spacer" /><select aria-label="Which work" value={view} onChange={(e) => setView(e.target.value)}>{VIEWS.map(([k, l, f]) => <option key={k} value={k}>{l} ({data.items.filter((t) => f(t, today)).length})</option>)}</select><button onClick={() => window.print()} disabled={!items.length}><Icon name="print" />Print the list</button></div>
@@ -94,7 +97,7 @@ function Today() {
             <div className="table-wrap"><table>
               <thead><tr><th style={{ width: "36%" }}>Client and work</th><th>How it stands</th><th className="print-only" style={{ width: "30%" }}>Remarks</th><th className="no-print" /></tr></thead>
               <tbody>
-                {items.map((t) => (
+                {itemsNow.map((t) => (
                   <tr key={t.id}>
                     <td><Link to={`/clients/${t.client_id}`}><strong style={{ fontWeight: 600 }}>{named(t)}</strong></Link>{t.client_phone && <span className="muted small nowrap"> {phoneText(t.client_phone)}</span>}<div>{workName(t)}</div></td>
                     <td>{t.line}{t.stale && <div className="tone-danger small no-print">Not touched for {t.days_quiet} days</div>}</td><td className="print-only" />
@@ -104,6 +107,7 @@ function Today() {
                 {!items.length && <tr><td colSpan={4} className="empty-cell">{view === "all" ? "No open work. Add it under Work, or set up regular work." : "None."}</td></tr>}
               </tbody>
             </table></div>
+            {itemsPager}
           </div>
         </div>
         <div className="side no-print">

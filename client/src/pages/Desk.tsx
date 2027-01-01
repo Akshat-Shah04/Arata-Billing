@@ -10,6 +10,8 @@ import Sheet from "../components/Sheet";
 import { NoteList, NoteSheet, ProgressSheet, WorkBadges } from "../components/WorkParts";
 import { useDebounced, useLive } from "../hooks";
 import { formatDate } from "../money";
+import { useList } from "../components/Pager";
+import { named, phoneText } from "../people";
 import { workName, type DeskTask, type Note } from "../work";
 
 interface Who { id: number; name: string; has_pin: boolean }
@@ -84,6 +86,7 @@ function Board({ me, call, onClose }: { me: string; call: <T>(path: string, meth
   const saved = (m: string) => { setNotice(m); setWork(null); setAdding(false); setNote(null); void load(); };
   const act = (p: Promise<unknown>, m: string) => p.then(() => saved(m)).catch((e: Error) => setError(e.message));
   const open = data?.notes.length ?? 0;
+  const [shown, pager] = useList(data?.items ?? []);
   return (
     <main className="desk">
       <PageHead me={me} onAdd={() => setAdding(true)} onNote={() => setNote("any")} onClose={onClose} />
@@ -97,14 +100,15 @@ function Board({ me, call, onClose }: { me: string; call: <T>(path: string, meth
         <div className="card">{data && <NoteList notes={data.notes} showClient onDone={(n) => void act(call(`/notes/${n.id}/done`, "POST", {}), "Note done.")} />}{data && !data.notes.length && <p className="muted" style={{ margin: 0 }}>No open notes.</p>}</div>
       ) : (
         <>
-          {data?.items.map((t) => (
+          {shown.map((t) => (
             <section key={t.id} className="card desk-card">
-              <div className="row between"><div><strong>{t.client_name}</strong>{t.client_phone && <a className="small" href={`tel:+91${t.client_phone}`}> {t.client_phone}</a>}<div>{workName(t)}</div></div><div className="row"><button className="link" onClick={() => setNote({ id: t.client_id, name: t.client_name })}>Note</button><button className="primary" onClick={() => { setNotice(""); setWork(t); }}>Update</button></div></div>
+              <div className="row between"><div><strong>{named(t)}</strong>{t.client_phone && <a className="small" href={`tel:+91${t.client_phone}`}> {phoneText(t.client_phone)}</a>}<div>{workName(t)}</div></div><div className="row"><button className="link" onClick={() => setNote({ id: t.client_id, name: t.client_name })}>Note</button><button className="primary" onClick={() => { setNotice(""); setWork(t); }}>Update</button></div></div>
               <p style={{ margin: "0.4rem 0" }}>{t.line}</p>
               {t.docs.length > 0 && t.status !== "done" && <div className="doc-chips">{t.docs.map((d) => <button key={d.id} className={`doc-chip${d.received_on ? " got" : ""}`} title={d.received_on ? `Received ${formatDate(d.received_on)}. Press to undo` : "Press when it is received"} onClick={() => void act(call(`/work/${t.id}/docs/${d.id}`, "PUT", { received: !d.received_on }), `${d.name}: ${d.received_on ? "not received" : "received"}.`)}>{d.name}</button>)}</div>}
               <div style={{ marginTop: "0.5rem" }}><WorkBadges t={t} /></div>
             </section>
           ))}
+          {pager}
           {data && !data.items.length && <div className="card empty"><strong>{q ? "Nothing found" : "Nothing open"}</strong>{q ? "" : "Add work with the button above."}</div>}
         </>
       )}

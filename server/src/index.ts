@@ -1,3 +1,4 @@
+import { keepFast } from "./lib/keepFast.js";
 import { finishUpdate } from "./lib/finishUpdate.js";
 import { config } from "./config.js"; // first: it loads .env before anything reads NODE_ENV
 import { createApp } from "./app.js";
@@ -46,6 +47,8 @@ const server = createApp(db, files, backups, mailer).listen(config.port, (err?: 
 
   // Back up now if the last backup is about a day old, then every 24 hours.
   backups.startSchedule();
+
+  keepFast(db);
 
   // Repeat bills that have fallen due.
   startRepeatSchedule(db, files);

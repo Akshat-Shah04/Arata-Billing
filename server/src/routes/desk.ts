@@ -58,7 +58,7 @@ export function deskRoutes(db: Db, checkPin: PinCheck): Router {
     next();
   });
   /** Only what staff need. Named one by one, so that a new column can never slip through. */
-  const show = (t: any) => ({ id: t.id, rev: t.rev, client_id: t.client_id, client_name: t.client_name, client_phone: t.client_phone, group_name: t.group_name, title: t.title, fy_start: t.fy_start, due_on: t.due_on, status: t.status, done_on: t.done_on, notes: t.notes,
+  const show = (t: any) => ({ id: t.id, rev: t.rev, client_id: t.client_id, client_name: t.client_name, client_title: t.client_title, client_phone: t.client_phone, group_name: t.group_name, title: t.title, fy_start: t.fy_start, due_on: t.due_on, status: t.status, done_on: t.done_on, notes: t.notes,
     next_step: t.next_step, next_on: t.next_on, ack_no: t.ack_no, docs: t.docs, docs_pending: t.docs_pending, late: t.late, stale: t.stale, days_quiet: t.days_quiet, line: t.line });
 
   // ?q=

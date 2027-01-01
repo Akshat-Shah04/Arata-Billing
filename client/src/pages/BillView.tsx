@@ -125,16 +125,16 @@ export default function BillView() {
             </span>
           }
         >
-          <button onClick={() => window.print()}>
+          <button aria-label="Print" onClick={() => window.print()}>
             <Icon name="print" />
             <span className="btn-label-sm">Print</span>
           </button>
-          <button onClick={() => pdf(`/bills/${b.id}/pdf?inline=1`)}>
+          <button aria-label="PDF" onClick={() => pdf(`/bills/${b.id}/pdf?inline=1`)}>
             <Icon name="pdf" />
             <span className="btn-label-sm">PDF</span>
           </button>
           {!cancelled && (
-            <Link to={`/bills/${b.id}/edit`} className="btn">
+            <Link to={`/bills/${b.id}/edit`} aria-label="Edit" className="btn">
               <Icon name="edit" />
               <span className="btn-label-sm">Edit</span>
             </Link>

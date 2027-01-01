@@ -357,3 +357,5 @@ dialog.sheet::backdrop { animation: fade 0.25s ease-out; }
 .hbars .more { opacity: 0.8; }
 .legal h3 { margin: 1.3rem 0 0.3rem; } .legal p { margin: 0 0 0.55rem; max-width: 70ch; } .legal h3:first-child { margin-top: 0; }
 pre.legal { white-space: pre-wrap; font: 0.74rem/1.5 ui-monospace, Consolas, monospace; margin: 0; }
+.graph { overflow-x: clip; }
+button.link { white-space: normal; text-align: left; }

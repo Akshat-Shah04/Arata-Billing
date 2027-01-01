@@ -278,7 +278,7 @@ flowchart TD
   B --> C[Waiting for client] -- last document comes --> D[In progress]
   B --> D
   D -- documents asked for --> C
-  D --> E[Waiting for department] --> F[Done, with acknowledgement number]
+  D --> E[Waiting for tax department] --> F[Done, with acknowledgement number]
   D --> F
   C & D & E -- 7 days untouched --> G[Red, and under Checks] --> D
 ```
@@ -296,4 +296,16 @@ flowchart TD
   G -- staff desk only --> D
   G -- billing too --> C
   G -- refuse --> E
+```
+
+## 20. Someone comes without an appointment
+
+```mermaid
+flowchart TD
+  A[Someone came in] --> B[Find the client, press what they want]
+  B --> C{How long will it take?}
+  C -- short: papers, payment, signature --> D[Now: first in Order for today]
+  C -- long: to talk, something new --> E[Kept for the hours set every day, with a message to the client]
+  D --> F[Done]
+  E --> F
 ```

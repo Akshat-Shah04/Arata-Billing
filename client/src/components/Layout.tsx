@@ -9,6 +9,7 @@ import Message from "./Message";
 import { useLoad } from "../hooks";
 import { above, useScrollPlace, useTrail } from "../trail";
 import FirmLogo from "./FirmLogo";
+import Caught from "./Caught";
 import Glide from "./Glide";
 import { Avatar } from "./Rows";
 import TopBar from "./TopBar";
@@ -163,7 +164,7 @@ export default function Layout() {
             </Message>
           )}
           <div className="page" key={pathname}>
-            <Outlet context={{ dues, setup, setSetup } satisfies Shell} />
+            <Caught where={pathname}><Outlet context={{ dues, setup, setSetup } satisfies Shell} /></Caught>
           </div>
         </main>
       </div>

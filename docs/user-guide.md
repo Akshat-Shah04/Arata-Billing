@@ -18,7 +18,7 @@ How to use Billing Software day to day. Anything marked **(admin)** is only avai
 12. [Reminders](#12-reminders)
 13. [Payroll and partners (admin)](#13-payroll-and-partners-admin)
 14. [Setting up, and the setup alert (admin)](#14-setting-up-and-the-setup-alert-admin)
-15. [Pending dues alert](#15-pending-dues-alert)
+15. [Overdue bills](#15-overdue-bills)
 16. [Export to Tally (admin)](#16-export-to-tally-admin)
 17. [Financial year on a bill](#17-financial-year-on-a-bill)
 18. [Updating to a newer version](#18-updating-to-a-newer-version)
@@ -39,6 +39,8 @@ How to use Billing Software day to day. Anything marked **(admin)** is only avai
 33. [Office](#33-office)
 34. [Staff desk](#34-staff-desk)
 35. [Several computers](#35-several-computers)
+36. [People who come without an appointment](#36-people-who-come-without-an-appointment)
+37. [Terms, and your clients' data (admin)](#37-terms-and-your-clients-data-admin)
 
 ## 1. Logging in
 
@@ -51,26 +53,30 @@ password. There is no sign-up: an administrator creates every account (see [Staf
 
 ## 2. Clients
 
-**Clients** in the top menu.
+**Clients** in the menu. Press a client to open their page; press **Edit** there to change anything.
 
-- **Add client:** name is required. Phone, email, city, address, PAN, GSTIN and **Referred by** are optional. PAN and
-  GSTIN are saved in capital letters.
-- **Search** by name, phone or the "referred by" text.
-- **Edit** changes any detail. The client's *Files folder* name is shown while editing (see [section 8](#8-client-folders-on-the-pc)).
-- **Delete** hides the client but keeps all their bills. Tick **Show deleted** to see deleted clients and press **Restore** to
-  bring one back. You cannot create a *new* bill for a deleted client, but their old bills stay visible and printable.
+- **Add a client:** only the name is needed. Say whether it is a person or a firm. A person gets Mr., Mrs., Ms. or Dr.; a firm gets M/s. by itself.
+- **Owners and people to speak to:** for a firm, write down the proprietor or partners and anyone else who may call. Messages go to the one marked as the main person.
+- **PAN and GSTIN are checked while you type.** The fourth letter of a PAN says what its holder is (P a person, F a firm or LLP, C a company, H an HUF), the last character of a GSTIN is
+  worked out from the others, and the PAN inside the GSTIN has to be the client's.
+- **Address** is a box of three lines. It prints on the bill line by line, as you type it.
+- **Something missing** lists clients without a mobile, PAN or title. **Add Mr., Mrs. or Ms.** does many at once.
+- **Remove this client** hides the client and keeps their bills. **Removed clients** brings one back.
+- **All clients in Excel** saves the whole list, with the headings the import reads.
 
-Two clients may share a name (for example two "Rajesh Patel"). The bill search and the client picker show their phone and
-city so you can tell them apart.
+A bill keeps the client's details of the day it was made. When an address or GSTIN changes later, old bills stay as they were. If a bill itself was wrong, its page offers
+**Put the present details on it**, and the change is written in its history.
 
 ## 3. Services
 
-**Services** in the top menu. A service is something you charge for, with a default price and an optional description.
+**Services** in the menu: what you bill for, the usual fee, and the papers each one needs.
 
-- **Add service:** name and default price (in rupees, for example `2500` or `2500.50`) are required.
-- The **description** you enter here is copied onto each bill line that uses the service, in smaller text under the title.
-- Untick **Active** to stop a service being offered on new bills. Existing bills are not affected.
-- Editing a service never changes bills that were already made.
+- **Add a service:** name and usual fee, such as `2500`. Two services can't have the same name.
+- Choose the **papers it needs**. They are then on every new piece of work of that kind.
+- The description is copied on to each bill line, in smaller text under the name.
+- **Changing a fee** counts from now on. Bills already made keep their fee, and the earlier fee stays on the list with the day it ended. A repeat bill that still has the old fee says so, and
+  waits for you to press **Use the new fee**.
+- Switch a service off to stop offering it. Nothing already made changes.
 
 ## 4. Creating a bill
 
@@ -98,7 +104,7 @@ their limits.
 
 ## 5. Finding, viewing, editing and printing bills
 
-**Bills** in the top menu lists bills, newest first, 20 per page.
+**Bills** in the menu starts with **Who owes what**. Every long list in the software shows 10, 25 or 50 lines at a time, as you choose under it, and keeps your place when you come back.
 
 - **Search** by client name or bill number (for example `INV-000012`).
 - **Financial year** dropdown: choose *FY 2025-26* to see only bills dated 1 April 2025 to 31 March 2026, or *All financial
@@ -132,18 +138,15 @@ On a bill:
 
 ## 7. Organisation settings (admin)
 
-**Settings** in the top menu.
+**Settings** has three groups. Each line says how it stands, or what is *still missing*. Press a line to open it.
 
-- **Logo:** upload a PNG, JPEG or WebP image (up to 1 MB; large images are shrunk automatically). It prints at the top of
-  every bill. SVG files are not accepted. A logo on a transparent or white background looks best. **Remove logo** takes it off.
-- **Firm details:** name, address and GSTIN, printed on every bill.
-- **Payment details:** account holder, bank, account number, IFSC, branch, UPI ID and free-text instructions, printed in a
-  "please pay to" box so clients know where to pay. Anything left empty is not printed. These are your *current* details on
-  every bill, so when your bank account changes, unpaid bills show the new one.
-- **GST:** switch **Charge GST on new bills** on or off and set the rate. It only affects bills created afterwards.
-- **Client folders:** shows where the folders are kept and whether the last update worked (see below).
-
-Press **Save settings** to save the firm, payment and GST sections. The logo saves the moment you choose it.
+- **Firm:** name, address, mobiles, email, GSTIN, who signs, and the **logo** (PNG, JPEG or WebP, up to 1 MB). The logo stands in the menu and on every bill.
+- **Billing:** how many days a client has to pay, the look of bills, and GST. **Charge GST** can be switched on only when the firm's GSTIN is entered, because only a registered firm may
+  charge it. Bills with GST are headed *Tax Invoice* and show the service code, the place of supply, and CGST and SGST, or IGST when the client's GSTIN is of another state. It counts
+  for bills made afterwards.
+- **Payment details:** bank account and UPI ID, printed on bills and written in reminders. When they change, unpaid bills show the new ones.
+- **Signature, Email, Backups, Client folders, Your login** and **Computers** have their own sections in this guide.
+- **People who come in:** the hours kept every day for longer visits, and how many days ahead *Check* on Status looks.
 
 ## 8. Client folders on the PC
 
@@ -201,8 +204,8 @@ If you use a full PostgreSQL server instead of the built-in database, back it up
 
 ## 10. Light and dark theme
 
-The three small buttons at the top right choose **device setting**, **light** or **dark**. The choice is remembered in that
-browser. Bills always stay white, because they print on white.
+The sun or moon at the top changes between light (pearl and navy) and dark (black with blue light). **Settings → How it looks** has the same, *As this computer*, and two more switches:
+the small light that goes with the mouse, and the moving lines behind the pages. Switch the lines off on an old computer. Each computer keeps its own choice. Bills are white paper in both.
 
 ## 11. Troubleshooting
 
@@ -221,6 +224,9 @@ browser. Bills always stay white, because they print on white.
 
 **Reminders** lists every client with an unpaid bill, the most overdue first.
 
+- The message gives the amount, the date of the bill, the due date and how to pay. It does not give the bill's number. It greets a person as Mr. or Mrs., and a firm through its main person.
+- For a firm with several people, choose **whom to send it to**.
+- **Copy the words** puts the message on the clipboard, to paste anywhere.
 - **WhatsApp**: choose the bills, change the message if you like, then **Open WhatsApp** and press send there. The list says
   *Opened*, because WhatsApp does not tell the software whether you sent it.
 - **Email**: the same, sent through the mail server in Settings, with up to five bills attached.
@@ -236,9 +242,10 @@ browser. Bills always stay white, because they print on white.
 
 Shown only in copies where payroll is switched on.
 
-1. **Employees**: add each person with a full month's salary. Use *Change salary* for a raise; earlier months keep the old salary.
+1. **Employees**: add each person with a full month's salary, their own weekly off if it is not the office's, and a parent's or spouse's name for the wage slip. Use *Change salary* for a raise; earlier months and their
+   payslips keep the old salary.
    *Give advance* records an advance and how much to take back each month.
-2. **Attendance**: mark each person present, absent, half day or on paid leave, for a day or on the month's sheet. More in
+2. **Attendance**: mark each person present, absent, half day or on paid leave, on one calendar for everyone. More in
    [section 30](#30-attendance-admin). Attendance is only recorded: it does not reduce pay unless *Cut the salary automatically* is switched
    on under Employees.
 3. **Salaries**: check the month, use *Edit* for a bonus, a **salary cut**, other deductions or your own TDS figure, then **Finalise**. After that make
@@ -284,11 +291,10 @@ Changing your Google password later cancels the app password. The software then 
 2. No email? On the computer the software is installed on, open the **Start menu**, the software's folder, then **Reset administrator
    password**. Windows asks for permission; then type a new password twice.
 
-## 15. Pending dues alert
+## 15. Overdue bills
 
-The day after a bill's due date, its client appears in a red panel at the top of **Bills**: a bill due on 29 December shows on
-30 December, marked **New**. **Remind** opens the message for that client. The client leaves the panel when the bill is paid.
-**Remind all** emails every client in the panel at once, each about their own bills. **Hide for today** closes the panel until tomorrow. The number beside **Reminders** in the menu counts the same clients.
+The day after its due date a bill counts as overdue. The number beside **Reminders** in the menu counts those clients, and **Bills → Who owes what** puts them first, with a **Remind** button
+on each line. A client leaves the list when the bill is paid.
 
 ## 16. Export to Tally (admin)
 
@@ -326,16 +332,19 @@ To go back to the older version: install the older setup file, then bring back t
 
 ## 19. Importing clients from Excel
 
-**Clients → Import from Excel**.
+**Clients → Upload a client file**. Any list will do: your own Excel or CSV file, whatever its name and headings.
 
-1. **Get the Excel sheet** gives an empty sheet with the headings. Only the name is needed. *Opening balance* is what the client still
-   owes you from before; *As on date* is written DD/MM/YYYY, and blank means the 31st of March just gone.
-2. Fill it, save it, and press **Choose the filled sheet**. A sheet of your own also works if its headings are similar.
-3. Every row is listed with what will happen: new client, balance added to a client already here, no change, or a mistake to correct.
-4. **Import** saves all rows together. While one row has a mistake, nothing is saved.
+1. Choose the file, or drop it on the page. The software finds the sheet and the columns by their headings, and by what is in them.
+2. **Which column is what** shows what it found. Correct one by choosing another from the list.
+3. Every row is listed with what will happen: a new client, something added to a client already here, no change, or a mistake. Doubtful rows are left out until you tick them.
+4. **Save** adds them together.
 
-An opening balance appears in Bills as `OB/2025-26/0001`. It is reminded and paid like a bill, but it is not counted as fees billed and
-it is not sent to Tally as a sale. To change one, cancel it and import the right amount.
+**Never read:** Aadhaar numbers, passwords and bank details, even when the file has them.
+
+*Opening balance* is what the client still owes you from before; *As on date* blank means the 31st of March just gone. It appears in Bills as `OB/2025-26/0001`. It is reminded and paid like a
+bill, but it is not counted as fees billed and it is not sent to Tally as a sale. To change one, cancel it and import the right amount.
+
+*No list yet?* gives an empty sheet with the headings, for whoever wants to start from one.
 
 ## 20. Repeat bills
 
@@ -345,7 +354,9 @@ Choose monthly, quarterly, half-yearly or yearly, the next date, and whether the
 Write `{month}`, `{last month}`, `{fy}` or `{last fy}` in an item and each bill puts in its own. A bill waiting for approval shows on the main
 page. **Leave out** skips one; **Stop** ends it.
 
-Bills made this way carry a purple **Repeat** mark, and a purple edge, in Bills, the dues alert, Reminders, statements on the screen, and reports.
+When the usual fee of a service was changed, its repeat bills say so and keep the old fee until you press **Use the new fee**.
+
+Bills made this way carry a **Repeat** mark in Bills, Reminders, statements on the screen, and reports.
 If the computer was off, the missed bills are made when it is next on, each with its own date.
 
 ## 21. Advances
@@ -359,7 +370,7 @@ advance is not sent automatic reminders.
 In **Record payment**, type the TDS the client kept back, or press **10% of fees**. The bill then counts as paid in full.
 
 **Reports → TDS by clients** (admin) lists a year's TDS with each client's PAN. Tick an entry when you find it in Form 26AS; the ones left
-are those to ask Form 16A for. **Excel** gives the list with quarters and a total.
+are those to ask Form 16A for. From FY 2026-27 these are called Form 168 and Form 131. **Excel** gives the list with quarters and a total.
 
 ## 23. Paying by UPI code
 
@@ -369,17 +380,16 @@ statement ([section 26](#26-accounts-bank-statement-expenses-profit-admin)).
 
 ## 24. Work and documents
 
-**Work** in the menu.
+**Work** in the menu. **Days** shows the same work along the calendar.
 
-1. **Add work**: choose one client or several, write the work, the year and the due date, and tick the documents it needs. Next time, the
-   same work brings its documents along.
-2. Press a document when it comes. A document of the client, such as the PAN card or Aadhaar card, is then ticked on **all** of that
-   client's work. A document such as a bank statement is ticked only on that work; a star (*) shows that one came for other work, in case it will do.
-3. **Ask the client** writes the message with only the documents still to come, for email or WhatsApp.
-4. **Update** sets where the work stands, what happens next and on which day, and the acknowledgement number when it is done. Work done but not billed is listed until its bill is made with **Make the bill**, or it is marked *No separate bill*.
+1. **Add work**: choose one client or several, the work, the year and the due date. The papers of that service are filled in.
+2. Press a piece of work to open it. Where it stands is a line of steps: press the step it has reached. *Waiting for tax department* is for work that is with the department, such as an appeal or a refund.
+3. Press a paper when it comes. A paper of the client, such as the PAN card, is then ticked on **all** of that client's work. One such as a bank statement is ticked only here.
+4. **Add a paper** for this work only, or for every work of this kind. The small cross takes one off.
+5. **Ask for the papers** writes the message with only those still to come. **Copy the words**, WhatsApp or email.
+6. When it is done, write the acknowledgement number. Done but not billed is listed until **Make the bill**, or until it is marked *No separate bill*.
 
-**Documents list** sets which documents are of the client and which belong to one piece of work. The software stores only that a document
-came, never the document or its number.
+**List of papers** sets which papers are of the client and which belong to one piece of work. The software stores only that a paper came, never the paper or its number.
 
 ## 25. DSC register
 
@@ -421,13 +431,14 @@ or save it for Excel. It can't be edited in the software.
 
 **Payroll → Attendance**.
 
-- **Day**: press *Present*, *Absent*, *Half day* or *Paid leave* beside each name. **Everyone is present** marks all of them at once; if someone
-  is away, mark them first and then press **The rest are present**. Pressing a mark again removes it. Leave can be marked ahead of time.
-- **Month**: the whole month on one sheet. Press a day to change it. **Mark the rest present** fills the working days that have no mark.
-- **Excel** gives the month's register, with the totals counted by formula.
-- **Holidays** sets the weekly off (Sunday at first) and the holidays. They are left out when everyone is marked present.
+- One **calendar for everyone**. A day names only who was absent, on leave or off, so a normal day is empty. Press a day and mark it at the side.
+- **Everyone is present** marks all at once. If someone is away, mark them first and press **The rest are present**. Pressing a mark again removes it.
+- Choose a name at the top to see only that person's month.
+- **Mark several days** takes the first and the last day, for a leave. Weekly offs and holidays in between are left alone.
+- **Weekly off:** the office's is under *Holidays and the office's weekly off*. Each person can have their own under **Employees**, such as every Saturday, from the day you choose. Days before keep what they had.
+- **Register in Excel** has the totals counted by formula.
 
-A day without a mark is shown as *not marked*. It is never taken as an absence. Finalising a month's salaries locks its attendance.
+A day without a mark is never taken as an absence. Finalising a month's salaries locks its attendance.
 
 **Staff marking themselves.** This is off at first. Under **Office → Computers**, tick *Attendance*, give each person a PIN of 4 to 6 digits, and connect
 the computer they use ([35](#35-several-computers)). There they press **Mark attendance**, press their name, type their PIN and press
@@ -439,6 +450,8 @@ No in or out time is asked for or shown. The activity log does note when each ma
 ## 31. Status: when a client calls
 
 **Status** is first in the menu. On a phone, open the software on the office Wi-Fi and add this page to the home screen.
+
+**Check**, under the search, lists clients whose dates are coming near, with a button to ask for what is missing.
 
 1. Type the name, the family's name, or the last 4 digits of the number that is calling.
 2. Read out the line under each piece of work. It says where it stands, what is still to come, what happens next and when.
@@ -456,14 +469,15 @@ right, as for a proprietor and the firm.
 
 ## 33. Office
 
-- **Today** shows the notes to staff, and below them all open work by client. The boxes above it pick out what is late, due for its next step today, waiting for the client or the
-  department, or not touched for a week. **Print the list** prints what is shown, with room for remarks.
-- **Deadlines** shows the legal due dates of GST, income tax, TDS, PF and ESI, and LLPs, and how many clients are still open on each.
+- **Order for today** puts first whoever is waiting in the office, then what is late or due today, then what was promised for today.
+- All open work is below. The list beside it picks out what is late, waiting for the client or the
+  tax department, or not touched for a week. **Print the list** prints what is shown, with room for remarks.
+- **Dates of law** shows the legal due dates of GST, income tax, TDS, PF and ESI, and LLPs, and how many clients are still open on each.
   - **Add clients** beside a date, and their work is added for every period from then on, with the right date.
   - **Move the date** when an extension is notified. All open work for that date moves with it, and the notification number is kept.
   - **Edit the dates** switches off what the office does not need, corrects a date after a change of law, and adds one of your own.
   - **For the phone's calendar** gives a file with the next 12 months. Open it on the phone, or import it in Google Calendar. It works outside the office too.
-- **Checks** lists the same client entered twice, a PAN and GSTIN that don't agree, and work that has gone quiet. *This is
+- **To put right** lists the same client entered twice, a PAN and GSTIN that don't agree, and work that has gone quiet. *This is
   right* takes a finding off the list.
 - **Regular work** is work that comes back, such as a monthly return. Choose the clients, the first month and the day it is due. It is added when
   each period has ended, also for months missed while the computer was off, and never twice.
@@ -504,3 +518,20 @@ If two people have the same work open, the one who saves second is told that it 
 - Log out, or lock Windows, when you leave the main computer. Whoever sits there while you are logged in sees everything.
 - The client folders on the main computer hold copies of the bills. Do not share them on the network.
 - The main computer must be on and not asleep. In Windows, set *Sleep* to *Never* while it is plugged in.
+
+## 36. People who come without an appointment
+
+Nobody is sent away, and the day's work still goes on.
+
+1. Press **Someone came in** on Status or Office, and find the client.
+2. Press what they want: to give papers, to ask, to pay, to sign, to talk, or something new.
+3. Short things are done **now**. Longer ones are kept for the **hours you set** (4 to 6 pm at first), today. Write down any papers they leave.
+4. The message is ready to send or copy: when to come, or what was left here.
+5. They stand under **Came in today** until you press **Done**.
+
+The hours are under **Settings → People who come in**.
+
+## 37. Terms, and your clients' data (admin)
+
+**Settings → Licence and terms** has the terms of use, a page on what is kept about clients and staff and how it is protected, and the licences of the open-source parts. It also has a
+**notice for clients** to copy. India's data protection law, the Digital Personal Data Protection Act, 2023, puts its main duties on offices from May 2027, so have that notice looked at by a lawyer before then.
