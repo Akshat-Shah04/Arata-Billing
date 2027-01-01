@@ -7,7 +7,7 @@ import Sheet from "./Sheet";
 
 export interface RepeatItem { service_id: number | null; description: string; details: string | null; quantity: number; unit_price_paise: number; kind: "fee" | "reimbursement"; years_back: number }
 export interface RepeatBill {
-  id: number; client_id: number; client_name: string; client_deleted: boolean; items: RepeatItem[]; notes: string | null; every_months: number; next_on: string; ends_on: string | null;
+  id: number; client_id: number; client_name: string; client_title: string | null; client_deleted: boolean; /** The service's fee is another one now. */ other_fees?: { service_id: number; name: string; here_paise: number; now_paise: number }[]; items: RepeatItem[]; notes: string | null; every_months: number; next_on: string; ends_on: string | null;
   automatic: boolean; active: boolean; last_error: string | null; bills: number; last_bill_no: string | null; amount_paise: number; waiting: boolean; next_items: { description: string; fy_start: number | null }[];
 }
 export type RepeatStart = Partial<Omit<RepeatBill, "items">> & { items?: RepeatItem[] };

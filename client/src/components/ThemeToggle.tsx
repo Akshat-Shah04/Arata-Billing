@@ -1,24 +1,16 @@
-import { useState } from "react";
-import { applyTheme, getThemeChoice, type ThemeChoice } from "../theme";
+import { applyTheme, useTheme, useThemeChoice } from "../theme";
 import Icon from "./Icon";
 import Segmented from "./Segmented";
 
+/** The switch in the top bar: shows the sun in the dark and the moon in the light. */
 export default function ThemeToggle() {
-  const [choice, setChoice] = useState<ThemeChoice>(getThemeChoice);
-  return (
-    <Segmented
-      icons
-      label="Colour theme"
-      value={choice}
-      onChange={(next) => {
-        setChoice(next);
-        applyTheme(next);
-      }}
-      options={[
-        { value: "system", label: <Icon name="display" />, aria: "Use the device setting" },
-        { value: "light", label: <Icon name="sun" />, aria: "Light theme" },
-        { value: "dark", label: <Icon name="moon" />, aria: "Dark theme" },
-      ]}
-    />
-  );
+  const theme = useTheme();
+  const next = theme === "dark" ? "light" : "dark";
+  return <button type="button" className="round-btn" onClick={() => applyTheme(next)} aria-label={`Change to the ${next} look`} title={`Change to the ${next} look`}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>;
+}
+
+/** In Settings, with the choice to follow the computer. */
+export function ThemeChooser() {
+  const choice = useThemeChoice();
+  return <Segmented label="Light or dark" value={choice} onChange={applyTheme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "As this computer" }]} />;
 }

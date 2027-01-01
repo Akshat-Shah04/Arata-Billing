@@ -4,14 +4,16 @@ import { api } from "../api";
 import ClientPicker, { type Picked } from "../components/ClientPicker";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
+import Pager, { usePageSize, usePaged } from "../components/Pager";
 import PageHeader from "../components/PageHeader";
 import Sheet from "../components/Sheet";
 import { useLoad } from "../hooks";
+import { named } from "../people";
 import { formatDate, formatRupees, rupeesToPaise, todayISO } from "../money";
 import type { PaymentMethod } from "../types";
 import { METHODS } from "./BillView";
 
-interface Advance { id: number; adv_no: string; client_id: number; client_name: string; amount_paise: number; received_on: string; method: PaymentMethod; reference: string | null; notes: string | null; voided_at: string | null; void_reason: string | null; used_paise: number; left_paise: number; bills: string | null }
+interface Advance { id: number; adv_no: string; client_id: number; client_name: string; client_title?: string | null; amount_paise: number; received_on: string; method: PaymentMethod; reference: string | null; notes: string | null; voided_at: string | null; void_reason: string | null; used_paise: number; left_paise: number; bills: string | null }
 
 /** Money received before there is a bill. It is used from the bill's own page. */
 export default function Advances() {
@@ -49,6 +51,10 @@ export default function Advances() {
     });
   }
   const items = list.data?.items ?? [];
+  const [page, setPage] = useState(1);
+  const [size, setSize] = usePageSize();
+  const shown = usePaged(items, page, size);
+  const holders = new Set(items.filter((a) => a.left_paise > 0).map((a) => a.client_id)).size;
   const left = items.reduce((t, a) => t + a.left_paise, 0);
   return (
     <>
@@ -57,14 +63,14 @@ export default function Advances() {
       </PageHeader>
       {(list.error || (error && !open && !voiding)) && <Message kind="error">{list.error || error}</Message>}
       {notice && <Message kind="notice">{notice}</Message>}
-      <div className="tiles"><div className="tile"><div className="tile-label">Not used yet</div><div className="tile-value">{formatRupees(left)}</div><div className="tile-sub">Held for {new Set(items.filter((a) => a.left_paise > 0).map((a) => a.client_id)).size} clients. Not counted as fees.</div></div></div>
+      <div className="tiles"><div className="tile"><div className="tile-label">Not used yet</div><div className="tile-value">{formatRupees(left)}</div><div className="tile-sub">Held for {holders} {holders === 1 ? "client" : "clients"}. Not counted as fees.</div></div></div>
       <div className="card flush"><div className="table-wrap"><table>
         <thead><tr><th>Advance</th><th>Client</th><th>How paid</th><th className="num">Received</th><th className="num">Used</th><th className="num">Left</th><th /></tr></thead>
         <tbody>
-          {items.map((a) => (
+          {shown.map((a) => (
             <tr key={a.id} className={a.voided_at ? "dim" : ""}>
               <td className="nowrap"><strong style={{ fontWeight: 600 }}>{a.adv_no}</strong><div className="muted tiny">{formatDate(a.received_on)}</div></td>
-              <td>{a.client_name}{a.notes && <div className="muted tiny">{a.notes}</div>}{a.voided_at && <div className="muted tiny">Voided: {a.void_reason}</div>}</td>
+              <td><Link to={`/clients/${a.client_id}`}>{named(a)}</Link>{a.notes && <div className="muted tiny">{a.notes}</div>}{a.voided_at && <div className="muted tiny">Voided: {a.void_reason}</div>}</td>
               <td>{METHODS.find(([v]) => v === a.method)?.[1].replace(/ \(.*\)$/, "")}{a.reference && <div className="muted tiny">{a.reference}</div>}</td>
               <td className="num">{formatRupees(a.amount_paise)}</td>
               <td className="num">{a.used_paise ? formatRupees(a.used_paise) : "–"}{a.bills && <div className="muted tiny">bill {a.bills}</div>}</td>
@@ -77,7 +83,7 @@ export default function Advances() {
           ))}
           {list.data && !items.length && <tr><td colSpan={7} className="empty-cell">No advances recorded.</td></tr>}
         </tbody>
-      </table></div></div>
+      </table></div><Pager page={page} limit={size} total={items.length} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} /></div>
       <Sheet open={open} title="Record an advance" subtitle="It gets its own number and stays in the client's account until you use it." onClose={() => setOpen(false)} onSubmit={submit} submitLabel="Save" busy={busy}>
         {error && <Message kind="error">{error}</Message>}
         <div className="field"><label htmlFor="ad-client">Client</label><ClientPicker id="ad-client" value={client} onChange={setClient} /></div>

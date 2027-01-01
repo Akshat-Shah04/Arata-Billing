@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { tellChanged, useLoad } from "../hooks";
+import { copyText } from "../copy";
 import { formatDate } from "../money";
+import { formal, named, phoneText } from "../people";
+import Icon from "./Icon";
 import { whatsappNumber } from "../pages/BillView";
 import type { Settings } from "../types";
 import { STATUS_KIND, STATUS_WORDS, workName, type DeskTask, type Note, type Status } from "../work";
@@ -36,7 +39,7 @@ export function ProgressSheet<T extends DeskTask>({ task, start, save, onClose, 
     try { await save(task!.id, { ...f, rev: task!.rev }); onDone(`${task!.client_name}: ${workName(task!)} is saved.`); } catch (e) { setError((e as Error).message); tellChanged(); } finally { setBusy(false); }
   }
   return (
-    <Sheet open={task !== null} title={task ? workName(task) : ""} subtitle={task?.client_name} onClose={onClose} onSubmit={submit} busy={busy}>
+    <Sheet open={task !== null} title={task ? workName(task) : ""} subtitle={task ? named(task) : undefined} onClose={onClose} onSubmit={submit} busy={busy}>
       {error && <Message kind="error">{error}</Message>}
       <div className="field"><span className="label" id="p-status">Where does it stand?</span>
         <div className="choices" role="group" aria-labelledby="p-status">{(Object.keys(STATUS_WORDS) as Status[]).map((s) => <button type="button" key={s} aria-pressed={f.status === s} onClick={() => setF({ ...f, status: s })}>{STATUS_WORDS[s]}</button>)}</div>
@@ -78,22 +81,67 @@ export function NoteSheet({ open, client, save, onClose, onDone }: { open: boole
   );
 }
 
-/** Tells the client how their work stands. The software writes the message; a person presses send in WhatsApp. */
-export function TellSheet({ client, onClose, onError }: { client: { id: number; name: string } | null; onClose: () => void; onError: (m: string) => void }) {
+/** Tells the client how their work stands. The software writes the message; a person sends it. */
+export function TellSheet({ client, onClose, onError, onDone }: { client: { id: number; name: string; formal_title?: string | null } | null; onClose: () => void; onError: (m: string) => void; onDone: (m: string) => void }) {
   const [m, setM] = useState<{ message: string; phone: string | null } | null>(null);
+  const [error, setError] = useState("");
   const org = useLoad(() => api<Settings>("/settings"), "org");
   useEffect(() => {
     setM(null);
+    setError("");
     if (client) api<NonNullable<typeof m>>(`/status/${client.id}/message`).then(setM).catch((e: Error) => { onClose(); onError(e.message); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
   const number = m ? whatsappNumber(m.phone, org.data?.default_country_code ?? "91") : "";
+  const finish = (word: string) => { onClose(); onDone(word); };
   return (
-    <Sheet open={client !== null && m !== null} title="Tell the client" subtitle={client?.name} onClose={onClose}>
+    <Sheet open={client !== null && m !== null} title="Tell the client" subtitle={client ? `${formal(client)}${m?.phone ? `, ${phoneText(m.phone)}` : ""}` : undefined} onClose={onClose}>
       {m && (
         <>
-          <div className="field"><label htmlFor="t-text">Message. Read it once before sending</label><textarea id="t-text" rows={12} maxLength={4000} value={m.message} onChange={(e) => setM({ ...m, message: e.target.value })} /></div>
-          <div style={{ marginTop: "0.8rem" }}>{number ? <a className="btn primary" href={`https://wa.me/${number}?text=${encodeURIComponent(m.message)}`} target="_blank" rel="noreferrer" onClick={onClose}>Open in WhatsApp</a> : <span className="muted small">No mobile number is saved for this client.</span>}</div>
+          {error && <Message kind="error">{error}</Message>}
+          <div className="field"><label htmlFor="t-text">Read it once before it goes</label><textarea id="t-text" rows={11} maxLength={4000} value={m.message} onChange={(e) => setM({ ...m, message: e.target.value })} /></div>
+          <div className="row" style={{ marginTop: "0.9rem" }}>
+            {number && <a className="btn primary" href={`https://wa.me/${number}?text=${encodeURIComponent(m.message)}`} target="_blank" rel="noreferrer" onClick={() => finish("WhatsApp opened. Press send there.")}>Open in WhatsApp</a>}
+            <button type="button" onClick={() => copyText(m.message).then(() => finish("Words copied. Paste them where you want.")).catch((e: Error) => setError(e.message))}><Icon name="words" />Copy the words</button>
+            {!number && <span className="muted small">No mobile number is saved for WhatsApp.</span>}
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+/** Asks a client for the papers still to come. */
+export function AskSheet({ task, onClose, onDone }: { task: DeskTask | null; onClose: () => void; onDone: (m: string) => void }) {
+  const [m, setM] = useState<{ message: string; phone: string | null; email: string | null; mail_ready: boolean } | null>(null);
+  const [to, setTo] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const org = useLoad(() => api<Settings>("/settings"), "org");
+  useEffect(() => {
+    setM(null);
+    setError("");
+    if (task) api<NonNullable<typeof m>>(`/work/${task.id}/ask`).then((r) => { setM(r); setTo(r.email ?? ""); }).catch((e: Error) => setError(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task]);
+  const number = m ? whatsappNumber(m.phone, org.data?.default_country_code ?? "91") : null;
+  const post = (body: object) => api(`/work/${task!.id}/ask`, { method: "POST", body });
+  async function email() {
+    setBusy(true);
+    setError("");
+    try { await post({ channel: "email", to, message: m!.message }); onDone(`Email sent to ${to}.`); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <Sheet open={task !== null} title="Ask for the papers" subtitle={task ? named(task) : undefined} onClose={onClose} onSubmit={email} submitLabel="Send email" busy={busy} submitDisabled={!m || !m.mail_ready || !to.trim()}>
+      {error && <Message kind="error">{error}</Message>}
+      {m && (
+        <>
+          <div className="field"><label htmlFor="ask-text">Message</label><textarea id="ask-text" rows={12} maxLength={4000} value={m.message} onChange={(e) => setM({ ...m, message: e.target.value })} /></div>
+          <div className="field" style={{ marginTop: "0.7rem" }}><label htmlFor="ask-to">Email</label><input id="ask-to" type="email" value={to} onChange={(e) => setTo(e.target.value)} />{!m.mail_ready && <div className="hint">Email is not set up yet (Settings, Email).</div>}</div>
+          <div className="row" style={{ marginTop: "0.8rem" }}>
+            <button type="button" onClick={() => copyText(m.message).then(() => onDone("Words copied. Paste them where you want.")).catch((e: Error) => setError(e.message))}><Icon name="words" />Copy the words</button>
+            {number ? <a className="btn" href={`https://wa.me/${number}?text=${encodeURIComponent(m.message)}`} target="_blank" rel="noreferrer" onClick={() => void post({ channel: "whatsapp", message: m.message }).then(() => onDone("WhatsApp opened. Press send there."))}>Open in WhatsApp</a> : <span className="muted small">No mobile number saved for WhatsApp.</span>}
+          </div>
         </>
       )}
     </Sheet>
@@ -107,7 +155,7 @@ export function NoteList({ notes, onDone, showClient, onClient }: { notes: Note[
       {notes.map((n) => (
         <li key={n.id}>
           <div className="grow">
-            {showClient && n.client_name && <div className="title">{onClient && n.client_id ? <button type="button" className="link" style={{ padding: 0, minHeight: 0 }} onClick={() => onClient(n.client_id!)}>{n.client_name}</button> : n.client_name}</div>}
+            {showClient && n.client_name && <div className="title">{onClient && n.client_id ? <button type="button" className="link" style={{ padding: 0, minHeight: 0 }} onClick={() => onClient(n.client_id!)}>{named(n as { client_name: string; client_title: string | null })}</button> : named(n as { client_name: string; client_title: string | null })}</div>}
             <div className="note-text">{n.text}</div>
             <div className="meta">{[`From ${n.made_by}`, formatDate(new Date(n.created_at).toLocaleDateString("en-CA"))].join(", ")}{n.done_at && `. Done by ${n.done_by}${n.answer ? `: ${n.answer}` : ""}`}</div>
           </div>

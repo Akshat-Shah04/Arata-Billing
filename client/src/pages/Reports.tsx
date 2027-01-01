@@ -7,7 +7,9 @@ import PageHeader from "../components/PageHeader";
 import RepeatTag from "../components/RepeatTag";
 import { ReportTabs } from "./MoneyReports";
 import { useDebounced, useLoad } from "../hooks";
-import { formatDate, formatRupees } from "../money";
+import { formatDate, formatRupees, rupees } from "../money";
+import { Bars, Lines } from "../components/Graphs";
+import Pager, { usePageSize, usePaged } from "../components/Pager";
 import type { ClientGroup } from "../types";
 
 interface FeesReport {
@@ -24,8 +26,12 @@ interface FeesReport {
     reimbursed_paise: number; fees_received_paise: number; credited_paise: number; discount_paise: number; outstanding_paise: number;
     collected_paise: number; receipts: number;
   };
+  services: { name: string; bills: number; fees_paise: number }[];
   months: { month: string; bills: number; fees_paise: number; gst_paise: number; reimbursement_paise: number; received_paise: number; collected_paise: number }[];
 }
+
+/** Adds up what has the same name. */
+function sum(list: [string, number][]) { const m = new Map<string, number>(); for (const [k, v] of list) m.set(k, (m.get(k) ?? 0) + v); return [...m].map(([name, value]) => ({ name, value })); }
 
 /** The fees report (admins): bills in a period in brief, with a summary, to view here or download as Excel or PDF. */
 export default function Reports() {
@@ -51,10 +57,14 @@ export default function Reports() {
   }
 
   const d = report.data;
+  const [size, setSize] = usePageSize();
+  const [billPage, setBillPage] = useState(1);
+  const [receiptPage, setReceiptPage] = useState(1);
+  const bills = usePaged(d?.rows ?? [], billPage, size), receipts = usePaged(d?.receipts ?? [], receiptPage, size);
   const s = d?.summary;
   return (
     <>
-      <PageHeader title="Fees report" subtitle="Every bill in a period in brief, with a summary. Fees are your income; GST and amounts paid on clients' behalf are shown apart.">
+      <PageHeader title="Reports" subtitle="Fees are your income. GST and amounts paid on clients' behalf are shown apart.">
         <button onClick={() => download("pdf")} disabled={busy !== "" || !d}>
           <Icon name="pdf" />
           {busy === "pdf" ? "Preparing…" : "PDF"}
@@ -127,8 +137,19 @@ export default function Reports() {
       )}
 
       {d && d.months.length > 0 && (
+        <>
+          <Bars title="Billed and received, month by month" names={d.months.map((m) => m.month.replace(/ \d\d(\d\d)$/, " $1"))} series={[{ name: "Fees billed", values: d.months.map((m) => m.fees_paise) }, { name: "Money received", values: d.months.map((m) => m.collected_paise) }]} text={rupees} />
+          <div className="two-graphs">
+            <Lines title="Fees by service" side="Without GST" items={d.services.map((x) => ({ name: x.name, value: x.fees_paise }))} text={rupees} />
+            <Lines title="Fees by client" side="The largest first" items={sum(d.rows.filter((b) => !b.cancelled).map((b) => [b.client_name, b.fees_paise]))} text={rupees} colour={1} />
+            <Lines title="How the money came" side="Received in this period" items={sum(d.receipts.map((x) => [x.method, x.amount_paise]))} text={rupees} colour={2} />
+            <Lines title="Still to collect" side="From bills of this period" items={sum(d.rows.filter((b) => !b.cancelled).map((b) => [b.client_name, b.balance_paise]))} text={rupees} colour={3} none="Everything is paid." />
+          </div>
+        </>
+      )}
+      {d && d.months.length > 0 && (
         <div className="card">
-          <h2>Month by month</h2>
+          <h2>The same in figures</h2>
           <div className="table-wrap">
             <table>
               <thead>
@@ -185,7 +206,7 @@ export default function Reports() {
                 </tr>
               </thead>
               <tbody>
-                {d.rows.map((b) => (
+                {bills.map((b) => (
                   <tr key={b.bill_no} className={`${b.cancelled ? "dim" : ""}${b.repeat ? " repeat-line" : ""}`}>
                     <td className="nowrap">
                       <strong style={{ fontWeight: 600 }}>{b.bill_no}</strong> <RepeatTag on={b.repeat} />
@@ -217,6 +238,7 @@ export default function Reports() {
               </tbody>
             </table>
           </div>
+          <Pager page={billPage} limit={size} total={d.rows.length} onPage={setBillPage} onLimit={(n) => { setSize(n); setBillPage(1); }} />
         </div>
       )}
 
@@ -238,7 +260,7 @@ export default function Reports() {
                 </tr>
               </thead>
               <tbody>
-                {d.receipts.map((x) => (
+                {receipts.map((x) => (
                   <tr key={x.receipt_no}>
                     <td className="nowrap">
                       <strong style={{ fontWeight: 600 }}>{x.receipt_no}</strong>
@@ -269,6 +291,7 @@ export default function Reports() {
               </tbody>
             </table>
           </div>
+          <Pager page={receiptPage} limit={size} total={d.receipts.length} onPage={setReceiptPage} onLimit={(n) => { setSize(n); setReceiptPage(1); }} />
         </div>
       )}
     </>

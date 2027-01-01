@@ -81,5 +81,15 @@ ALTER TABLE payroll_lines
   ADD COLUMN employee_code TEXT,
   ADD COLUMN joined_on     DATE,
   ADD COLUMN bank_last4    TEXT,
+  ADD COLUMN parent_name   TEXT,
+  ADD COLUMN uan           TEXT,
+  -- The full month's salary of that time, before days without pay.
+  ADD COLUMN rate_basic_paise BIGINT,
+  ADD COLUMN rate_hra_paise   BIGINT,
+  ADD COLUMN rate_other_paise BIGINT,
   ADD COLUMN kept          BOOLEAN NOT NULL DEFAULT FALSE;
+-- Asked for on a wage slip (Form V under the Code on Wages).
+ALTER TABLE employees ADD COLUMN parent_name TEXT, ADD COLUMN uan TEXT;
+UPDATE payroll_lines l SET rate_basic_paise = s.basic_paise, rate_hra_paise = s.hra_paise, rate_other_paise = s.other_paise FROM salary_structures s
+  WHERE s.employee_id = l.employee_id AND s.effective_month = (SELECT MAX(x.effective_month) FROM salary_structures x WHERE x.employee_id = l.employee_id AND x.effective_month <= l.month);
 UPDATE payroll_lines l SET employee_code = e.employee_code, joined_on = e.joined_on FROM employees e WHERE e.id = l.employee_id;

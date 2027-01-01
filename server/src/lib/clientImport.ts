@@ -30,11 +30,18 @@ const COLUMNS = [
   ["owner", "Owner or contact person", 26, "For a firm: whom to speak to. Several are separated by a comma; the first gets the messages."],
   ["owner_phone", "Mobile of contact person", 20, "10 digits"],
 ] as const;
-export async function importTemplate(): Promise<Buffer> {
+/** All clients, in the same columns that are read back. */
+export const clientsSheet = (rows: any[]): Promise<Buffer> => {
   const wb = new ExcelJS.Workbook();
+  const ws = sheetWithHeadings(wb, COLUMNS.filter(([k]) => k !== "opening" && k !== "as_on"));
+  for (const c of rows) ws.addRow([[c.formal_title, c.name].filter(Boolean).join(" "), c.phone, c.email, c.pan, c.gstin, c.file_no, c.group_name, c.address, c.city, c.referred_by, [c.owner_title, c.owner].filter(Boolean).join(" "), c.owner_phone]);
+  return wb.xlsx.writeBuffer().then((b) => Buffer.from(b as ArrayBuffer));
+};
+
+function sheetWithHeadings(wb: ExcelJS.Workbook, columns: readonly (readonly [string, string, number, string])[]): ExcelJS.Worksheet {
   const ws = wb.addWorksheet("Clients", { views: [{ state: "frozen", ySplit: 1 }] });
-  ws.addRow(COLUMNS.map((c) => c[1]));
-  COLUMNS.forEach(([key, , width, note], i) => {
+  ws.addRow(columns.map((c) => c[1]));
+  columns.forEach(([key, , width, note], i) => {
     const col = ws.getColumn(i + 1);
     col.width = width;
     col.numFmt = key === "opening" ? "#,##,##0.00" : key === "as_on" ? "dd/mm/yyyy" : "@";
@@ -43,6 +50,12 @@ export async function importTemplate(): Promise<Buffer> {
     head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1B2F7F" } };
     if (note) head.note = note;
   });
+  return ws;
+}
+
+export async function importTemplate(): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  sheetWithHeadings(wb, COLUMNS);
   const help = wb.addWorksheet("How to fill");
   help.getColumn(1).width = 20;
   help.getColumn(2).width = 80;

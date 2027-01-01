@@ -2,6 +2,8 @@ import { FORMAL_SQL } from "../lib/clientName.js";
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
+import { greeting, isFirm } from "../lib/clientName.js";
+import { mainContacts } from "../lib/greet.js";
 import { HttpError } from "../lib/errors.js";
 import { todayISO } from "../lib/fy.js";
 import { loadMailSettings, mailConfigured, type Mailer } from "../lib/mailer.js";
@@ -17,17 +19,17 @@ const pick = {
   client_id: z.number().int().positive(),
   bill_ids: z.array(z.number().int().positive()).min(1, "Choose at least one bill").max(100),
 };
-const draftSchema = z.object(pick);
+const draftSchema = z.object({ ...pick, contact_id: z.number().int().positive().nullish() });
 const messageField = z.string().trim().min(1, "The message is empty").max(4000);
 const emailSchema = z.object({ ...pick, to: z.email("That doesn't look like an email address").max(200), message: messageField });
-const whatsappSchema = z.object({ ...pick, message: messageField });
+const whatsappSchema = z.object({ ...pick, message: messageField, phone: z.string().max(20).nullish() });
 const offSchema = z.object({ off: z.boolean() });
 
 const template = z
   .string()
   .trim()
   .max(2000)
-  .refine((t) => t === "" || (t.includes("{amount}") && t.includes("{bills}")), "The wording must include {amount} and {bills}, so the client can see what is due");
+  .refine((t) => t === "" || t.includes("{bills}"), "The wording must include {bills}, so the client can see what is due");
 const settingsSchema = z.object({
   email_on: z.boolean(),
   days_before: z.number().int().min(0).max(30),
@@ -76,7 +78,12 @@ export function reminderRoutes(db: Db, mailer: Mailer): Router {
     const input = draftSchema.parse(req.body);
     const { client, bills } = await pickBills(db, input.client_id, input.bill_ids);
     const [s, org] = await Promise.all([loadReminderSettings(db), loadSettings(db)]);
-    res.json({ message: reminderText(client, bills, s, org), subject: reminderSubject(bills, org) });
+    // For a firm: whom to write to. The message greets the one who is chosen.
+    const people = (await db.query<any>("SELECT id, name, title, relation, phone, is_main FROM client_contacts WHERE client_id = $1 ORDER BY is_main DESC, id", [client.client_id])).rows;
+    const to = (await mainContacts(db, [client.client_id])).get(client.client_id)!;
+    const chosen = people.find((p) => p.id === input.contact_id);
+    const greet_name = chosen ? greeting(to, chosen) : client.greet_name;
+    res.json({ message: reminderText({ ...client, greet_name }, bills, s, org), subject: reminderSubject(bills, org), firm: isFirm(to), people, phone: chosen?.phone ?? client.to_phone });
   });
 
   router.post("/email", async (req, res) => {
@@ -95,7 +102,7 @@ export function reminderRoutes(db: Db, mailer: Mailer): Router {
   router.post("/whatsapp", async (req, res) => {
     const input = whatsappSchema.parse(req.body);
     const { client, bills } = await pickBills(db, input.client_id, input.bill_ids);
-    await recordReminder(db, { client, bills, channel: "whatsapp", status: "opened", automatic: false, sentTo: client.to_phone, message: input.message, userId: req.user!.id });
+    await recordReminder(db, { client, bills, channel: "whatsapp", status: "opened", automatic: false, sentTo: input.phone || client.to_phone, message: input.message, userId: req.user!.id });
     res.status(201).json({ ok: true });
   });
 

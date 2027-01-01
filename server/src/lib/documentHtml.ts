@@ -1,3 +1,4 @@
+import { billTitle, gstFacts, gstLines } from "./gst.js";
 import type { Settings } from "../routes/settings.js";
 import {
   METHOD_LABELS, dueLine, fyLongLabel, jurisdictionLine, money, paymentLines, prettyDate, prettyTimestamp, type PaymentMethod,
@@ -98,10 +99,10 @@ ${rows}
 </tbody></table>`;
 }
 
-function totalsBlock(d: any, label: string): string {
+function totalsBlock(d: any, label: string, org: Settings): string {
   const pob = d.is_opening ? 0 : (d.reimbursement_paise ?? 0);
   return `<div class="t">${d.gst_rate_percent > 0 || pob > 0 ? `<div><span>Fees</span><span>${money(d.subtotal_paise)}</span></div>` : ""}${
-    d.gst_rate_percent > 0 ? `<div><span>GST @ ${d.gst_rate_percent}% (on fees)</span><span>${money(d.gst_paise)}</span></div>` : ""
+    gstLines(d, org).map((g) => `<div><span>${g.label}</span><span>${money(g.paise)}</span></div>`).join("")
   }${pob > 0 ? `<div><span>Paid on your behalf</span><span>${money(pob)}</span></div>` : ""}<div class="g"><span>${esc(pob > 0 && label === "Total" ? "Total payable" : label)}</span><span>${money(d.total_paise)}</span></div></div>
 <div class="words"><div><div class="label">Amount in words</div>${esc(amountInWords(d.total_paise))}</div><div class="m">E.&amp; O.E.</div></div>`;
 }
@@ -169,10 +170,10 @@ ${bill.discount_paise > 0 ? `<div><span>Discount</span><span>− ${money(bill.di
 
   const body = `${cancelled ? '<div class="stamp">CANCELLED</div>' : ""}
 ${letterhead(org, logoUri)}
-${party(bill, "PROFESSIONAL INVOICE", rows, tag)}
+${party(bill, billTitle(bill), [...rows, ...gstFacts(bill, org)], tag)}
 ${itemsTable(bill.items.filter((i: any) => i.kind !== "reimbursement"), { heading: "Being the charges for services rendered", year: true })}
 ${bill.items.some((i: any) => i.kind === "reimbursement") ? `<div style="margin-top:1rem">${itemsTable(bill.items.filter((i: any) => i.kind === "reimbursement"), { heading: bill.is_opening ? "Balance brought forward" : "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) })}</div>` : ""}
-${totalsBlock(bill, "Total")}
+${totalsBlock(bill, "Total", org)}
 ${settleRows}
 ${cancelled ? `<div class="cancel">This bill was cancelled on ${prettyTimestamp(bill.cancelled_at)}${bill.cancelled_by_name ? ` by ${esc(bill.cancelled_by_name)}` : ""}: ${esc(bill.cancel_reason)}</div>` : ""}
 ${remarks([cancelled ? "" : dueLine(bill.due_date), bill.notes ?? ""])}
@@ -196,7 +197,7 @@ export function renderCreditNoteHtml(cn: any, org: Settings, logoUri: string | n
   const body = `${letterhead(org, logoUri)}
 ${party(cn, "CREDIT NOTE", rows)}
 ${itemsTable(cn.items, { heading: "Particulars", year: cn.items.some((i: any) => i.fy_start) })}
-${totalsBlock(cn, "Credit total")}
+${totalsBlock(cn, "Credit total", org)}
 ${remarks([`Reason: ${cn.reason}`, `This credit note reduces the amount due on bill ${cn.bill_no}.`])}
 ${signOff(org)}
 <p class="m foot">Issued by ${esc(cn.created_by_name)}. This is an automatic copy kept for backup; the original is in the billing software.</p>`;

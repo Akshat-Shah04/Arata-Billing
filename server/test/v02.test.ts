@@ -456,7 +456,7 @@ describe("credit notes", () => {
   });
 
   it("uses the GST rate of the bill it corrects, not today's setting", async () => {
-    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, gst_rate_percent: 18 });
+    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     const c = await newClient("Gst Credit Co");
     const bill = await newBill(c.id, { bill_date: "2002-05-01", items: [line(100_000)] });
     expect(bill).toMatchObject({ gst_rate_percent: 18, total_paise: 118_000 });
@@ -661,7 +661,7 @@ describe("discounts: the client pays less and the firm agrees to settle", () => 
 
 describe("settling a GST bill: a credit note brings the GST down to what was received", () => {
   const withGst = async <T>(fn: () => Promise<T>) => {
-    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, gst_rate_percent: 18 });
+    await api.put("/api/settings").set(auth(admin)).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     try {
       return await fn();
     } finally {

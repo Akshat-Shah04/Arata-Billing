@@ -10,7 +10,9 @@ import { formatDate, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPai
 import BonusSheet from "../components/BonusSheet";
 import Leave from "./Leave";
 import Partners from "./Partners";
-import Attendance from "./Attendance";
+import Attendance, { DAYS } from "./Attendance";
+import { panNote } from "../people";
+import { useKept } from "../trail";
 import { METHODS, MoneyField, MonthPicker, monthLabel, plural, thisMonth } from "./payrollParts";
 
 interface Line {
@@ -25,7 +27,9 @@ interface Month {
 }
 interface Advance { id: number; given_on: string; amount_paise: number; recovery_paise: number; method: string; reference: string | null; notes: string | null; due_paise: number }
 interface Employee {
-  id: number; born_on: string | null; name: string; employee_code: string | null; designation: string | null; mobile: string | null; email: string | null; pan: string | null; joined_on: string; left_on: string | null;
+  id: number; born_on: string | null; parent_name: string | null; uan: string | null; name: string; employee_code: string | null; designation: string | null; mobile: string | null; email: string | null; pan: string | null; joined_on: string; left_on: string | null;
+  /** Own weekly off, 0 = Sunday. null: the office's. */
+  week_off: number[] | null;
   tax_regime: "new" | "old"; bank_account_number: string | null; bank_ifsc: string | null; upi_id: string | null;
   salaries: { id: number; month: string; basic_paise: number; hra_paise: number; other_paise: number }[];
   advances: Advance[];
@@ -35,8 +39,8 @@ type Tab = "month" | "attendance" | "leave" | "employees" | "partners";
 
 /** Payroll (administrator): monthly salaries, attendance, employees with their advances, and partners. */
 export default function Payroll() {
-  const [tab, setTab] = useState<Tab>("month");
-  const [month, setMonth] = useState(thisMonth());
+  const [tab, setTab] = useKept<Tab>("tab", "attendance");
+  const [month, setMonth] = useKept("month", thisMonth());
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,7 +80,7 @@ export default function Payroll() {
             setNotice("");
             setError("");
           }}
-          options={[{ value: "month", label: "Salaries" }, { value: "attendance", label: "Attendance" }, { value: "leave", label: "Leave" }, { value: "employees", label: "Employees" }, { value: "partners", label: "Partners" }]}
+          options={[{ value: "attendance", label: "Attendance" }, { value: "month", label: "Salaries" }, { value: "leave", label: "Leave" }, { value: "employees", label: "Employees" }, { value: "partners", label: "Partners" }]}
         />
       </div>
       {notice && <Message kind="notice">{notice}</Message>}
@@ -388,12 +392,14 @@ export function PaidSheet({ open, title, subtitle, url, onClose, onSaved }: { op
 
 /* ====================================================================== */
 
-const EMPTY = { born_on: "", name: "", employee_code: "", designation: "", mobile: "", email: "", pan: "", joined_on: todayISO(), left_on: "", tax_regime: "new", bank_account_number: "", bank_ifsc: "", upi_id: "" };
+const EMPTY = { born_on: "", parent_name: "", uan: "", name: "", employee_code: "", designation: "", mobile: "", email: "", pan: "", joined_on: todayISO(), left_on: "", tax_regime: "new", bank_account_number: "", bank_ifsc: "", upi_id: "" };
 
 function EmployeesTab({ month, say, fail }: TabProps) {
   const { data, error, reload } = useLoad(() => api<{ items: Employee[] }>("/payroll/employees"), "employees");
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
   const [form, setForm] = useState(EMPTY);
+  const [off, setOff] = useState<number[] | null>(null);
+  const [offFrom, setOffFrom] = useState(todayISO());
   const [pay, setPay] = useState({ basic: "", hra: "", other: "", month: month });
   const [raise, setRaise] = useState<Employee | null>(null);
   const [advance, setAdvance] = useState<Employee | null>(null);
@@ -404,6 +410,8 @@ function EmployeesTab({ month, say, fail }: TabProps) {
   function open(e: Employee | "new") {
     setSheetError("");
     setEditing(e);
+    setOff(e === "new" ? null : e.week_off);
+    setOffFrom(todayISO());
     setPay({ basic: "", hra: "", other: "", month });
     setForm(e === "new" ? EMPTY : (Object.fromEntries(Object.keys(EMPTY).map((k) => [k, (e as any)[k] ?? ""])) as typeof EMPTY));
   }
@@ -424,13 +432,16 @@ function EmployeesTab({ month, say, fail }: TabProps) {
   const salaryBody = { basic_paise: rupeesToPaise(pay.basic) ?? 0, hra_paise: rupeesToPaise(pay.hra || "0") ?? 0, other_paise: rupeesToPaise(pay.other || "0") ?? 0 };
   const salaryOk = !!rupeesToPaise(pay.basic) && rupeesToPaise(pay.hra || "0") !== null && rupeesToPaise(pay.other || "0") !== null;
   const save = () => {
-    const body = { ...form, left_on: form.left_on || null, born_on: form.born_on || null };
+    const body = { ...form, left_on: form.left_on || null, born_on: form.born_on || null, week_off: off, week_off_from: editing !== "new" && offChanged ? offFrom : null };
     return submit(
       () => (editing === "new" ? api("/payroll/employees", { method: "POST", body: { ...body, salary: salaryBody } }) : api(`/payroll/employees/${(editing as Employee).id}`, { method: "PUT", body })),
       `${form.name.trim()} saved.`,
       () => setEditing(null),
     );
   };
+  const offs = (x: number[] | null) => (x ? [...x].sort().join() : "office");
+  const offChanged = editing !== null && editing !== "new" && offs(off) !== offs(editing.week_off);
+  const pan = panNote(form.pan, "person");
   const text = (key: keyof typeof EMPTY, label: string, props: object = {}, hint = "") => (
     <div className="field">
       <label htmlFor={`e-${key}`}>{label}</label>
@@ -477,7 +488,7 @@ function EmployeesTab({ month, say, fail }: TabProps) {
                   <tr key={e.id} className={e.left_on && e.left_on < todayISO() ? "dim" : ""}>
                     <td>
                       <strong style={{ fontWeight: 600 }}>{e.name}</strong>
-                      <div className="muted tiny">{[e.designation, e.mobile, e.email].filter(Boolean).join(" · ")}</div>
+                      <div className="muted tiny">{[e.designation, e.mobile, e.week_off ? `off on ${e.week_off.map((d) => DAYS[d]).join(" and ") || "no day"}` : null].filter(Boolean).join(", ")}</div>
                     </td>
                     <td className="nowrap">
                       From {formatDate(e.joined_on)}
@@ -547,18 +558,20 @@ function EmployeesTab({ month, say, fail }: TabProps) {
       </div>
       <PtSetting say={say} fail={fail} />
 
-      <Sheet open={editing !== null} wide title={editing === "new" ? "Add employee" : `Edit ${form.name}`} onClose={() => setEditing(null)} onSubmit={save} submitLabel="Save" busy={busy} submitDisabled={!form.name.trim() || !form.joined_on || (editing === "new" && !salaryOk)}>
+      <Sheet open={editing !== null} wide title={editing === "new" ? "Add employee" : `Edit ${form.name}`} onClose={() => setEditing(null)} onSubmit={save} submitLabel="Save" busy={busy} submitDisabled={!!pan?.bad || (off !== null && !off.length) || !form.name.trim() || !form.joined_on || (editing === "new" && !salaryOk)}>
         {sheetError && <Message kind="error">{sheetError}</Message>}
         <div className="grid">
           {text("name", "Name", { autoFocus: true })}
           {text("designation", "Designation", { maxLength: 100 })}
           {text("employee_code", "Employee code", { maxLength: 30 })}
+          {text("parent_name", "Father's, mother's or spouse's name", { maxLength: 150 }, "Asked for on a wage slip.")}
+          {text("uan", "UAN (optional)", { maxLength: 12, inputMode: "numeric" }, "12 digits. Only where provident fund applies.")}
           {text("joined_on", "Joined on", { type: "date" })}
           {text("left_on", "Left on", { type: "date" }, "Fill in when they leave.")}
           {text("mobile", "Mobile", { maxLength: 10, inputMode: "numeric", placeholder: "10 digits" })}
           {text("born_on", "Date of birth", { type: "date" }, "The password of an emailed payslip, as DDMMYYYY.")}
           {text("email", "Email", { type: "email" }, "For emailing payslips.")}
-          {text("pan", "PAN", { maxLength: 10, style: { textTransform: "uppercase" } })}
+          {text("pan", "PAN", { maxLength: 10, style: { textTransform: "uppercase" }, "aria-invalid": pan?.bad || undefined }, pan?.text ?? "")}
           <div className="field">
             <label htmlFor="e-regime">Tax regime for TDS</label>
             <select id="e-regime" value={form.tax_regime} onChange={(e) => setForm({ ...form, tax_regime: e.target.value })}>
@@ -570,6 +583,10 @@ function EmployeesTab({ month, say, fail }: TabProps) {
           {text("bank_ifsc", "IFSC", { maxLength: 15, style: { textTransform: "uppercase" } })}
           {text("upi_id", "UPI ID", { maxLength: 100 })}
         </div>
+        <h3 style={{ margin: "1.3rem 0 0.3rem" }}>Weekly off</h3>
+        <div className="row"><Segmented label="Weekly off" value={off ? "own" : "office"} onChange={(v) => setOff(v === "own" ? [0] : null)} options={[{ value: "office", label: "As the office" }, { value: "own", label: "Their own days" }]} />
+          {off && <div className="row" role="group" aria-label="Days off">{DAYS.map((d, i) => <button type="button" key={d} className="small-btn" aria-pressed={off.includes(i)} style={off.includes(i) ? { background: "var(--select)" } : undefined} onClick={() => setOff(off.includes(i) ? off.filter((x) => x !== i) : [...off, i])}>{d.slice(0, 3)}</button>)}</div>}</div>
+        {offChanged && <div className="field" style={{ marginTop: "0.8rem", maxWidth: 260 }}><label htmlFor="e-off-from">From which day?</label><input id="e-off-from" type="date" value={offFrom} onChange={(e) => setOffFrom(e.target.value)} /><div className="hint">The days before keep the weekly off they had.</div></div>}
         {editing === "new" && (
           <>
             <h3 style={{ margin: "1.1rem 0 0.5rem" }}>Salary for a full month</h3>

@@ -6,6 +6,7 @@ import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
 import YearInput, { YEAR_HINT, YearList } from "../components/YearInput";
 import { useDebounced } from "../hooks";
+import { formal, named, phoneText } from "../people";
 import { calculateTotals, formatDate, type ItemKind, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPaise, todayISO } from "../money";
 import type { Bill, Client, Page, Service, Settings } from "../types";
 
@@ -76,7 +77,7 @@ export default function BillForm() {
           const bill = await api<Bill>(`/bills/${editId}`);
           if (!current) return;
           setClientId(bill.client_id);
-          setClientName(bill.client_name);
+          setClientName(named(bill));
           setPicking(false);
           setDate(bill.bill_date);
           setFyStart(bill.fy_start);
@@ -105,11 +106,11 @@ export default function BillForm() {
             setTermsDays(s.payment_terms_days);
             const [task, forClient] = [Number(search.get("task")), Number(search.get("client_id"))];
             if (task && forClient) {
-              const t = (await api<{ items: { id: number; client_id: number; client_name: string; title: string; fy_start: number | null }[] }>(`/work?show=all&client_id=${forClient}`)).items.find((x) => x.id === task);
+              const t = (await api<{ items: { id: number; client_id: number; client_name: string; client_title?: string | null; title: string; fy_start: number | null }[] }>(`/work?show=all&client_id=${forClient}`)).items.find((x) => x.id === task);
               if (t && current) {
                 setTaskId(t.id);
                 setClientId(t.client_id);
-                setClientName(t.client_name);
+                setClientName(named(t));
                 setPicking(false);
                 const s2 = svc.items.find((x) => x.name.toLowerCase() === t.title.toLowerCase());
                 setRows([{ ...blankRow(), service_id: s2?.id ?? null, description: t.title, details: s2?.description ?? "", price: s2 ? paiseToInput(s2.price_paise) : "", fy: t.fy_start ?? "bill" }]);
@@ -208,10 +209,6 @@ export default function BillForm() {
 
   return (
     <form onSubmit={submit}>
-      <Link to={editId ? `/bills/${editId}` : "/bills"} className="back">
-        <Icon name="chevronLeft" />
-        {editId ? `Bill ${billNo}` : "Bills"}
-      </Link>
       <PageHeader title={editId ? `Edit bill ${billNo}` : "New bill"} subtitle={`Financial year ${fyLabel(fyStart)}`}>
         <Link to={editId ? `/bills/${editId}` : "/bills"} className="btn">
           Cancel
@@ -272,12 +269,12 @@ export default function BillForm() {
                       key={c.id}
                       onClick={() => {
                         setClientId(c.id);
-                        setClientName(c.name);
+                        setClientName(formal(c));
                         setPicking(false);
                       }}
                     >
-                      {c.name}
-                      <span className="muted small"> {[c.phone, c.city].filter(Boolean).join(" · ")}</span>
+                      {formal(c)}
+                      <span className="muted small"> {[phoneText(c.phone), c.city].filter(Boolean).join(", ")}</span>
                     </button>
                   ))}
                   {clientResults.length === 0 && (

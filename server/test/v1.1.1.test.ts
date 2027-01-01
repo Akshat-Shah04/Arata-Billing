@@ -240,6 +240,7 @@ it("the payment link and the email give no bill number", async () => {
   expect(decodeURIComponent(upiLink({ org_name: "X", upi_id: "asha@upi" } as any, 100, "Professional fees")!)).toContain("Professional fees");
   const c = (await ok("get", "/api/clients?q=sunrise")).items[0];
   const b = (await ok("get", `/api/bills?client_id=${c.id}`)).items[0];
+  await ok("put", "/api/settings/mail", { smtp_host: "smtp.example.com", smtp_port: 587, smtp_secure: false, smtp_user: "x", smtp_from: "billing@example.com", app_url: "" });
   await ok("post", "/api/reminders/email", { client_id: c.id, bill_ids: [b.id], to: "a@example.com", message: "Please pay" });
   const m = sent.at(-1)!;
   expect(JSON.stringify([m.subject, m.text, m.html, m.attachments!.map((a) => a.filename)])).not.toContain(b.bill_no.split("/")[1]);

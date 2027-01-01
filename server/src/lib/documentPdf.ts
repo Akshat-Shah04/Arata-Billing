@@ -8,6 +8,7 @@ import { METHOD_LABELS, dueLine, fyLongLabel, jurisdictionLine, money, paymentLi
 import type { FeesReport } from "./feesReport.js";
 import type { Ledger } from "./ledger.js";
 import { monthLabel, type PayLine } from "./payroll.js";
+import { billTitle, gstFacts, gstLines } from "./gst.js";
 import { qrShape, upiLink } from "./upi.js";
 import { drawPicture, pictureSize, type Picture } from "./picture.js";
 import { receivedHow, type Receipt } from "./receipt.js";
@@ -571,11 +572,12 @@ export function renderBillPdf(bill: any, org: Settings, logo: Logo | null): Prom
     partyAndTitle(
       pen,
       bill,
-      bill.is_opening ? "OPENING BALANCE" : "PROFESSIONAL INVOICE",
+      billTitle(bill),
       [
         ["Bill No.", bill.bill_no],
         ["Date", prettyDate(bill.bill_date)],
         ...(bill.client_file_no ? ([["File No.", bill.client_file_no]] as [string, string][]) : []),
+        ...gstFacts(bill, org),
       ],
       cancelled ? { text: "CANCELLED", color: RED } : bill.state === "paid" ? { text: "PAID", color: GREEN } : undefined,
     );
@@ -586,7 +588,7 @@ export function renderBillPdf(bill: any, org: Settings, logo: Logo | null): Prom
 
     const rows: Parameters<typeof totals>[1] = [];
     if (!bill.is_opening && (bill.gst_rate_percent > 0 || bill.reimbursement_paise > 0)) rows.push({ label: "Fees", value: money(bill.subtotal_paise) });
-    if (bill.gst_rate_percent > 0) rows.push({ label: `GST @ ${bill.gst_rate_percent}% (on fees)`, value: money(bill.gst_paise) });
+    for (const g of gstLines(bill, org)) rows.push({ label: g.label, value: money(g.paise) });
     if (!bill.is_opening && bill.reimbursement_paise > 0) rows.push({ label: "Paid on your behalf", value: money(bill.reimbursement_paise) });
     rows.push({ label: bill.reimbursement_paise > 0 ? "Total payable" : "Total", value: money(bill.total_paise), strong: true });
     totals(pen, rows);
@@ -635,7 +637,7 @@ export function renderCreditNotePdf(cn: any, org: Settings, logo: Logo | null): 
     const rows: Parameters<typeof totals>[1] = [];
     if (cn.gst_rate_percent > 0) {
       rows.push({ label: "Subtotal", value: money(cn.subtotal_paise) });
-      rows.push({ label: `GST @ ${cn.gst_rate_percent}%`, value: money(cn.gst_paise) });
+      for (const g of gstLines(cn, org)) rows.push({ label: g.label, value: money(g.paise) });
     }
     rows.push({ label: "Credit total", value: money(cn.total_paise), strong: true });
     totals(pen, rows);
@@ -948,8 +950,9 @@ export function renderFeesReportPdf(r: FeesReport, org: Settings, logo: Logo | n
   }, "landscape");
 }
 
-/** One employee's payslip for a finalised month: days, earnings beside deductions, and the net in words. */
-export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_last4: string | null; joined_on: string }, org: Settings, logo: Logo | null, password: string | null = null): Promise<Buffer> {
+/** One employee's payslip for a finalised month. It has what Form V, the wage slip under the Code on Wages, asks for: who, the rate and the
+ *  days, earnings beside deductions, and the net. */
+export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_last4: string | null; joined_on: string; parent_name: string | null; uan: string | null; rate_basic_paise: number | null; rate_hra_paise: number | null; rate_other_paise: number | null; issued_on: string | null }, org: Settings, logo: Logo | null, password: string | null = null): Promise<Buffer> {
   return build(`Payslip ${monthLabel(l.month)} ${l.employee_name}`, org, (pen) => {
     letterhead(pen, org, logo);
     titleBlock(pen, "PAYSLIP", [`For the month of ${monthLabel(l.month)}`]);
@@ -958,27 +961,33 @@ export function renderPayslipPdf(l: PayLine & { month: string; employee_code: st
       ["Employee", fitTextAt(pen, l.employee_name, CONTENT_WIDTH / 3 - 8, 11, true)],
       ["Designation", fitTextAt(pen, l.designation || "-", CONTENT_WIDTH / 3 - 8, 11, true)],
       ["Employee code", l.employee_code || "-"],
+      ["Father, mother or spouse", fitTextAt(pen, l.parent_name || "-", CONTENT_WIDTH / 3 - 8, 11, true)],
       ["PAN", l.pan || "-"],
+      ["UAN (provident fund)", l.uan || "-"],
       ["Date of joining", prettyDate(l.joined_on)],
       ["Bank account", l.bank_last4 ? `Ending ${l.bank_last4}` : "-"],
+      ["Date of issue", l.issued_on ? prettyDate(l.issued_on) : "-"],
       ["Days in month", days(l.days_in_month)],
       ["Paid days", days(l.paid_days)],
       ["Absent / paid leave (days)", `${days(l.unpaid_days)} / ${days(l.leave_days)}`],
     ]);
     pen.y += 6;
 
-    const earnings: [string, number][] = [["Basic", l.basic_paise], ["House rent allowance", l.hra_paise], ["Other allowances", l.other_paise], ["Bonus / overtime", l.bonus_paise], ["Less: salary cut", -l.cut_paise]];
+    const earnings: [string, number][] = [["Basic", l.basic_paise], ["House rent allowance", l.hra_paise], ["Other allowances", l.other_paise], ["Bonus or overtime", l.bonus_paise], ["Less: salary cut", -l.cut_paise]];
     const deductions: [string, number][] = [["Profession tax", l.pt_paise], ["Income tax (TDS)", l.tds_paise], ["Advance taken back", l.recovery_paise], ["Other deductions", l.deduction_paise]];
     const earned = (p: number) => (p < 0 ? `- ${amt(-p)}` : amt(p));
+    const rate: Record<string, number | null> = { Basic: l.rate_basic_paise, "House rent allowance": l.rate_hra_paise, "Other allowances": l.rate_other_paise };
+    const rated = l.rate_basic_paise !== null;
+    const rateOf = (name: string | undefined) => (name && rate[name] != null ? amt(rate[name]!) : "");
     const shown = (xs: [string, number][]) => xs.filter(([, v], i) => v !== 0 || i === 0);
     const [e, d] = [shown(earnings), shown(deductions)];
-    const rows = Array.from({ length: Math.max(e.length, d.length) }, (_x, i) => ({ cells: [e[i]?.[0] ?? "", e[i] ? earned(e[i][1]) : "", d[i]?.[0] ?? "", d[i] ? amt(d[i][1]) : ""] }));
+    const rows = Array.from({ length: Math.max(e.length, d.length) }, (_x, i) => ({ cells: [e[i]?.[0] ?? "", rateOf(e[i]?.[0]), e[i] ? earned(e[i][1]) : "", d[i]?.[0] ?? "", d[i] ? amt(d[i][1]) : ""] }));
     grid(pen, [
-      { label: "Earnings", width: 150 }, { label: "Amount (₹)", width: 90, align: "right" },
-      { label: "   Deductions", width: 160 }, { label: "Amount (₹)", width: 90, align: "right" },
+      { label: "Earnings", width: 130 }, { label: rated ? "Full month (₹)" : "", width: 80, align: "right" }, { label: "Earned (₹)", width: 80, align: "right" },
+      { label: "   Deductions", width: 120 }, { label: "Amount (₹)", width: 80, align: "right" },
     ], [
-      ...rows.map((x) => ({ cells: [x.cells[0], x.cells[1], x.cells[2] ? `   ${x.cells[2]}` : "", x.cells[3]] })),
-      { cells: ["Gross salary", amt(l.gross_paise), "   Total deductions", amt(l.gross_paise - l.net_paise)], bold: true, rule: true },
+      ...rows.map((x) => ({ cells: [x.cells[0], x.cells[1], x.cells[2], x.cells[3] ? `   ${x.cells[3]}` : "", x.cells[4]] })),
+      { cells: ["Gross salary", "", amt(l.gross_paise), "   Total deductions", amt(l.gross_paise - l.net_paise)], bold: true, rule: true },
     ], 10);
     totals(pen, [{ label: "Net salary", value: money(l.net_paise), strong: true }]);
     inWords(pen, l.net_paise);

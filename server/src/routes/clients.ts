@@ -2,17 +2,21 @@ import express, { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
-import { type ImportChoice, importTemplate, kindOfPan, planImport, runImport } from "../lib/clientImport.js";
+import { requireAdmin } from "../middleware/auth.js";
+import { type ImportChoice, clientsSheet, importTemplate, kindOfPan, planImport, runImport } from "../lib/clientImport.js";
 import { FORMAL_SQL, GSTIN_SHAPE, KINDS, PAN_SHAPE, TITLES, gstinCheckOk, panDisagrees, readTitle } from "../lib/clientName.js";
 import { type Field, FIELDS } from "../lib/clientColumns.js";
 import { HttpError } from "../lib/errors.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { seal } from "../lib/vault.js";
+import { contactList, saveContacts } from "../lib/contacts.js";
 import { likePattern, optionalText, parsePaging } from "../lib/paging.js";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const COLUMNS =
-  "id, name, title, kind, (" + FORMAL_SQL.replaceAll("c.", "clients.") + ") AS formal_title, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, (SELECT g.name FROM client_groups g WHERE g.id = clients.group_id) AS group_name, folder_name, is_deleted, created_at, updated_at";
+  "id, name, title, kind, (" + FORMAL_SQL.replaceAll("c.", "clients.") + ") AS formal_title, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, (SELECT g.name FROM client_groups g WHERE g.id = clients.group_id) AS group_name, folder_name, is_deleted, created_at, updated_at, (SELECT concat_ws(' ', k.title, k.name) || COALESCE(', ' || lower(k.relation), '') FROM client_contacts k WHERE k.client_id = clients.id ORDER BY k.is_main DESC, k.id LIMIT 1) AS main_contact, (pan IS NULL) AS no_pan";
+/** What the office should still ask for. A firm needs somebody to speak to; a person needs Mr., Mrs. or Ms. */
+const MISSING = `(pan IS NULL OR phone IS NULL OR (kind IS NULL AND title IS NULL) OR (kind = 'person' AND title IS NULL) OR (kind IS NOT NULL AND kind <> 'person' AND NOT EXISTS (SELECT 1 FROM client_contacts k WHERE k.client_id = clients.id)))`;
 
 const clientSchema = z.object({
   name: z.string().trim().min(1, "is required").max(150),
@@ -32,6 +36,8 @@ const clientSchema = z.object({
   file_no: optionalText(50),
   /** The group (e.g. family) this client belongs to, or null for none. Left out: no group. */
   group_id: z.number().int().positive().nullish(),
+  /** The owners of a firm and other people to speak to. Left out: as they are. */
+  contacts: contactList.optional(),
   /** Looked at: another client with the same PAN, GSTIN or name and mobile is right (a proprietor and the firm). */
   same_ok: z.boolean().default(false),
 });
@@ -98,15 +104,24 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
     if (groupId !== null && !Number.isInteger(groupId)) throw new HttpError(400, "group_id must be a number");
     const serviceId = req.query.service_id ? Number(req.query.service_id) : null;
     if (serviceId !== null && !Number.isInteger(serviceId)) throw new HttpError(400, "service_id must be a number");
-    const params = [q ? likePattern(q) : null, includeDeleted, groupId, serviceId];
+    const onlyDeleted = req.query.only_deleted === "true";
+    const params = [q ? likePattern(q) : null, includeDeleted || onlyDeleted, groupId, serviceId];
     const where =
       "($1::text IS NULL OR name ILIKE $1 OR phone ILIKE $1 OR referred_by ILIKE $1 OR file_no ILIKE $1 OR EXISTS (SELECT 1 FROM client_contacts k WHERE k.client_id = clients.id AND (k.name ILIKE $1 OR k.phone ILIKE $1))) AND ($2::boolean OR NOT is_deleted) AND ($3::int IS NULL OR group_id = $3::int) AND ($4::int IS NULL OR EXISTS (SELECT 1 FROM client_services x WHERE x.client_id = clients.id AND x.service_id = $4::int))";
-    const total = await db.query<{ n: number }>(`SELECT count(*) AS n FROM clients WHERE ${where}`, params);
+    const only = `${onlyDeleted ? " AND is_deleted" : ""}${req.query.missing === "true" ? ` AND ${MISSING}` : ""}`;
+    const total = await db.query<{ n: number; missing: number }>(`SELECT count(*) AS n, count(*) FILTER (WHERE ${MISSING} AND NOT is_deleted)::int AS missing FROM clients WHERE ${where}${only}`, params);
     const { rows } = await db.query(
-      `SELECT ${COLUMNS} FROM clients WHERE ${where} ORDER BY lower(name), id LIMIT $5 OFFSET $6`,
+      `SELECT ${COLUMNS} FROM clients WHERE ${where}${only} ORDER BY lower(name), id LIMIT $5 OFFSET $6`,
       [...params, limit, offset],
     );
-    res.json({ items: rows, total: total.rows[0].n, page, limit });
+    res.json({ items: rows, total: total.rows[0].n, missing: total.rows[0].missing, page, limit });
+  });
+
+  /** Everyone in one sheet, with the same headings the import reads. */
+  router.get("/export.xlsx", requireAdmin, async (_req, res) => {
+    const rows = (await db.query<any>(`SELECT c.*, (${FORMAL_SQL}) AS formal_title, g.name AS group_name, k.name AS owner, k.title AS owner_title, k.phone AS owner_phone FROM clients c LEFT JOIN client_groups g ON g.id = c.group_id
+      LEFT JOIN LATERAL (SELECT name, title, phone FROM client_contacts WHERE client_id = c.id ORDER BY is_main DESC, id LIMIT 1) k ON TRUE WHERE NOT c.is_deleted ORDER BY lower(c.name), c.id`)).rows;
+    res.set("Content-Type", XLSX).set("Content-Disposition", 'attachment; filename="Clients.xlsx"').send(await clientsSheet(rows));
   });
 
   /** Mr., Mrs., Ms. and the kind of client for many at once. What is left out stays as it is. */
@@ -149,18 +164,22 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
   router.get("/:id", async (req, res) => {
     const { rows } = await db.query(`SELECT ${COLUMNS} FROM clients WHERE id = $1`, [Number(req.params.id)]);
     if (!rows[0]) throw new HttpError(404, "Client not found");
-    res.json(rows[0]);
+    res.json({ ...rows[0], contacts: (await db.query("SELECT id, name, title, relation, phone, may_be_told, is_main FROM client_contacts WHERE client_id = $1 ORDER BY is_main DESC, id", [rows[0].id])).rows });
   });
 
   router.post("/", async (req, res) => {
     const c = tidy(clientSchema.parse(req.body));
     await assertGroupExists(db, c.group_id);
     await assertRight(db, c, null);
-    const { rows } = await db.query(
+    const { rows } = await db.tx(async (q) => {
+      const r = await q.query<{ id: number }>(
       `INSERT INTO clients (name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, title, kind)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING ${COLUMNS}`,
       [c.name, c.phone, c.email, c.address, c.city, seal(c.pan), c.gstin, c.referred_by, c.file_no, c.group_id ?? null, c.title ?? null, c.kind ?? null],
-    );
+      );
+      if (c.contacts) await saveContacts(q, r.rows[0].id, c.contacts);
+      return r;
+    });
     res.status(201).json(await refreshed(rows[0].id));
   });
 
@@ -168,12 +187,16 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
     const c = tidy(clientSchema.parse(req.body));
     await assertGroupExists(db, c.group_id);
     await assertRight(db, c, Number(req.params.id));
-    const { rows } = await db.query(
+    const { rows } = await db.tx(async (q) => {
+      const r = await q.query<{ id: number }>(
       `UPDATE clients SET name = $2, phone = $3, email = $4, address = $5, city = $6,
               pan = $7, gstin = $8, referred_by = $9, file_no = $10, group_id = $11, title = $12, kind = $13, updated_at = now()
        WHERE id = $1 RETURNING ${COLUMNS}`,
       [Number(req.params.id), c.name, c.phone, c.email, c.address, c.city, seal(c.pan), c.gstin, c.referred_by, c.file_no, c.group_id ?? null, c.title ?? null, c.kind ?? null],
-    );
+      );
+      if (c.contacts && r.rows[0]) await saveContacts(q, r.rows[0].id, c.contacts);
+      return r;
+    });
     if (!rows[0]) throw new HttpError(404, "Client not found");
     res.json(await refreshed(rows[0].id));
   });

@@ -6,7 +6,8 @@ import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
 import RepeatSheet, { EVERY, type RepeatBill, type RepeatStart } from "../components/RepeatSheet";
 import { useLoad } from "../hooks";
-import { formatDate, formatRupees } from "../money";
+import { formatDate, formatRupees, rupees } from "../money";
+import { named } from "../people";
 import type { Bill } from "../types";
 
 /** Bills that come back by themselves: what is waiting for approval, and every repeat that is set up. */
@@ -34,10 +35,13 @@ export default function RepeatBills() {
   const toggle = (r: RepeatBill) => act(async () => { await api(`/repeat-bills/${r.id}`, { method: "PUT", body: { ...r, active: !r.active } }); return r.active ? "Stopped. Bills already made are not touched." : "Started again."; });
   const items = list.data?.items ?? [];
   const waiting = items.filter((r) => r.waiting);
+  /** The usual fee was changed under Services. The repeat bill keeps its own until someone decides. */
+  const takeNew = (r: RepeatBill) => act(async () => { const now = new Map(r.other_fees!.map((f) => [f.service_id, f.now_paise])); await api(`/repeat-bills/${r.id}`, { method: "PUT", body: { ...r, items: r.items.map((i) => (i.service_id && i.kind !== "reimbursement" && now.has(i.service_id) ? { ...i, unit_price_paise: now.get(i.service_id) } : i)) } }); return "The next bill takes the new fee."; });
+  const oldFee = (r: RepeatBill) => !!r.other_fees?.length && <div className="tiny tone-warn" style={{ marginTop: 3 }}>{r.other_fees.map((f) => `${f.name} is ${rupees(f.now_paise)} now, here ${rupees(f.here_paise)}`).join("; ")}. <button type="button" className="link tiny" style={{ padding: 0 }} disabled={busy} onClick={() => void takeNew(r)}>Use the new fee</button></div>;
   const lines = (r: RepeatBill) => r.next_items.map((i) => i.description).join(", ");
   return (
     <>
-      <PageHeader title="Repeat bills" subtitle="Monthly or yearly fees that are billed again on their date. Bills made here carry a purple Repeat mark in every list.">
+      <PageHeader title="Repeat bills" subtitle="Monthly or yearly fees that are billed again on their date. Bills made here carry a Repeat mark in every list.">
         <button className="primary" onClick={() => setStart({})}><Icon name="plus" />New repeat bill</button>
       </PageHeader>
       {(error || list.error) && <Message kind="error">{error || list.error}</Message>}
@@ -48,7 +52,7 @@ export default function RepeatBills() {
           <div className="card flush"><div className="table-wrap"><table><tbody>
             {waiting.map((r) => (
               <tr key={r.id} className="repeat-line">
-                <td><strong>{r.client_name}</strong><div className="muted tiny">{lines(r)}</div>{r.last_error && <div className="tiny" style={{ color: "var(--danger)" }}>Could not be made by itself: {r.last_error}</div>}</td>
+                <td><strong>{named(r)}</strong><div className="muted tiny">{lines(r)}</div>{oldFee(r)}{r.last_error && <div className="tiny" style={{ color: "var(--danger)" }}>Could not be made by itself: {r.last_error}</div>}</td>
                 <td className="nowrap">{formatDate(r.next_on)}</td>
                 <td className="num"><strong>{formatRupees(r.amount_paise)}</strong></td>
                 <td className="num nowrap">
@@ -67,7 +71,7 @@ export default function RepeatBills() {
         <tbody>
           {items.map((r) => (
             <tr key={r.id} className={r.active ? "" : "dim"}>
-              <td><strong style={{ fontWeight: 600 }}>{r.client_name}</strong><div className="muted tiny">{lines(r)}</div></td>
+              <td><strong style={{ fontWeight: 600 }}>{named(r)}</strong><div className="muted tiny">{lines(r)}</div>{oldFee(r)}</td>
               <td>{EVERY[r.every_months]}<div className="muted tiny">{r.automatic ? "Made by itself" : "Asks you first"}</div></td>
               <td className="nowrap">{r.active ? formatDate(r.next_on) : "Stopped"}{r.ends_on && <div className="muted tiny">until {formatDate(r.ends_on)}</div>}</td>
               <td className="num">{formatRupees(r.amount_paise)}</td>

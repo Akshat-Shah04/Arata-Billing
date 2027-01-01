@@ -18,6 +18,7 @@ import Office from "./pages/Office";
 import StatusPage from "./pages/Status";
 import Dsc from "./pages/Dsc";
 import Work from "./pages/Work";
+import WorkOne from "./pages/WorkOne";
 import Advances from "./pages/Advances";
 import { AgesReport, TdsReport } from "./pages/MoneyReports";
 import RepeatBills from "./pages/RepeatBills";
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="/repeat-bills" element={<RepeatBills />} />
         <Route path="/work" element={<Work />} />
         <Route path="/work/dsc" element={<Dsc />} />
+        <Route path="/work/:id" element={<WorkOne />} />
         <Route path="/advances" element={<Advances />} />
         <Route path="/services" element={<Services />} />
         {isAdmin && <Route path="/reports" element={<Reports />} />}
@@ -81,7 +83,7 @@ export default function App() {
         {isAdmin && !app.single_admin && <Route path="/staff" element={<Staff />} />}
         {isAdmin && <Route path="/setup" element={<Setup />} />}
         {isAdmin && <Route path="/settings" element={<SettingsPage />} />}
-        <Route path="*" element={<Navigate to="/bills" replace />} />
+        <Route path="*" element={<Navigate to="/status" replace />} />
       </Route>
     </Routes>
   );

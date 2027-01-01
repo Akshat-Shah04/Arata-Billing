@@ -1,447 +1,100 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, api, downloadFile, qs } from "../api";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { api, downloadFile, qs } from "../api";
+import { useAuth } from "../auth";
+import ClientForm from "../components/ClientForm";
+import GroupsSheet from "../components/GroupsSheet";
 import Icon from "../components/Icon";
 import ImportSheet from "../components/ImportSheet";
 import LedgerSheet, { type LedgerTarget } from "../components/LedgerSheet";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
-import Pager from "../components/Pager";
-import Sheet from "../components/Sheet";
+import Pager, { usePageSize } from "../components/Pager";
+import { Figures, More, Row, Rows } from "../components/Rows";
+import Segmented from "../components/Segmented";
+import TitlesSheet from "../components/TitlesSheet";
 import { useDebounced, useLoad } from "../hooks";
+import { formal, isFirm, phoneText } from "../people";
+import { useKept } from "../trail";
 import type { Client, ClientGroup, Page } from "../types";
 
-const EMPTY = { name: "", phone: "", email: "", city: "", address: "", pan: "", gstin: "", referred_by: "", file_no: "" };
-type Form = typeof EMPTY;
-
-const fieldsOf = (c: Client): Form => ({
-  name: c.name,
-  phone: c.phone ?? "",
-  email: c.email ?? "",
-  city: c.city ?? "",
-  address: c.address ?? "",
-  pan: c.pan ?? "",
-  gstin: c.gstin ?? "",
-  referred_by: c.referred_by ?? "",
-  file_no: c.file_no ?? "",
-});
-
-// The same limits the server enforces, so you cannot type past them and find out only when saving.
-const LIMITS: Record<keyof Form, number> = {
-  name: 150, phone: 10, email: 150, city: 100, pan: 10, gstin: 15, referred_by: 150, address: 300, file_no: 50,
-};
-
-const FIELDS: { key: keyof Form; label: string; type?: string; inputMode?: "numeric" | "email"; upper?: boolean; digits?: boolean; placeholder?: string }[] = [
-  { key: "name", label: "Name" },
-  { key: "phone", label: "Mobile", type: "tel", inputMode: "numeric", digits: true, placeholder: "10 digits" },
-  { key: "file_no", label: "File No.", upper: true, placeholder: "e.g. BHAVIK SMS" },
-  { key: "email", label: "Email", type: "email", inputMode: "email" },
-  { key: "city", label: "City" },
-  { key: "pan", label: "PAN", upper: true },
-  { key: "gstin", label: "GSTIN", upper: true },
-  { key: "referred_by", label: "Referred by" },
-];
+type View = "all" | "family" | "missing" | "removed";
+/** What is still to be asked for, the most useful first. */
+const lacks = (c: Client) => (!c.phone ? "Mobile missing" : c.no_pan ? "PAN missing" : isFirm(c) && !c.main_contact ? "No owner yet" : !c.formal_title && c.kind !== "huf" && c.kind !== "trust" ? "Mr. or Mrs.?" : "");
 
 export default function Clients() {
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [showDeleted, setShowDeleted] = useState(false);
-  const [groupFilter, setGroupFilter] = useState("");
-  const q = useDebounced(search);
-
-  const { data, error, loading, reload } = useLoad(
-    () => api<Page<Client>>(`/clients${qs({ q, page, include_deleted: showDeleted, group_id: groupFilter })}`),
-    `${q}|${page}|${showDeleted}|${groupFilter}`,
-  );
-  const [groupsTick, setGroupsTick] = useState(0);
-  const groups = useLoad(() => api<{ items: ClientGroup[] }>("/client-groups"), `groups|${groupsTick}`);
-  const [ledgerFor, setLedgerFor] = useState<LedgerTarget | null>(null);
-  const [managingGroups, setManagingGroups] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [formGroup, setFormGroup] = useState("");
-
-  // `editing`: null = sheet closed, "new" = adding, otherwise the client being edited
-  const [editing, setEditing] = useState<Client | "new" | null>(null);
-  const [form, setForm] = useState<Form>(EMPTY);
-  const [formError, setFormError] = useState("");
-  // Another client has the same PAN, GSTIN or name and mobile: saved only when that was looked at.
-  const [twin, setTwin] = useState(false);
-  const [sameOk, setSameOk] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [actionError, setActionError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  function open(c: Client | "new") {
-    setEditing(c);
-    setForm(c === "new" ? EMPTY : fieldsOf(c));
-    setFormGroup(c === "new" ? groupFilter : c.group_id ? String(c.group_id) : "");
-    setFormError("");
-    setTwin(false);
-    setSameOk(false);
-  }
-  // "Edit" on a client's own page comes here with the form open, and goes back there.
-  const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
-  const editId = params.get("edit");
-  useEffect(() => {
-    if (editId) api<Client>(`/clients/${editId}`).then(open).catch((e: Error) => setActionError(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editId]);
-  const closeForm = () => { setEditing(null); if (editId) { setParams({}, { replace: true }); navigate(`/clients/${editId}`); } };
-
-  async function save() {
-    setSaving(true);
-    setFormError("");
-    try {
-      const body = { ...form, group_id: formGroup ? Number(formGroup) : null, same_ok: sameOk };
-      if (editing === "new") await api("/clients", { method: "POST", body });
-      else if (editing) await api(`/clients/${editing.id}`, { method: "PUT", body });
-      setGroupsTick((t) => t + 1); // member counts
-      setNotice(editing === "new" ? `${form.name.trim()} added.` : `${form.name.trim()} saved.`);
-      closeForm();
-      reload();
-    } catch (err) {
-      setFormError((err as Error).message);
-      setTwin(err instanceof ApiError && err.status === 409);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function act(fn: () => Promise<unknown>, message = "") {
-    setActionError("");
-    setNotice("");
-    try {
-      await fn();
-      if (message) setNotice(message);
-      reload();
-    } catch (err) {
-      setActionError((err as Error).message);
-    }
-  }
-
-  const remove = (c: Client) =>
-    window.confirm(`Delete ${c.name}?\n\nTheir bills are kept, and you can restore the client later from "Show deleted".`) &&
-    act(() => api(`/clients/${c.id}`, { method: "DELETE" }), `${c.name} deleted.`);
-
-  const statement = (c: Client) =>
-    act(() => downloadFile(`/exports/statement.csv${qs({ client_id: c.id })}`, `statement-${c.name}.csv`));
-
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useKept("search", "");
+  const [view, setView] = useKept<View>("view", "all");
+  const [group, setGroup] = useKept("group", "");
+  const [page, setPage] = useKept("page", 1);
+  const [size, setSize] = usePageSize();
+  const q = useDebounced(search);
+  const { data, error, loading, reload } = useLoad(
+    () => api<Page<Client> & { missing: number }>(`/clients${qs({ q, page, limit: size, group_id: view === "family" ? group : "", missing: view === "missing" || undefined, only_deleted: view === "removed" || undefined })}`),
+    `${q}|${page}|${size}|${view}|${group}`,
+  );
+  const totals = useLoad(() => api<Page<Client> & { missing: number }>(`/clients${qs({ limit: 1 })}`), "totals");
+  const groups = useLoad(() => api<{ items: ClientGroup[] }>("/client-groups"), "groups");
+  const [form, setForm] = useState<"new" | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [titles, setTitles] = useState(false);
+  const [ledger, setLedger] = useState<LedgerTarget | null>(null);
+  const [notice, setNotice] = useState("");
+  const [problem, setProblem] = useState("");
+  const again = () => { reload(); totals.reload(); groups.reload(); };
+  useEffect(() => { if (params.get("import")) { setImporting(true); setParams({}, { replace: true }); } }, [params, setParams]);
+  const show = (v: View) => { setView(v); setPage(1); };
+  const families = view === "family" && !group;
+  const chosen = groups.data?.items.find((g) => String(g.id) === group);
+  const found = groups.data?.items.filter((g) => g.name.toLowerCase().includes(q.trim().toLowerCase())) ?? [];
+  const total = totals.data?.total ?? 0, missing = totals.data?.missing ?? 0;
   return (
     <>
-      <PageHeader title="Clients" subtitle={data ? `${data.total} ${data.total === 1 ? "client" : "clients"}${showDeleted ? ", including deleted" : ""}` : undefined}>
-        <button onClick={() => setManagingGroups(true)}>
-          <Icon name="clients" />
-          Groups
-        </button>
-        <button onClick={() => setImporting(true)}>
-          <Icon name="download" />
-          Import from Excel
-        </button>
-        <button className="primary" onClick={() => open("new")}>
-          <Icon name="plus" />
-          Add client
-        </button>
+      <PageHeader title="Clients" subtitle={totals.data ? `${total} ${total === 1 ? "client" : "clients"}. Every client is kept once.` : " "}>
+        <button onClick={() => setImporting(true)}>Upload a client file</button>
+        <button className="primary" onClick={() => setForm("new")}>Add a client</button>
       </PageHeader>
-
       {notice && <Message kind="notice">{notice}</Message>}
-      {(error || actionError) && <Message kind="error">{error || actionError}</Message>}
-
-      <div className="card flush">
-        <div className="filters">
-          <div className="search">
-            <Icon name="search" />
-            <input
-              type="search"
-              aria-label="Search clients"
-              placeholder="Search name, mobile, file no. or referred by"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-          <select
-            aria-label="Group"
-            value={groupFilter}
-            onChange={(e) => {
-              setGroupFilter(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All clients</option>
-            {groups.data?.items.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name} ({g.member_count})
-              </option>
-            ))}
-          </select>
-          {groupFilter && (
-            <button className="tinted" onClick={() => setLedgerFor({ kind: "group", id: Number(groupFilter), name: groups.data?.items.find((g) => String(g.id) === groupFilter)?.name ?? "Group" })}>
-              <Icon name="pdf" />
-              Group ledger
-            </button>
+      {(error || problem) && <Message kind="error">{error || problem}</Message>}
+      <div style={{ marginBottom: "1.1rem" }}><Segmented label="Which clients" value={view} onChange={show} options={[{ value: "all", label: "All" }, { value: "family", label: "Families" }, { value: "missing", label: `Something missing${missing ? ` (${missing})` : ""}` }, ...(view === "removed" ? [{ value: "removed" as const, label: "Removed" }] : [])]} /></div>
+      <div className="cols">
+        <div>
+          <div className="search big"><Icon name="search" /><input type="search" aria-label="Search clients" placeholder="Name, owner, mobile or file number" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} /></div>
+          {families ? (
+            <Rows title="Families and groups" side={`${found.length}`} empty={!found.length} none="No family yet. Make one to see everyone together and send one statement." cw="120px" dw="0px">
+              {found.map((g) => <Row key={g.id} name={g.name} a={g.name} c={`${g.member_count} ${g.member_count === 1 ? "client" : "clients"}`} onClick={() => { setGroup(String(g.id)); setPage(1); setSearch(""); }} />)}
+            </Rows>
+          ) : (
+            <Rows title={chosen && view === "family" ? <>{chosen.name} <button type="button" className="link" onClick={() => setGroup("")}>All families</button></> : view === "removed" ? "Removed clients" : "Clients"} side={view === "family" && chosen ? <button type="button" className="link" onClick={() => setLedger({ kind: "group", id: chosen.id, name: chosen.name })}>One statement for all</button> : "By name"} cw="124px" dw="160px"
+              empty={!!data && !data.items.length && !loading} none={q ? "No client matches these words." : view === "missing" ? "Nothing is missing. Every client has a mobile, a PAN and a proper name." : view === "removed" ? "No client was removed." : "No clients yet. Add one, or upload the file you already have."}
+              foot={data && <Pager page={data.page} limit={size} total={data.total} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} />}>
+              {data?.items.map((c) => {
+                const lack = lacks(c);
+                return <Row key={c.id} name={c.name} a={formal(c)} b={c.main_contact && isFirm(c) ? c.main_contact : [c.group_name, c.city, c.file_no && `file ${c.file_no}`].filter(Boolean).join(", ")} c={phoneText(c.phone)} tone={c.is_deleted ? "neutral" : lack ? "warn" : "ok"} d={c.is_deleted ? "Removed" : lack || "Complete"} to={`/clients/${c.id}`}
+                  act={c.is_deleted ? <button type="button" className="act" onClick={() => api(`/clients/${c.id}/restore`, { method: "POST" }).then(() => { setNotice(`${c.name} is back.`); again(); }).catch((e: Error) => setProblem(e.message))}>Bring back</button> : undefined} />;
+              })}
+            </Rows>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={showDeleted}
-              onChange={(e) => {
-                setShowDeleted(e.target.checked);
-                setPage(1);
-              }}
-            />
-            Show deleted
-          </label>
         </div>
-        <div className="table-wrap">
-          <table className="table-clients">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Mobile</th>
-                <th>City</th>
-                <th>GSTIN</th>
-                <th>Referred by</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {data?.items.map((c) => (
-                <tr key={c.id} className={c.is_deleted ? "dim" : ""}>
-                  <td>
-                    <Link to={`/clients/${c.id}`}><strong style={{ fontWeight: 600 }}>{c.name}</strong></Link> {c.is_deleted && <span className="badge neutral">Deleted</span>}
-                    {c.group_name && (
-                      <div>
-                        <button className="link tiny" style={{ padding: 0, minHeight: 0 }} onClick={() => setGroupFilter(String(c.group_id))} title="Show everyone in this group">
-                          {c.group_name}
-                        </button>
-                      </div>
-                    )}
-                    {(c.file_no || c.email) && <div className="muted tiny">{[c.file_no && `File ${c.file_no}`, c.email].filter(Boolean).join(" · ")}</div>}
-                  </td>
-                  <td className="nowrap">{c.phone}</td>
-                  <td>{c.city}</td>
-                  <td className="nowrap">{c.gstin}</td>
-                  <td>{c.referred_by}</td>
-                  <td className="right nowrap">
-                    <Link className="link-action" to={`/bills?client_id=${c.id}`}>
-                      Bills
-                    </Link>
-                    <Link className="link-action" to={`/work?client_id=${c.id}`}>
-                      Work
-                    </Link>
-                    <button className="link" onClick={() => setLedgerFor({ kind: "client", id: c.id, name: c.name })} title="Ledger account for a period, as a PDF to send to the client">
-                      Ledger
-                    </button>
-                    <button className="link" onClick={() => statement(c)} title="Download a statement of bills, payments and credit notes (CSV)">
-                      CSV
-                    </button>
-                    {c.is_deleted ? (
-                      <button className="link" onClick={() => act(() => api(`/clients/${c.id}/restore`, { method: "POST" }), `${c.name} restored.`)}>
-                        Restore
-                      </button>
-                    ) : (
-                      <>
-                        <button className="link" onClick={() => open(c)}>
-                          Edit
-                        </button>
-                        <button className="link danger" onClick={() => remove(c)}>
-                          Delete
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {data && data.items.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="empty-cell">
-                    {loading ? "Loading…" : q ? "No clients match your search." : (
-                      <div className="empty">
-                        <strong>No clients yet</strong>
-                        Add your first client to start billing.
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="side">
+          <Figures items={[{ k: "Clients", v: total, onClick: () => show("all") }, { k: "Something missing", v: missing, bad: missing > 0, onClick: () => show("missing") }]} />
+          <More items={[
+            { icon: "clients", text: "Families and groups", onClick: () => setManaging(true) },
+            { icon: "payroll", text: "Add Mr., Mrs. or Ms.", onClick: () => setTitles(true) },
+            { icon: "undo", text: "Removed clients", onClick: () => show("removed") },
+            user?.role === "admin" && { icon: "save", text: "All clients in Excel", onClick: () => void downloadFile("/clients/export.xlsx", "Clients.xlsx").catch((e: Error) => setProblem(e.message)) },
+          ]} />
         </div>
-        {data && <Pager page={data.page} limit={data.limit} total={data.total} onPage={setPage} />}
       </div>
-
-      <Sheet
-        open={editing !== null}
-        title={editing === "new" ? "Add client" : `Edit ${typeof editing === "object" && editing ? editing.name : ""}`}
-        subtitle={typeof editing === "object" && editing?.folder_name ? <>Folder on this PC: <span className="path">{editing.folder_name}</span></> : "Only the name is required."}
-        onClose={closeForm}
-        onSubmit={save}
-        submitLabel={editing === "new" ? "Add client" : "Save"}
-        busy={saving}
-        submitDisabled={!form.name.trim() || (form.phone !== "" && form.phone.length !== 10)}
-        wide
-      >
-        {formError && <Message kind="error">{formError}</Message>}
-        {twin && <label className="check" style={{ marginBottom: "0.8rem" }}><input type="checkbox" checked={sameOk} onChange={(e) => setSameOk(e.target.checked)} /> I have looked, and this is right. Save it</label>}
-        <div className="grid">
-          {FIELDS.map(({ key, label, type, inputMode, upper, digits, placeholder }) => (
-            <div className="field" key={key}>
-              <label htmlFor={`c-${key}`}>{label}</label>
-              <input
-                id={`c-${key}`}
-                type={type ?? "text"}
-                inputMode={inputMode}
-                autoFocus={key === "name"}
-                maxLength={LIMITS[key]}
-                placeholder={placeholder}
-                style={upper ? { textTransform: "uppercase" } : undefined}
-                value={form[key]}
-                onChange={(e) =>
-                  setForm({ ...form, [key]: digits ? e.target.value.replace(/\D/g, "").slice(0, 10) : upper ? e.target.value.toUpperCase() : e.target.value })
-                }
-              />
-              {digits && form[key] && form[key].length !== 10 && <div className="hint">{10 - form[key].length} more digits needed</div>}
-            </div>
-          ))}
-        </div>
-        <div className="field" style={{ marginTop: "0.85rem", maxWidth: 360 }}>
-          <label htmlFor="c-group">Group (family)</label>
-          <select id="c-group" value={formGroup} onChange={(e) => setFormGroup(e.target.value)}>
-            <option value="">No group</option>
-            {groups.data?.items.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-          <div className="hint">For family members and HUFs handled together. Add groups with the Groups button.</div>
-        </div>
-        <div className="field" style={{ marginTop: "0.85rem" }}>
-          <label htmlFor="c-address">Address</label>
-          <textarea id="c-address" rows={2} maxLength={LIMITS.address} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-        </div>
-      </Sheet>
-
-      <ImportSheet open={importing} onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setNotice(m); setGroupsTick((t) => t + 1); reload(); }} />
-      <LedgerSheet target={ledgerFor} onClose={() => setLedgerFor(null)} />
-      <GroupsSheet
-        open={managingGroups}
-        groups={groups.data?.items ?? []}
-        onClose={() => setManagingGroups(false)}
-        onChanged={() => {
-          setGroupsTick((t) => t + 1);
-          reload();
-        }}
-        onShow={(g) => {
-          setManagingGroups(false);
-          setGroupFilter(String(g.id));
-          setPage(1);
-        }}
-        onLedger={(g) => {
-          setManagingGroups(false);
-          setLedgerFor({ kind: "group", id: g.id, name: g.name });
-        }}
-      />
+      <ClientForm client={form} group={view === "family" && group ? Number(group) : null} onClose={() => setForm(null)} onDone={(c) => { setForm(null); navigate(`/clients/${c.id}`); }} />
+      <ImportSheet open={importing} onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setNotice(m); again(); }} />
+      <TitlesSheet open={titles} onClose={() => setTitles(false)} onDone={(m) => { setTitles(false); setNotice(m); again(); }} />
+      <LedgerSheet target={ledger} onClose={() => setLedger(null)} />
+      <GroupsSheet open={managing} groups={groups.data?.items ?? []} onClose={() => setManaging(false)} onChanged={again} onShow={(g) => { setManaging(false); setView("family"); setGroup(String(g.id)); setPage(1); }} onLedger={(g) => { setManaging(false); setLedger({ kind: "group", id: g.id, name: g.name }); }} />
     </>
-  );
-}
-
-/** Add, rename and remove groups (e.g. families). Removing a group never touches its clients or their bills. */
-function GroupsSheet({ open, groups, onClose, onChanged, onShow, onLedger }: {
-  open: boolean;
-  groups: ClientGroup[];
-  onClose: () => void;
-  onChanged: () => void;
-  onShow: (g: ClientGroup) => void;
-  onLedger: (g: ClientGroup) => void;
-}) {
-  const [name, setName] = useState("");
-  const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function run(fn: () => Promise<unknown>) {
-    setBusy(true);
-    setError("");
-    try {
-      await fn();
-      onChanged();
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Sheet open={open} wide title="Client groups" subtitle="Group family members (and their HUF) to see them together and send one combined ledger. Each member stays a separate client with their own bills." onClose={onClose}>
-      {error && <Message kind="error">{error}</Message>}
-      <div className="row" style={{ flexWrap: "nowrap", marginBottom: "1rem" }}>
-        <input aria-label="New group name" placeholder="New group, e.g. Shah family" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-        <button
-          type="button"
-          className="primary"
-          disabled={busy || !name.trim()}
-          onClick={async () => (await run(() => api("/client-groups", { method: "POST", body: { name } }))) && setName("")}
-        >
-          Add group
-        </button>
-      </div>
-      <ul className="list">
-        {groups.map((g) => (
-          <li key={g.id}>
-            <div className="grow">
-              {renaming?.id === g.id ? (
-                <div className="row" style={{ flexWrap: "nowrap" }}>
-                  <input aria-label="Group name" autoFocus maxLength={100} value={renaming.name} onChange={(e) => setRenaming({ id: g.id, name: e.target.value })} />
-                  <button type="button" disabled={busy || !renaming.name.trim()} onClick={async () => (await run(() => api(`/client-groups/${g.id}`, { method: "PUT", body: { name: renaming.name, notes: g.notes } }))) && setRenaming(null)}>
-                    Save
-                  </button>
-                  <button type="button" className="link" onClick={() => setRenaming(null)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="title">{g.name}</div>
-                  <div className="meta">
-                    {g.member_count} {g.member_count === 1 ? "client" : "clients"}
-                  </div>
-                </>
-              )}
-            </div>
-            {renaming?.id !== g.id && (
-              <div className="nowrap">
-                <button type="button" className="link" onClick={() => onShow(g)}>
-                  Show
-                </button>
-                <button type="button" className="link" onClick={() => onLedger(g)}>
-                  Ledger
-                </button>
-                <button type="button" className="link" onClick={() => setRenaming({ id: g.id, name: g.name })}>
-                  Rename
-                </button>
-                <button
-                  type="button"
-                  className="link danger"
-                  onClick={() =>
-                    window.confirm(`Remove the group "${g.name}"?\n\nIts ${g.member_count} clients and all their bills stay exactly as they are; they just won't be grouped.`) &&
-                    run(() => api(`/client-groups/${g.id}`, { method: "DELETE" }))
-                  }
-                >
-                  Remove
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
-        {!groups.length && <li className="muted small">No groups yet.</li>}
-      </ul>
-    </Sheet>
   );
 }

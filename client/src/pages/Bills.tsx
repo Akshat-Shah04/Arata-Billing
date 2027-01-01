@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "../auth";
 import { api, downloadFile, qs } from "../api";
-import DuesAlert from "../components/DuesAlert";
+import { useAuth } from "../auth";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import Pager, { usePageSize, usePaged } from "../components/Pager";
+import RepeatTag from "../components/RepeatTag";
+import { Figures, More, Row, Rows } from "../components/Rows";
+import Segmented from "../components/Segmented";
+import { statusOf } from "../components/StatusBadge";
 import UpdateAlert from "../components/UpdateAlert";
 import WorkAlert from "../components/WorkAlert";
-import RepeatTag from "../components/RepeatTag";
-import Pager from "../components/Pager";
-import Segmented from "../components/Segmented";
-import StatusBadge from "../components/StatusBadge";
 import { useDebounced, useLoad } from "../hooks";
-import { formatDate, formatRupees, fyLabel } from "../money";
+import { dayText, fyLabel, rupees } from "../money";
+import { formal, named } from "../people";
+import { useKept } from "../trail";
 import type { BillSummary, BillsTotals, Client, ClientGroup, FinancialYear, Page } from "../types";
 
 type Status = "" | "outstanding" | "overdue" | "paid" | "cancelled";
@@ -25,21 +27,25 @@ const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "cancelled", label: "Cancelled" },
 ];
 
-/** A bill's items as a short bullet list: name and financial year. Long bills show the first few and "+N more". */
-const SHOW_ITEMS = 4;
-function ItemBullets({ items }: { items: { description: string; fy_start: number | null }[] }) {
-  if (!items.length) return <span className="muted">–</span>;
-  const shown = items.slice(0, SHOW_ITEMS);
+/** One line for each client who has something to pay, the longest overdue first. */
+interface Owing { client_id: number; client_name: string; client_title: string | null; balance_paise: number; overdue_paise: number; days_overdue: number; bills: { due_date: string | null }[] }
+function WhoOwes({ onRemindAll }: { onRemindAll: () => void }) {
+  const { data } = useLoad(() => api<{ items: Owing[] }>("/reminders"), "owing");
+  const [all, setAll] = useKept("owes-all", false);
+  const [page, setPage] = useKept("owes-page", 1);
+  const [size, setSize] = usePageSize();
+  const items = data?.items ?? [];
+  const paged = usePaged(items, page, size);
+  if (!items.length) return null;
+  const most = Math.max(...items.map((c) => c.balance_paise));
+  const next = (c: Owing) => c.bills.map((b) => b.due_date).filter(Boolean).sort()[0];
   return (
-    <ul className="item-bullets">
-      {shown.map((i, n) => (
-        <li key={n}>
-          {i.description}
-          {i.fy_start !== null && <span className="muted"> · {fyLabel(i.fy_start)}</span>}
-        </li>
-      ))}
-      {items.length > SHOW_ITEMS && <li className="more muted">+{items.length - SHOW_ITEMS} more</li>}
-    </ul>
+    <Rows title="Who owes what" side={<button type="button" className="link" onClick={onRemindAll}>Remind all</button>} cw="150px" dw="170px"
+      foot={items.length > 5 && <>{all && <Pager page={page} limit={size} total={items.length} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} />}<div style={{ padding: "6px 8px 4px" }}><button type="button" className="link" onClick={() => { setAll(!all); setPage(1); }}>{all ? "Show only five" : `All ${items.length} clients`}</button></div></>}>
+      {(all ? paged : items.slice(0, 5)).map((c) => <Row key={c.client_id} name={c.client_name} a={named(c)} b={`${c.bills.length} ${c.bills.length === 1 ? "bill" : "bills"}`}
+        c={<><strong style={{ fontWeight: 600 }}>{rupees(c.balance_paise)}</strong><span className="thin-bar" style={{ "--w": `${Math.max(3, (c.balance_paise / most) * 100)}%`, "--c": c.overdue_paise > 0 ? "var(--danger)" : "var(--chart-1)" } as React.CSSProperties} /></>}
+        tone={c.overdue_paise > 0 ? "danger" : "info"} d={c.overdue_paise > 0 ? `${c.days_overdue} ${c.days_overdue === 1 ? "day" : "days"} overdue` : next(c) ? `Due ${dayText(next(c)!)}` : "To pay"} to={`/bills?client_id=${c.client_id}&status=outstanding`} />)}
+    </Rows>
   );
 }
 
@@ -56,6 +62,7 @@ export default function Bills() {
   const [search, setSearch] = useState(params.get("q") ?? "");
   const q = useDebounced(search);
   const [exportError, setExportError] = useState("");
+  const [size, setSize] = usePageSize();
   const [exporting, setExporting] = useState(false);
 
   function setFilter(patch: Record<string, string>) {
@@ -73,8 +80,8 @@ export default function Bills() {
   const groups = useLoad(() => api<{ items: ClientGroup[] }>("/client-groups"), "groups");
   const client = useLoad(() => (clientId ? api<Client>(`/clients/${clientId}`) : Promise.resolve(null)), `client|${clientId}`);
   const { data, error, loading } = useLoad(
-    () => api<Page<BillSummary>>(`/bills${qs({ q, fy, status, client_id: clientId, group_id: groupId, page })}`),
-    `${q}|${fy}|${status}|${clientId}|${groupId}|${page}`,
+    () => api<Page<BillSummary>>(`/bills${qs({ q, fy, status, client_id: clientId, group_id: groupId, page, limit: size })}`),
+    `${q}|${fy}|${status}|${clientId}|${groupId}|${page}|${size}`,
   );
 
   async function exportCsv() {
@@ -91,201 +98,55 @@ export default function Bills() {
 
   const t = totals.data;
   const filtered = Boolean(q || fy || status || clientId || groupId);
-
+  const admin = user?.role === "admin";
   return (
     <>
-      <PageHeader title="Bills" subtitle={fy ? `Financial year ${fyLabel(Number(fy))}` : "All financial years"}>
-        <button onClick={exportCsv} disabled={exporting} title="Download the bills shown below as a spreadsheet (CSV)">
-          <Icon name="download" />
-          <span className="btn-label-sm">{exporting ? "Preparing…" : "Export"}</span>
-        </button>
-        <Link to="/repeat-bills" className="btn">
-          <Icon name="repeat" />
-          <span className="btn-label-sm">Repeat bills</span>
-        </Link>
-        <Link to="/advances" className="btn">
-          <Icon name="payment" />
-          <span className="btn-label-sm">Advances</span>
-        </Link>
-        <Link to="/bills/new" className="btn primary">
-          <Icon name="plus" />
-          New bill
-        </Link>
+      <PageHeader title="Bills" subtitle={fy ? `Financial year ${fyLabel(Number(fy))}` : t && t.outstanding_count ? `${t.outstanding_count} ${t.outstanding_count === 1 ? "bill" : "bills"} still to be paid.` : "All financial years"}>
+        <Link to="/bills/new" className="btn primary">New bill</Link>
       </PageHeader>
-
-      <DuesAlert />
       <WorkAlert />
-      {user?.role === "admin" && <UpdateAlert />}
-
-      {t && (
-        <div className="tiles">
-          <div className="tile">
-            <div className="tile-label">Fees billed</div>
-            {/* Fees and their GST, net of credit notes and discounts. Amounts paid on clients' behalf are not fees. */}
-            <div className="tile-value">{formatRupees(t.billed_paise - t.reimbursement_paise - t.credited_paise - t.discount_paise)}</div>
-            <div className="tile-sub">
-              {[
-                t.credited_paise + t.discount_paise > 0 && `after ${formatRupees(t.credited_paise + t.discount_paise)} credit notes and discounts`,
-                t.reimbursement_paise > 0 && `${formatRupees(t.reimbursement_paise)} paid on clients’ behalf not included`,
-              ]
-                .filter(Boolean)
-                .join("; ") || "Fees and GST; cancelled bills not included"}
-            </div>
-          </div>
-          <div className="tile">
-            <div className="tile-label">Received</div>
-            <div className="tile-value">{formatRupees(t.collected_paise)}</div>
-            <div className="tile-sub">{t.reimbursed_paise > 0 ? `${formatRupees(t.reimbursed_paise)} of it paid back amounts paid on behalf` : "Payments recorded"}</div>
-          </div>
-          <button type="button" className="tile" onClick={() => setFilter({ status: "outstanding" })} aria-label={`Unpaid: ${formatRupees(t.outstanding_paise)} on ${t.outstanding_count} bills. Show them.`}>
-            <div className="tile-label">To collect</div>
-            <div className="tile-value">{formatRupees(t.outstanding_paise)}</div>
-            <div className="tile-sub">
-              {t.outstanding_count} {t.outstanding_count === 1 ? "bill" : "bills"} unpaid
-            </div>
-          </button>
-          <button type="button" className={`tile${t.overdue_count > 0 ? " alert" : ""}`} onClick={() => setFilter({ status: "overdue" })} aria-label={`Overdue: ${formatRupees(t.overdue_paise)} on ${t.overdue_count} bills. Show them.`}>
-            <div className="tile-label">
-              {t.overdue_count > 0 && <span className="badge danger">Overdue</span>}
-              {t.overdue_count === 0 && "Overdue"}
-            </div>
-            <div className="tile-value">{formatRupees(t.overdue_paise)}</div>
-            <div className="tile-sub">
-              {t.overdue_count === 0 ? "Nothing past its due date" : `${t.overdue_count} ${t.overdue_count === 1 ? "bill" : "bills"} past due date`}
-            </div>
-          </button>
-        </div>
-      )}
-
+      {admin && <UpdateAlert />}
       {exportError && <Message kind="error">{exportError}</Message>}
-      {clientId && (
-        <Message kind="info">
-          <span>
-            Showing bills for <strong>{client.data?.name ?? "this client"}</strong>.{" "}
-            <button className="link" onClick={() => setFilter({ client_id: "" })}>
-              Show all clients
-            </button>
-          </span>
-        </Message>
-      )}
-
-      <div className="card flush">
-        <div className="filters">
-          <div className="search">
-            <Icon name="search" />
-            <input
-              type="search"
-              aria-label="Search bills"
-              placeholder="Search client or bill number"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setFilter({ q: e.target.value });
-              }}
-            />
+      <div className="cols">
+        <div>
+          {!filtered && <WhoOwes onRemindAll={() => navigate("/reminders?all=1")} />}
+          <div className="search big"><Icon name="search" /><input type="search" aria-label="Search bills" placeholder="Client or bill number" value={search} onChange={(e) => { setSearch(e.target.value); setFilter({ q: e.target.value }); }} /></div>
+          <div className="row" style={{ marginBottom: "1.1rem" }}>
+            <Segmented label="Show bills" options={STATUS_OPTIONS} value={status} onChange={(v) => setFilter({ status: v })} />
+            <select aria-label="Financial year" style={{ width: "auto" }} value={fy} onChange={(e) => setFilter({ fy: e.target.value })}><option value="">All years</option>{years.data?.items.map((y) => <option key={y.fy_start} value={y.fy_start}>FY {y.label}</option>)}</select>
+            {(groups.data?.items.length ?? 0) > 0 && <select aria-label="Family or group" style={{ width: "auto" }} value={groupId} onChange={(e) => setFilter({ group_id: e.target.value })}><option value="">All families</option>{groups.data?.items.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}
           </div>
-          <Segmented label="Show bills" options={STATUS_OPTIONS} value={status} onChange={(v) => setFilter({ status: v })} />
-          {(groups.data?.items.length ?? 0) > 0 && (
-            <select aria-label="Group" value={groupId} onChange={(e) => setFilter({ group_id: e.target.value })}>
-              <option value="">All groups</option>
-              {groups.data?.items.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <select aria-label="Financial year" value={fy} onChange={(e) => setFilter({ fy: e.target.value })}>
-            <option value="">All years</option>
-            {years.data?.items.map((y) => (
-              <option key={y.fy_start} value={y.fy_start}>
-                FY {y.label}
-              </option>
-            ))}
-          </select>
+          {clientId && <Message kind="info"><span>Only the bills of <strong>{client.data ? formal(client.data) : "this client"}</strong>. <button className="link" onClick={() => setFilter({ client_id: "" })}>Show all clients</button></span></Message>}
+          {error && <Message kind="error">{error}</Message>}
+          <Rows title="Bills" side="Newest first" cw="122px" dw="140px" empty={!!data && !data.items.length && !loading} none={filtered ? "No bill matches. Try another search, state or year." : <>No bills yet. <Link to="/bills/new">Make the first bill</Link></>}
+            foot={data && <Pager page={data.page} limit={size} total={data.total} onPage={(p) => setFilter({ page: String(p) })} onLimit={(n) => { setSize(n); setFilter({}); }} />}>
+            {data?.items.map((b) => {
+              const s = statusOf(b);
+              const total = b.total_paise - b.credited_paise - b.discount_paise;
+              const items = b.items.slice(0, 3).map((i) => i.description).join(", ") + (b.items.length > 3 ? ` and ${b.items.length - 3} more` : "");
+              return <Row key={b.id} name={b.client_name} a={<>{named(b)}{b.repeat_id && <> <RepeatTag on /></>}{b.is_opening && <span className="badge neutral" style={{ marginLeft: 6 }}>Opening balance</span>}{b.client_deleted && <span className="badge plain" style={{ marginLeft: 6 }}>removed client</span>}</>}
+                b={`${b.bill_no}, ${dayText(b.bill_date)}${items ? `. ${items}` : ""}`}
+                c={b.state === "cancelled" ? <s className="muted">{rupees(b.total_paise)}</s> : <>{rupees(total)}{b.state === "open" && b.balance_paise !== total && <small>{rupees(b.balance_paise)} left</small>}</>}
+                tone={s.tone} d={<>{s.text}{b.state === "open" && b.due_date && !b.overdue && <small className="muted" style={{ display: "block", fontWeight: 400 }}>by {dayText(b.due_date)}</small>}</>} to={`/bills/${b.id}`} />;
+            })}
+          </Rows>
         </div>
-        {error && (
-          <div className="card-pad">
-            <Message kind="error">{error}</Message>
-          </div>
-        )}
-        <div className="table-wrap">
-          <table className="table-bills">
-            <thead>
-              <tr>
-                <th>Bill</th>
-                <th>Client</th>
-                <th>Items</th>
-                <th>Status</th>
-                <th className="num">Total</th>
-                <th className="num">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data?.items.map((b) => (
-                <tr key={b.id} className={`clickable${b.state === "cancelled" ? " dim" : ""}${b.repeat_id ? " repeat-line" : ""}`} onClick={() => navigate(`/bills/${b.id}`)}>
-                  <td className="c-bill nowrap">
-                    <div className="bill-id">
-                      <Link to={`/bills/${b.id}`} onClick={(e) => e.stopPropagation()}>
-                        {b.bill_no}
-                      </Link>
-                      {(b.repeat_id || b.is_opening) && (
-                        <div style={{ margin: "0.15rem 0" }}>
-                          <RepeatTag on={!!b.repeat_id} />
-                          {b.is_opening && <span className="badge neutral">Opening balance</span>}
-                        </div>
-                      )}
-                    </div>
-                    <div className="muted tiny">
-                      {formatDate(b.bill_date)} · FY {fyLabel(b.fy_start)}
-                    </div>
-                  </td>
-                  <td className="c-client" style={{ minWidth: "8.5rem" }}>
-                    {b.client_name} {b.client_deleted && <span className="badge plain">deleted client</span>}
-                    <div className="muted tiny">{[b.group_name, b.client_phone, b.client_city].filter(Boolean).join(" · ")}</div>
-                  </td>
-                  <td className="c-items">
-                    <ItemBullets items={b.items} />
-                  </td>
-                  <td className="c-status nowrap">
-                    <StatusBadge bill={b} />
-                    {b.due_date && b.state === "open" && <div className="muted tiny">Due {formatDate(b.due_date)}</div>}
-                    {b.last_paid_on && <div className="muted tiny">Last paid {formatDate(b.last_paid_on)}</div>}
-                  </td>
-                  <td className="c-total num">
-                    {formatRupees(b.total_paise - b.credited_paise - b.discount_paise)}
-                    {b.credited_paise + b.discount_paise > 0 && b.state !== "cancelled" && (
-                      <div className="muted tiny" title="Reduced by a credit note or discount">
-                        of {formatRupees(b.total_paise)}
-                      </div>
-                    )}
-                  </td>
-                  <td className="c-balance num">{b.state === "open" ? formatRupees(b.balance_paise) : <span className="muted">–</span>}</td>
-                </tr>
-              ))}
-              {data && data.items.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="empty-cell">
-                    {loading ? (
-                      "Loading…"
-                    ) : filtered ? (
-                      <div className="empty">
-                        <strong>No matching bills</strong>
-                        Try another search, status or year.
-                      </div>
-                    ) : (
-                      <div className="empty">
-                        <strong>No bills yet</strong>
-                        <Link to="/bills/new">Create the first bill</Link>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="side">
+          {t && <Figures items={[
+            { k: "To collect", v: rupees(t.outstanding_paise), onClick: () => setFilter({ status: "outstanding" }) },
+            { k: "Overdue", v: rupees(t.overdue_paise), bad: t.overdue_paise > 0, onClick: () => setFilter({ status: "overdue" }) },
+            { k: "Received", v: rupees(t.collected_paise), onClick: () => setFilter({ status: "paid" }) },
+            // Fees and their GST, less credit notes and discounts. Amounts paid on clients' behalf are not fees.
+            { k: t.gst_paise ? "Fees billed, with GST" : "Fees billed", v: rupees(t.billed_paise - t.reimbursement_paise - t.credited_paise - t.discount_paise) },
+          ]} />}
+          <More items={[
+            { icon: "again", text: "Repeat bills", to: "/repeat-bills" },
+            { icon: "swap", text: "Advances", to: "/advances" },
+            { icon: "bell", text: "Reminders", to: "/reminders" },
+            { icon: "save", text: exporting ? "Preparing…" : "These bills in Excel", onClick: () => void exportCsv() },
+            admin && { icon: "clock", text: "How old the dues are", to: "/reports/ages" },
+          ]} />
         </div>
-        {data && <Pager page={data.page} limit={data.limit} total={data.total} onPage={(p) => setFilter({ page: String(p) })} />}
       </div>
     </>
   );

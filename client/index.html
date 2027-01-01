@@ -4,15 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14171e" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#dfe6ef" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
     <title>Billing Software</title>
     <script>
-      // Set the saved theme before the page paints, so a dark-mode user never sees a white flash.
-      try {
-        var t = localStorage.getItem("billing_theme");
-        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
-      } catch (e) {}
+      // The look is set before the page is drawn, so that nobody sees a white flash in the dark.
+      var t = null;
+      try { t = localStorage.getItem("billing_theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
     </script>
   </head>
   <body>

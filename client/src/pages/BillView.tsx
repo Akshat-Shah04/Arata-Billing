@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, downloadFile, openPdf } from "../api";
 import { useAuth } from "../auth";
@@ -11,6 +11,8 @@ import RepeatTag from "../components/RepeatTag";
 import Sheet from "../components/Sheet";
 import StatusBadge from "../components/StatusBadge";
 import { useLoad, useLogoUrl } from "../hooks";
+import { billTitle, gstFacts, gstLines } from "../gst";
+import { named } from "../people";
 import { amountInWords } from "../words";
 import YearInput, { YEAR_HINT, YearList } from "../components/YearInput";
 import { calculateTotals, formatDate, formatRupees, fyLabel, paiseToInput, rupeesToPaise, todayISO } from "../money";
@@ -87,6 +89,17 @@ export default function BillView() {
     }
   }
 
+  async function freshen() {
+    if (!window.confirm("Put the client's present name, address, PAN and GSTIN on this bill?\n\nDo this only when the bill was wrong. If the client moved later, leave it as it is. The change is written in the history.")) return;
+    setActionError("");
+    try {
+      await api(`/bills/${b.id}/client-details`, { method: "POST" });
+      done("The bill has the client's present details now.");
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
+  }
+
   async function pdf(path: string) {
     setActionError("");
     try {
@@ -98,10 +111,6 @@ export default function BillView() {
 
   return (
     <>
-      <Link to="/bills" className="back no-print">
-        <Icon name="chevronLeft" />
-        Bills
-      </Link>
       <div className="no-print">
         <PageHeader
           title={`Bill ${b.bill_no}`}
@@ -111,7 +120,7 @@ export default function BillView() {
               <RepeatTag on={!!b.repeat_id} />
               {b.is_opening && <span className="badge neutral">Opening balance</span>}
               <span>
-                {b.client_name} · {formatDate(b.bill_date)}
+                {named(b)}, {formatDate(b.bill_date)}
               </span>
             </span>
           }
@@ -133,6 +142,12 @@ export default function BillView() {
         </PageHeader>
         {notice && <Message kind="notice">{notice}</Message>}
         {actionError && <Message kind="error">{actionError}</Message>}
+        {b.client_changed && !cancelled && (
+          <Message kind="info">
+            The details of {named(b)} were changed after this bill was made. The bill keeps what it was made with.{" "}
+            <button className="link" onClick={freshen}>Put the present details on it</button>
+          </Message>
+        )}
       </div>
 
       <div className="bill-layout">
@@ -155,7 +170,7 @@ export default function BillView() {
           <div className="party">
             <div className="party-to">
               <div className="doc-label">To</div>
-              <strong className="party-name">{b.client_name}</strong>
+              <strong className="party-name">{b.bill_to || named(b)}</strong>
               {b.client_address && <div className="pre">{b.client_address}</div>}
               {b.client_city && <div>{b.client_city}</div>}
               {(b.client_pan || b.client_gstin) && (
@@ -165,7 +180,7 @@ export default function BillView() {
             </div>
             <div>
               <div className="invoice-box">
-                <div className="invoice-title">Professional Invoice</div>
+                <div className="invoice-title">{{ "OPENING BALANCE": "Opening Balance", "TAX INVOICE": "Tax Invoice", "PROFESSIONAL INVOICE": "Professional Invoice" }[billTitle(b)]}</div>
                 <dl>
                   <dt>Bill No.</dt>
                   <dd>{b.bill_no}</dd>
@@ -177,6 +192,7 @@ export default function BillView() {
                       <dd>{b.client_file_no}</dd>
                     </>
                   )}
+                  {org && gstFacts(b, org).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
                 </dl>
               </div>
               {cancelled && <div className="stamp">Cancelled</div>}
@@ -255,12 +271,7 @@ export default function BillView() {
                 <span>{formatRupees(b.subtotal_paise)}</span>
               </div>
             )}
-            {b.gst_rate_percent > 0 && (
-              <div>
-                <span>GST @ {b.gst_rate_percent}% (on fees)</span>
-                <span>{formatRupees(b.gst_paise)}</span>
-              </div>
-            )}
+            {org && gstLines(b, org).map((g) => <div key={g.label}><span>{g.label}</span><span>{formatRupees(g.paise)}</span></div>)}
             {b.reimbursement_paise > 0 && (
               <div>
                 <span>Paid on your behalf</span>
@@ -293,7 +304,7 @@ export default function BillView() {
             <div className="no-print" style={{ marginTop: "1.25rem" }}>
               <Message kind="warn">
                 No payment details are printed on this bill because none are set. Add your bank account and UPI ID in{" "}
-                <Link to="/settings">Settings → Payment details</Link>; they then appear on every bill and PDF.
+                <Link to="/settings?open=payment">Settings, Payment details</Link>; they then appear on every bill and PDF.
               </Message>
             </div>
           )}
@@ -368,7 +379,7 @@ export default function BillView() {
                 </dl>
                 {open && b.client_advance_paise > 0 && (
                   <div className="info-box" style={{ display: "block", marginTop: "0.85rem", marginBottom: 0 }}>
-                    {b.client_name} has {formatRupees(b.client_advance_paise)} of advance not used yet.{" "}
+                    {named(b)} has {formatRupees(b.client_advance_paise)} of advance not used yet.{" "}
                     <button className="link" onClick={useAdvance}>Use {formatRupees(Math.min(b.client_advance_paise, b.balance_paise))} on this bill</button>
                   </div>
                 )}
@@ -563,7 +574,7 @@ export default function BillView() {
 
       <RepeatSheet
         open={sheet === "repeat"}
-        start={{ client_id: b.client_id, client_name: b.client_name, notes: b.notes, next_on: nextMonth(b.bill_date), items: b.items.map((i) => ({ service_id: i.service_id, description: i.description, details: i.details, quantity: i.quantity, unit_price_paise: i.unit_price_paise, kind: i.kind, years_back: i.fy_start !== null && i.fy_start < b.fy_start ? 1 : 0 })) }}
+        start={{ client_id: b.client_id, client_name: named(b), notes: b.notes, next_on: nextMonth(b.bill_date), items: b.items.map((i) => ({ service_id: i.service_id, description: i.description, details: i.details, quantity: i.quantity, unit_price_paise: i.unit_price_paise, kind: i.kind, years_back: i.fy_start !== null && i.fy_start < b.fy_start ? 1 : 0 })) }}
         onClose={() => setSheet(null)}
         onDone={(r) => done(`Repeat bill saved. The next one is on ${formatDate(r.next_on)}.`)}
       />

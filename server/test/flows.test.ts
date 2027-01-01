@@ -61,7 +61,7 @@ beforeAll(async () => {
   db = await connect("pglite:memory");
   await migrate(db);
   await open(db);
-  await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", bank_name: "HDFC Bank", gst_enabled: true, gst_rate_percent: 18 });
+  await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", bank_name: "HDFC Bank", gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
 });
 afterAll(async () => { await db.close(); });
 
@@ -328,7 +328,7 @@ describe("flow 1: a bill, in every state, with every action", () => {
       if (i % 50 === 49) await audit(`random step ${i}`);
     }
     expect(count[201]).toBeGreaterThan(80); // the walk did real work
-    await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", bank_name: "HDFC Bank", gst_enabled: true, gst_rate_percent: 18 });
+    await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", bank_name: "HDFC Bank", gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
   }, 180_000);
 });
 
@@ -397,8 +397,10 @@ describe("flow 4: a change in one place shows in every other", () => {
     expect((await call("GET", "/api/exports/bills.csv")).text).not.toContain("Old Name Traders");
     const [m, v] = [(await xml("masters")).text, (await xml("vouchers")).text];
     for (const t of [m, v]) { expect(t).toContain("New Name &amp; Sons"); expect(t).not.toContain("Old Name Traders"); }
-    // A client registered in another state is charged IGST, not CGST and SGST.
-    expect(readVouchers(v).find((x) => x.number === b.bill_no)!.entries.map((e) => e.ledger)).toContain("Output IGST");
+    // The bill keeps the client as on its day. Once the present details are put on it, another state means IGST, not CGST and SGST.
+    expect(readVouchers(v).find((x) => x.number === b.bill_no)!.entries.map((e) => e.ledger)).toContain("Output CGST");
+    await ok("POST", `/api/bills/${b.id}/client-details`);
+    expect(readVouchers((await xml("vouchers")).text).find((x) => x.number === b.bill_no)!.entries.map((e) => e.ledger)).toContain("Output IGST");
     expect(fs.existsSync(path.join(folder, "Old Name Traders"))).toBe(false);
     expect(fs.readFileSync(path.join(folder, "New Name & Sons", "client-details.txt"), "utf8")).toContain("9825054321");
   });
@@ -406,12 +408,12 @@ describe("flow 4: a change in one place shows in every other", () => {
   it("the firm's details and the GST rate (new bills only)", async () => {
     const c = await newClient();
     const before = await newBill(c.id, [fee(1000)]);
-    await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", org_mobile: "9825099999", bank_name: "Test Bank", upi_id: "new@bank", gst_enabled: true, gst_rate_percent: 5 });
+    await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", org_mobile: "9825099999", bank_name: "Test Bank", upi_id: "new@bank", gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 5 });
     const after = await newBill(c.id, [fee(1000)]);
     expect([before.gst_paise, after.gst_paise, (await get(`/api/bills/${before.id}`)).gst_paise]).toEqual([180 * RS, 50 * RS, 180 * RS]);
     expect((await ok("POST", "/api/reminders/draft", { client_id: c.id, bill_ids: [after.id] })).message).toContain("new@bank");
     expect((await get("/api/tally/ledgers")).items.find((l: any) => l.key === "bank").name).toBe("Test Bank");
-    await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", bank_name: "HDFC Bank", gst_enabled: true, gst_rate_percent: 18 });
+    await ok("PUT", "/api/settings", { org_name: "Arata Associates LLP", org_state: "Gujarat (24)", bank_name: "HDFC Bank", gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
   });
 });
 

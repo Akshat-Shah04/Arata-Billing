@@ -24,7 +24,8 @@ export async function workAlerts(q: Queryable, today = todayISO()) {
             count(*) FILTER (WHERE t.status = 'done' AND NOT t.no_bill AND NOT EXISTS (SELECT 1 FROM bills b WHERE b.id = t.bill_id AND b.status = 'active'))::int AS to_bill
      FROM tasks t WHERE t.deleted_at IS NULL`, [today, addDays(today, 7)])).rows[0];
   const dsc = (await q.query<any>("SELECT d.id, d.holder, c.name AS client_name, d.expires_on::text AS expires_on, d.expires_on < $1::date AS expired FROM dsc d JOIN clients c ON c.id = d.client_id WHERE d.is_active AND NOT c.is_deleted AND d.expires_on <= $2::date ORDER BY d.expires_on, d.id", [today, addDays(today, DSC_DAYS)])).rows;
-  return { ...n, ...(await officeCounts(q, today)), dsc };
+  const visits_waiting = (await q.query<{ n: number }>("SELECT count(*)::int AS n FROM visits WHERE done_at IS NULL AND for_on <= $1::date", [today])).rows[0].n;
+  return { ...n, ...(await officeCounts(q, today)), visits_waiting, dsc };
 }
 const DSC_DAYS = 30;
 
@@ -97,6 +98,32 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     res.json(await oneTask(db, id));
   });
   router.get("/work/:id/log", async (req, res) => { res.json({ items: (await db.query("SELECT at, who, what FROM task_log WHERE task_id = $1 ORDER BY id DESC LIMIT 200", [Number(req.params.id)])).rows }); });
+  /** One piece of work with its history, and the service it is, whose list of papers new work starts with. */
+  router.get("/work/:id", async (req, res) => {
+    const t = await oneTask(db, Number(req.params.id));
+    const service = (await db.query<any>("SELECT s.id, s.name, (SELECT COALESCE(json_agg(d.doc_type_id), '[]'::json) FROM service_docs d WHERE d.service_id = s.id) AS docs FROM services s WHERE s.is_active AND lower(s.name) = lower($1)", [t.title])).rows[0] ?? null;
+    res.json({ ...t, service, log: (await db.query("SELECT at, who, what FROM task_log WHERE task_id = $1 ORDER BY id DESC LIMIT 100", [t.id])).rows });
+  });
+  /** A paper more for this work, by its name. One that is not on the list yet is added to it. `always`: every new work of this service asks for it. */
+  router.post("/work/:id/docs", async (req, res) => {
+    const i = z.object({ name: z.string().trim().min(1, "is required").max(120), always: z.boolean().default(false) }).parse(req.body);
+    const t = await oneTask(db, Number(req.params.id));
+    await db.tx(async (q) => {
+      const known = (await q.query<{ id: number }>("SELECT id FROM doc_types WHERE lower(name) = lower($1)", [i.name])).rows[0];
+      const doc = known?.id ?? (await q.query<{ id: number }>("INSERT INTO doc_types (name, shared) VALUES ($1, FALSE) RETURNING id", [i.name])).rows[0].id;
+      const r = await q.query("INSERT INTO task_docs (task_id, doc_type_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [t.id, doc]);
+      if (i.always) await q.query("INSERT INTO service_docs (service_id, doc_type_id) SELECT id, $2 FROM services WHERE lower(name) = lower($1) ON CONFLICT DO NOTHING", [t.title, doc]);
+      if (r.rowCount) await logTask(q, t.id, req.user!.full_name, `${i.name} added to the papers`);
+    });
+    res.status(201).json(await oneTask(db, t.id));
+  });
+  router.delete("/work/:id/docs/:doc", async (req, res) => {
+    const t = await oneTask(db, Number(req.params.id));
+    const d = t.docs.find((x: any) => x.id === Number(req.params.doc));
+    if (!d) throw new HttpError(404, "That paper is not on this work's list");
+    await db.tx(async (q) => { await q.query("DELETE FROM task_docs WHERE task_id = $1 AND doc_type_id = $2", [t.id, d.id]); await logTask(q, t.id, req.user!.full_name, `${d.name} is not needed`); });
+    res.json(await oneTask(db, t.id));
+  });
   router.put("/work/:id/docs/:doc", async (req, res) => {
     const { received } = z.object({ received: z.boolean() }).parse(req.body);
     const [id, doc] = [Number(req.params.id), Number(req.params.doc)];

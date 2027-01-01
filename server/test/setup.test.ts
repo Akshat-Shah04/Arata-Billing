@@ -55,8 +55,10 @@ describe("the setup check, from an empty installation to a finished one", () => 
   });
 
   it("asks for the GSTIN only when GST is charged", async () => {
-    await call("put", "/api/settings", { ...firm, upi_id: "arata@bank", gst_enabled: true });
-    expect(item(await call("get", "/api/setup"), "gst")).toMatchObject({ state: "missing", detail: "Still empty: GSTIN, state" });
+    await call("put", "/api/settings", { ...firm, upi_id: "arata@bank", gst_enabled: true }, 400); // not registered: may not charge it
+    await call("put", "/api/settings", { ...firm, upi_id: "arata@bank", gst_enabled: true, org_gstin: "24AAAFE1234F1Z7" }, 400); // one wrong character
+    await call("put", "/api/settings", { ...firm, upi_id: "arata@bank", gst_enabled: true, org_gstin: "24AAAFE1234F1Z6" });
+    expect(item(await call("get", "/api/setup"), "gst")).toMatchObject({ state: "missing", detail: "Still empty: state" });
     await call("put", "/api/settings", { ...firm, upi_id: "arata@bank" });
     const s = await call("get", "/api/setup");
     expect(item(s, "gst")).toBeUndefined();

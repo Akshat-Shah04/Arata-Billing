@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, qs } from "../api";
 import { useDebounced } from "../hooks";
 import type { Client, Page } from "../types";
+import { formal, phoneText } from "../people";
 import Icon from "./Icon";
 
 export interface Picked { id: number; name: string }
@@ -32,9 +33,9 @@ export default function ClientPicker({ id, value, onChange, disabled }: { id: st
       </div>
       <div className="picker" aria-label="Matching clients">
         {found?.map((c) => (
-          <button type="button" key={c.id} onClick={() => onChange({ id: c.id, name: c.name })}>
-            {c.name}
-            <span className="muted small"> {[c.phone, c.city].filter(Boolean).join(" · ")}</span>
+          <button type="button" key={c.id} onClick={() => onChange({ id: c.id, name: formal(c) })}>
+            {formal(c)}
+            <span className="muted small"> {[phoneText(c.phone), c.city].filter(Boolean).join(", ")}</span>
           </button>
         ))}
         {found?.length === 0 && <div className="muted small" style={{ padding: ".6rem .75rem" }}>No clients found.</div>}

@@ -12,7 +12,7 @@ export class HttpError extends Error {
 
 // Field names as a person would say them (database-style names like "gst_rate_percent" never reach the screen).
 const FIELD_NAMES: Record<string, string> = {
-  pan: "PAN", gstin: "GSTIN", org_gstin: "Firm GSTIN", org_name: "Firm name", org_address: "Firm address",
+  pan: "PAN", gstin: "GSTIN", org_gstin: "Firm GSTIN", sac_code: "Service code (SAC)", uan: "UAN", parent_name: "Father's, mother's or spouse's name", org_name: "Firm name", org_address: "Firm address",
   upi_id: "UPI ID", bank_ifsc: "IFSC code", bank_account_number: "Account number", bank_account_holder: "Account holder name",
   referred_by: "Referred by", client_id: "Client", bill_date: "Bill date", full_name: "Full name",
   price_paise: "Price", gst_rate_percent: "GST rate", payment_instructions: "Payment instructions",

@@ -72,7 +72,7 @@ describe("client folders", () => {
   });
 
   it("writes every bill as a readable file, including the service description and GST", async () => {
-    await api.put("/api/settings").set(auth()).send({ gst_enabled: true, gst_rate_percent: 18 });
+    await api.put("/api/settings").set(auth()).send({ gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
     const c = await newClient({ name: "Bill Writer & Sons" });
     const bill = await api
       .post("/api/bills")
@@ -95,11 +95,12 @@ describe("client folders", () => {
     expect(html).not.toContain("Financial year");
     expect(html).toContain('<th class="n">Year</th>');
     expect(html).toContain('<td class="n">FY 2026-2027</td>');
-    expect(html).toContain("GST @ 18%");
+    expect(html).toContain("CGST @ 9%");
+    expect(html).toContain("SGST @ 9%");
     expect(html).toContain("Pay in 15 days");
     expect(html).toContain("@page{margin:0}"); // no browser header/footer when printing
     // Laid out like the firm's own professional invoice.
-    expect(html).toContain('<div class="title">PROFESSIONAL INVOICE</div>');
+    expect(html).toContain('<div class="title">TAX INVOICE</div>');
     expect(html).toContain("Being the charges for services rendered");
     expect(html).toContain("Twenty Nine Thousand Five Hundred Rupees Only"); // 25,000 + 18% GST, in words
     expect(html).toContain("E.&amp; O.E.");

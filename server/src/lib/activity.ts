@@ -21,7 +21,7 @@ export const LABELS: Record<string, string> = {
   "POST /api/client-files/rebuild": "Client folders written again",
   "POST /api/client-groups": "Group added", "PUT /api/client-groups/:id": "Group changed", "DELETE /api/client-groups/:id": "Group removed",
   "PUT /api/clients/titles": "Mr., Mrs. and kinds of clients set", "POST /api/bills/:id/client-details": "Client details on a bill brought up to date",
-  "POST /api/visits": "Client came in", "PUT /api/visits/hours": "Hours for visitors changed", "PUT /api/visits/:id": "Visit changed", "POST /api/visits/:id/done": "Visit done", "POST /api/visits/:id/reopen": "Visit opened again",
+  "POST /api/work/:id/docs": "Paper added to work", "DELETE /api/work/:id/docs/:doc": "Paper taken off work", "POST /api/visits": "Client came in", "PUT /api/visits/hours": "Hours for visitors changed", "PUT /api/visits/:id": "Visit changed", "POST /api/visits/:id/done": "Visit done", "POST /api/visits/:id/reopen": "Visit opened again",
   "PUT /api/payroll/attendance/range": "Attendance marked for several days",
   "PUT /api/clients/import": "Clients imported from Excel", "POST /api/clients": "Client added", "PUT /api/clients/:id": "Client changed", "DELETE /api/clients/:id": "Client deleted", "POST /api/clients/:id/restore": "Client restored",
   "PUT /api/settings": "Settings changed", "PUT /api/settings/mail": "Email settings changed", "POST /api/settings/mail/test": "Test email sent", "PUT /api/settings/logo": "Logo changed", "PUT /api/settings/mark": "Symbol changed", "DELETE /api/settings/logo": "Logo removed", "DELETE /api/settings/mark": "Symbol removed",

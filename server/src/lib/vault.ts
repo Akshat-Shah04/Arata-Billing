@@ -26,6 +26,8 @@ export const SEALED: { table: string; key: string; col: string; where?: string }
   { table: "employees", key: "id", col: "pan" },
   { table: "employees", key: "id", col: "bank_account_number" },
   { table: "payroll_lines", key: "id", col: "pan" },
+  { table: "payroll_lines", key: "id", col: "uan" },
+  { table: "employees", key: "id", col: "uan" },
   { table: "partners", key: "id", col: "pan" },
   { table: "settings", key: "key", col: "value", where: "key IN ('bank_account_number', 'smtp_password')" },
 ];

@@ -36,6 +36,10 @@ const employeeSchema = z.object({
   name: z.string().trim().min(1).max(150),
   employee_code: optionalText(30),
   designation: optionalText(100),
+  /** Father's, mother's or spouse's name, for the wage slip. */
+  parent_name: optionalText(150),
+  /** The provident fund number, where there is one. */
+  uan: optionalText(12).refine((v) => v === null || /^\d{12}$/.test(v), "has 12 digits"),
   mobile: optionalMobile(),
   email,
   pan,
@@ -132,7 +136,7 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
 
   /* ---- Employees ---------------------------------------------------- */
   const EMPLOYEE = `e.id, e.name, e.employee_code, e.designation, e.mobile, e.email, e.pan, e.joined_on::text AS joined_on, e.left_on::text AS left_on, e.tax_regime, e.born_on::text AS born_on,
-    e.bank_account_number, e.bank_ifsc, e.upi_id`;
+    e.bank_account_number, e.bank_ifsc, e.upi_id, e.parent_name, e.uan`;
 
   async function employee(id: number) {
     const e = (await db.query<any>(`SELECT ${EMPLOYEE} FROM employees e WHERE e.id = $1`, [id])).rows[0];
@@ -162,9 +166,9 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     const salary = salarySchema.omit({ month: true }).parse(req.body?.salary);
     const id = await db.tx(async (q) => {
       const { rows } = await q.query<{ id: number }>(
-        `INSERT INTO employees (name, employee_code, designation, mobile, email, pan, joined_on, left_on, tax_regime, bank_account_number, bank_ifsc, upi_id, born_on)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date) RETURNING id`,
-        [e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on],
+        `INSERT INTO employees (name, employee_code, designation, mobile, email, pan, joined_on, left_on, tax_regime, bank_account_number, bank_ifsc, upi_id, born_on, parent_name, uan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date, $14, $15) RETURNING id`,
+        [e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on, e.parent_name, seal(e.uan)],
       );
       await q.query("INSERT INTO salary_structures (employee_id, effective_month, basic_paise, hra_paise, other_paise) VALUES ($1, $2, $3, $4, $5)",
         [rows[0].id, monthStart(e.joined_on.slice(0, 7)), salary.basic_paise, salary.hra_paise, salary.other_paise]);
@@ -187,8 +191,8 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
     await db.tx(async (q) => {
       await q.query(
         `UPDATE employees SET name = $2, employee_code = $3, designation = $4, mobile = $5, email = $6, pan = $7, joined_on = $8, left_on = $9, tax_regime = $10,
-                bank_account_number = $11, bank_ifsc = $12, upi_id = $13, born_on = $14::date WHERE id = $1`,
-        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on],
+                bank_account_number = $11, bank_ifsc = $12, upi_id = $13, born_on = $14::date, parent_name = $15, uan = $16 WHERE id = $1`,
+        [id, e.name, e.employee_code, e.designation, e.mobile, e.email, seal(e.pan), e.joined_on, e.left_on, e.tax_regime, seal(e.bank_account_number), e.bank_ifsc, e.upi_id, e.born_on, e.parent_name, seal(e.uan)],
       );
       if (newOff) await setWeekOff(q, id, from, e.week_off ?? null);
       await log(q, req.user!.id, `${e.name}'s details changed`);
@@ -433,13 +437,13 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
       await q.query("INSERT INTO payroll_runs (month, finalised_by) VALUES ($1, $2)", [monthStart(month), req.user!.id]);
       for (const l of p.lines) {
         // What the payslip prints about the person is kept with it, so it reads the same years later.
-        const own = (await q.query<any>("SELECT employee_code, joined_on::text AS joined_on, bank_account_number FROM employees WHERE id = $1", [l.employee_id])).rows[0];
+        const own = (await q.query<any>("SELECT e.employee_code, e.joined_on::text AS joined_on, e.bank_account_number, e.parent_name, e.uan, s.basic_paise, s.hra_paise, s.other_paise FROM employees e LEFT JOIN LATERAL (SELECT * FROM salary_structures x WHERE x.employee_id = e.id AND x.effective_month <= $2::date ORDER BY x.effective_month DESC LIMIT 1) s ON TRUE WHERE e.id = $1", [l.employee_id, monthStart(month)])).rows[0];
         await q.query(
           `INSERT INTO payroll_lines (month, employee_id, employee_name, designation, pan, days_in_month, paid_days, unpaid_days, leave_days, basic_paise, hra_paise, other_paise,
-             bonus_paise, gross_paise, pt_paise, tds_paise, recovery_paise, deduction_paise, net_paise, note, cut_paise, employee_code, joined_on, bank_last4, kept)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::date, $24, TRUE)`,
+             bonus_paise, gross_paise, pt_paise, tds_paise, recovery_paise, deduction_paise, net_paise, note, cut_paise, employee_code, joined_on, bank_last4, kept, parent_name, uan, rate_basic_paise, rate_hra_paise, rate_other_paise)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::date, $24, TRUE, $25, $26, $27, $28, $29)`,
           [monthStart(month), l.employee_id, l.employee_name, l.designation, seal(l.pan), l.days_in_month, l.paid_days, l.unpaid_days, l.leave_days, l.basic_paise, l.hra_paise, l.other_paise,
-            l.bonus_paise, l.gross_paise, l.pt_paise, l.tds_paise, l.recovery_paise, l.deduction_paise, l.net_paise, l.note, l.cut_paise, own.employee_code, own.joined_on, own.bank_account_number?.slice(-4) ?? null],
+            l.bonus_paise, l.gross_paise, l.pt_paise, l.tds_paise, l.recovery_paise, l.deduction_paise, l.net_paise, l.note, l.cut_paise, own.employee_code, own.joined_on, own.bank_account_number?.slice(-4) ?? null, own.parent_name, seal(own.uan), own.basic_paise, own.hra_paise, own.other_paise],
         );
       }
       await log(q, req.user!.id, `${p.label} finalised: ${p.lines.length} ${p.lines.length === 1 ? "employee" : "employees"}, net ${money(p.totals.net_paise)}`);
@@ -462,10 +466,11 @@ export function payrollRoutes(db: Db, mailer: Mailer): Router {
   });
 
   /* ---- Paying and payslips -------------------------------------------- */
-  async function line(id: number): Promise<PayLine & { month: string; email: string | null; employee_code: string | null; bank_last4: string | null; joined_on: string; born_on: string | null }> {
+  async function line(id: number): Promise<PayLine & { month: string; email: string | null; employee_code: string | null; bank_last4: string | null; joined_on: string; born_on: string | null; parent_name: string | null; uan: string | null; rate_basic_paise: number | null; rate_hra_paise: number | null; rate_other_paise: number | null; issued_on: string | null }> {
     const l = (
       await db.query<any>(
-        `SELECT ${LINE_COLUMNS}, to_char(l.month, 'YYYY-MM') AS month, e.email, COALESCE(l.employee_code, CASE WHEN NOT l.kept THEN e.employee_code END) AS employee_code, l.kept, l.bank_last4, e.bank_account_number, COALESCE(l.joined_on, e.joined_on)::text AS joined_on, e.born_on::text AS born_on
+        `SELECT ${LINE_COLUMNS}, to_char(l.month, 'YYYY-MM') AS month, e.email, COALESCE(l.employee_code, CASE WHEN NOT l.kept THEN e.employee_code END) AS employee_code, l.kept, l.bank_last4, e.bank_account_number, COALESCE(l.joined_on, e.joined_on)::text AS joined_on, e.born_on::text AS born_on,
+                l.parent_name, l.uan, l.rate_basic_paise, l.rate_hra_paise, l.rate_other_paise, (SELECT (r.finalised_at AT TIME ZONE 'Asia/Kolkata')::date::text FROM payroll_runs r WHERE r.month = l.month) AS issued_on
          FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.id = $1`,
         [id],
       )

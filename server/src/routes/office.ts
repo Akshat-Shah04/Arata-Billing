@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { Db } from "../db/index.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
 import { logActivity } from "../lib/activity.js";
-import { TITLES, readTitle } from "../lib/clientName.js";
+import { FORMAL_SQL } from "../lib/clientName.js";
+import { contactList, saveContacts } from "../lib/contacts.js";
 import { HttpError } from "../lib/errors.js";
 import { greet, mainContacts } from "../lib/greet.js";
 import { visitHours } from "../lib/visits.js";
@@ -18,10 +19,8 @@ import { loadSettings } from "./settings.js";
 
 const id = z.number().int().positive();
 export const noteSchema = z.object({ text: z.string().trim().min(1, "Write the note").max(1000), client_id: id.nullish(), due_on: z.iso.date().nullish() });
-const clientSchema = z.object({
-  service_ids: z.array(id).max(200).default([]),
-  contacts: z.array(z.object({ name: z.string().trim().min(1, "Write the name of each contact").max(150), title: z.enum(TITLES).nullish(), is_main: z.boolean().default(false), relation: optionalText(100), phone: optionalMobile(), may_be_told: z.boolean().default(false) })).max(30).default([]),
-});
+/** What is left out stays as it is. */
+const clientSchema = z.object({ service_ids: z.array(id).max(200).optional(), contacts: contactList.optional() });
 const regularSchema = z.object({
   title: z.string().trim().min(1, "Write what the work is").max(150), every_months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]), next_period: z.iso.date(), due_day: z.number().int().min(1).max(31),
   due_after: z.number().int().min(0).max(12), docs: z.array(id).max(60).default([]), no_bill: z.boolean().default(false), is_active: z.boolean().default(true), deadline_id: id.nullish(), client_ids: z.array(id).max(2000).default([]),
@@ -57,7 +56,7 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
     const [client, services, family, docs, dsc, done, log] = [
       (await db.query<any>("SELECT address, city, pan, gstin, referred_by, folder_name FROM clients WHERE id = $1", [c])).rows[0],
       (await db.query<any>("SELECT s.id, s.name FROM client_services x JOIN services s ON s.id = x.service_id WHERE x.client_id = $1 ORDER BY lower(s.name)", [c])).rows,
-      s.group_id ? (await db.query<any>("SELECT id, name, phone FROM clients WHERE group_id = $1 AND id <> $2 AND NOT is_deleted ORDER BY lower(name)", [s.group_id, c])).rows : [],
+      s.group_id ? (await db.query<any>(`SELECT c.id, c.name, (${FORMAL_SQL}) AS formal_title, c.phone FROM clients c WHERE group_id = $1 AND id <> $2 AND NOT is_deleted ORDER BY lower(name)`, [s.group_id, c])).rows : [],
       (await db.query<any>("SELECT d.name, cd.received_on::text AS received_on FROM client_docs cd JOIN doc_types d ON d.id = cd.doc_type_id WHERE cd.client_id = $1 ORDER BY lower(d.name)", [c])).rows,
       (await db.query<any>("SELECT id, holder, expires_on::text AS expires_on, held_by, expires_on < $2::date AS expired FROM dsc WHERE client_id = $1 AND is_active ORDER BY expires_on", [c, today])).rows,
       await withDocs(db, (await db.query(`${TASKS} AND t.client_id = $1 AND t.status = 'done' ORDER BY t.done_on DESC, t.id DESC LIMIT 100`, [c])).rows),
@@ -84,16 +83,13 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
     const name = await db.tx(async (q) => {
       const r = await q.query<{ name: string }>("UPDATE clients SET updated_at = now() WHERE id = $1 RETURNING name", [c]);
       if (!r.rowCount) throw new HttpError(404, "Client not found");
-      const ids = [...new Set(i.service_ids)];
-      if ((await q.query("SELECT id FROM services WHERE id = ANY($1::int[])", [ids])).rows.length !== ids.length) throw new HttpError(400, "One of the services does not exist");
-      await q.query("DELETE FROM client_services WHERE client_id = $1", [c]);
-      if (ids.length) await q.query("INSERT INTO client_services (client_id, service_id) SELECT $1, x FROM unnest($2::int[]) x", [c, ids]);
-      await q.query("DELETE FROM client_contacts WHERE client_id = $1", [c]);
-      const main = i.contacts.findIndex((k) => k.is_main);
-      for (const [n, k] of i.contacts.entries()) {
-        const said = readTitle(k.name);
-        await q.query("INSERT INTO client_contacts (client_id, name, title, relation, phone, may_be_told, is_main) VALUES ($1, $2, $3, $4, $5, $6, $7)", [c, said.name, k.title ?? said.title, k.relation, k.phone, k.may_be_told, n === main]);
+      if (i.service_ids) {
+        const ids = [...new Set(i.service_ids)];
+        if ((await q.query("SELECT id FROM services WHERE id = ANY($1::int[])", [ids])).rows.length !== ids.length) throw new HttpError(400, "One of the services does not exist");
+        await q.query("DELETE FROM client_services WHERE client_id = $1", [c]);
+        if (ids.length) await q.query("INSERT INTO client_services (client_id, service_id) SELECT $1, x FROM unnest($2::int[]) x", [c, ids]);
       }
+      if (i.contacts) await saveContacts(q, c, i.contacts);
       return r.rows[0].name;
     });
     await files.syncClient(c);

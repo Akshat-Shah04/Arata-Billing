@@ -48,10 +48,6 @@ export default function Tally() {
   return (
     <>
       <PageHeader title="Export to Tally" subtitle="Bills, receipts and payroll as XML files that TallyPrime imports directly.">
-        <Link to="/reports" className="btn">
-          <Icon name="chevronLeft" />
-          Reports
-        </Link>
         <button onClick={() => setOpen(true)}>
           <Icon name="settings" />
           Ledger names

@@ -62,8 +62,10 @@ used from scripts.
 | `PUT /api/clients/:id` | Replace the editable fields. |
 | `DELETE /api/clients/:id` | **Soft** delete (204). Bills are kept. |
 | `POST /api/clients/:id/restore` | Undo a delete. |
+| `PUT /api/clients/titles` | `{ items: [{ id, title, kind }] }`: Mr., Mrs., Ms., Dr. and the kind of firm for many clients at once. |
+| `GET /api/clients/export.xlsx` | All clients in Excel (admin), with the headings the import reads. |
 
-Client fields and limits: `name` (required, 150), `phone` (20), `email` (150, must look like an address), `address` (300),
+Client fields and limits: `name` (required, 150), `title` (`Mr.`, `Mrs.`, `Ms.` or `Dr.`, for a person), `kind` (`person`, `proprietorship`, `partnership`, `llp`, `company`, `huf`, `trust` or `firm`), `contacts` (owners and people to speak to: `{ name, title, relation, phone, may_be_told, is_main }`), `phone` (20), `email` (150, must look like an address), `address` (300),
 `city` (100), `pan` (10, upper-cased), `gstin` (15, upper-cased), `referred_by` (150). Empty text is stored as `null`.
 Responses also include `folder_name` (see [client folders](architecture.md#client-folders)), `is_deleted`, `created_at`, `updated_at`.
 
@@ -73,9 +75,11 @@ Responses also include `folder_name` (see [client folders](architecture.md#clien
 |---|---|
 | `GET /api/services?include_inactive=` | Active services unless `include_inactive=true`. |
 | `POST /api/services` | Create (201). |
-| `PUT /api/services/:id` | Replace. Existing bills are not changed. |
+| `PUT /api/services/:id` | Replace. Existing bills are not changed. `change_repeats: true` also gives repeat bills the new fee. |
 
-Fields: `name` (required, 150), `description` (500), `price_paise` (integer, 0 to 100,000,000,000), `is_active` (default `true`).
+Two services can't have the same name (`409`). Each answer has `was` (earlier fees with the day they ended), `docs` (the papers the work needs) and `repeats_other_fee` (repeat bills that still have another fee).
+
+Fields: `name` (required, 150), `description` (500), `price_paise` (integer, 0 to 100,000,000,000), `is_active` (default `true`), `docs` (ids from `GET /api/doc-types`).
 
 ## Bills
 
@@ -141,7 +145,7 @@ Body for create and replace:
 
 Settings fields and limits: `org_name` (150), `org_address` (300), `org_gstin` (15, upper-cased), `bank_account_holder` (150),
 `bank_name` (150), `bank_account_number` (30), `bank_ifsc` (15, upper-cased), `bank_branch` (150), `upi_id` (100),
-`payment_instructions` (500), `gst_enabled` (boolean, required), `gst_rate_percent` (0 to 100, required).
+`payment_instructions` (500), `sac_code` (4, 6 or 8 digits), `gst_enabled` (boolean, required; refused without `org_gstin`), `gst_rate_percent` (0 to 100, required).
 
 The logo's real type is read from the file's first bytes, not the `Content-Type` header. SVG is refused because it can contain scripts.
 
@@ -207,6 +211,7 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 |---|---|
 | `GET /api/bills/summary` | Billed, received, to collect and overdue. `?fy=&group_id=` |
 | `GET /api/bills/:id/history` | Every change to the bill. |
+| `POST /api/bills/:id/client-details` | Puts the client's present name, address, PAN and GSTIN on the bill. Until then a bill keeps those it was made with (`client_changed` says when they differ). |
 | `POST /api/bills/:id/cancel` | *Admin.* `{ reason }`. Only a bill with nothing recorded against it. |
 | `GET /api/bills/:id/pdf` | The bill as a PDF. |
 
@@ -235,7 +240,7 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 
 | Method and path | Description |
 |---|---|
-| `GET /api/reminders` | Who owes money, and how many days overdue. Also feeds the pending dues alert on the main page. |
+| `GET /api/reminders` | Who owes money, and how many days overdue. Also feeds the count in the menu. |
 | `POST /api/reminders/draft` | The message for some of a client's bills. |
 | `POST /api/reminders/email` | Send it by email. |
 | `POST /api/reminders/whatsapp` | Note that it was opened in WhatsApp. |
@@ -325,16 +330,19 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | Method and path | Description |
 |---|---|
 | `GET /api/clients/import/sheet.xlsx` | The empty Excel sheet to fill. |
-| `PUT /api/clients/import` | The filled `.xlsx` as the request body. Answers what each row will do; `?save=true` saves it, all rows or none. |
+| `PUT /api/clients/import` | Any client list as `.xlsx` or `.csv`, as the request body. It finds the columns by their headings and by what is in them, and answers what each row will do. `?map=` corrects the columns, `?yes=` lists the doubtful rows that are right, `?save=true` saves. Aadhaar, passwords and bank details are never read. |
 | `GET /api/work` | Work in hand. `?show=open`, `to_bill`, `done` or `all`, `&client_id=`, `&q=`, `&status=` |
 | `GET /api/work/alerts` | Late, due within 7 days, done but not billed, DSCs expiring within 30 days. |
 | `GET /api/work/kinds` | Kinds of work used before, with the documents each needed. |
 | `POST /api/work` | `{ client_ids, title, fy_start?, due_on?, notes?, no_bill?, docs }` (201): one for each client. |
 | `PUT /api/work/:id` | Change it. |
-| `PUT /api/work/:id/status` | `{ status }`: `todo`, `client` (waiting for client), `doing`, `dept` (waiting for department) or `done` |
+| `PUT /api/work/:id/status` | `{ status }`: `todo`, `client` (waiting for client), `doing`, `dept` (waiting for tax department) or `done` |
 | `PUT /api/work/:id/progress` | Any of `{ status, next_step, next_on, ack_no, note }`. What is left out stays as it is. |
+| `GET /api/work/:id` | One piece of work with its service, papers and every step. |
 | `GET /api/work/:id/log` | Every step on this work: when, who, what. |
 | `PUT /api/work/:id/docs/:doc` | `{ received }`. A shared document is ticked for the client, so on all their work. |
+| `POST /api/work/:id/docs` | `{ name, always? }`: one more paper for this work; `always` also adds it to the service. |
+| `DELETE /api/work/:id/docs/:doc` | Take a paper off this work. |
 | `DELETE /api/work/:id` | Remove it (204). |
 | `GET /api/work/:id/ask` | The message asking for the documents still to come. |
 | `POST /api/work/:id/ask` | `{ channel: "email" or "whatsapp", message, to? }` |
@@ -369,13 +377,14 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 |---|---|
 | `GET /api/payroll/employees` | Employees with salaries and advances. |
 | `POST /api/payroll/employees` | Add one (201). |
-| `PUT /api/payroll/employees/:id` | Change details. |
+| `PUT /api/payroll/employees/:id` | Change details. `week_off` is their own weekly off (`null`: the office's) from `week_off_from`; earlier days keep theirs. `parent_name` and `uan` are for the wage slip. |
 | `POST /api/payroll/employees/:id/salary` | A new salary from a month. |
 | `POST /api/payroll/advances` | Give an advance (201). |
 | `POST /api/payroll/advances/:id/void` | Remove one not yet recovered. |
 | `GET /api/payroll/attendance` | `?month=2026-06` |
 | `GET /api/payroll/attendance.xlsx` | The month's register in Excel. `?month=` |
 | `PUT /api/payroll/attendance` | `{ employee_id, day, status }`: `"P"` present, `"A"` absent, `"H"` half day, `"L"` paid leave, `null` no mark. |
+| `PUT /api/payroll/attendance/range` | `{ employee_ids, from, to, status }`: several days at once. Weekly offs and holidays in between are left alone. |
 | `POST /api/payroll/attendance/fill` | `{ from, to }`: everyone without a mark is present on the working days. |
 | `GET /api/payroll/attendance/rules` | Weekly offs, holidays, connected computers, who has a PIN. |
 | `PUT /api/payroll/attendance/rules` | `{ week_off: [0], self_on }` (0 is Sunday) |
@@ -422,11 +431,25 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 Adding or changing a client answers `409` when another client has the same PAN or GSTIN, or the same name and mobile, or when the PAN inside the
 GSTIN differs from the PAN. Send `same_ok: true` when that was looked at and is right.
 
+## People who come in (v1.1.1)
+
+| Method and path | Description |
+|---|---|
+| `GET /api/visits` | Who came today: waiting, kept for later and done, with the hours. |
+| `POST /api/visits` | `{ client_id, want: "give", "ask", "pay", "sign", "talk" or "new", plan: "now" or "later", task_id?, kept?, note? }` (201) |
+| `GET /api/visits/hours` | The hours kept every day for longer work, and how many days ahead Check looks. |
+| `PUT /api/visits/hours` | `{ from, till, check_days }` (admin) |
+| `PUT /api/visits/:id` | Change it. |
+| `POST /api/visits/:id/done` | The client has gone. |
+| `POST /api/visits/:id/reopen` | Undo that. |
+| `GET /api/visits/:id/message` | The words that tell the client when to come or what was left here. |
+
 ## Office (v1.1)
 
 | Method and path | Description |
 |---|---|
 | `GET /api/office/today` | All open work and open notes, and how much has not been touched for a week. |
+| `GET /api/office/check` | Clients whose dates are coming near, for Check on Status. |
 | `GET /api/office/clients` | Every client by name, for choosing several at once. |
 | `GET /api/office/notes` | Notes to staff. `?show=done` for finished ones. |
 | `POST /api/office/notes` | `{ text, client_id?, due_on? }`. For the whole office. |

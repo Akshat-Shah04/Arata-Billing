@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, downloadFile } from "../api";
-import Icon from "../components/Icon";
+import Icon, { type IconName } from "../components/Icon";
+import { Avatar } from "../components/Rows";
 import Message from "../components/Message";
 import Sheet from "../components/Sheet";
 import { useLoad } from "../hooks";
@@ -15,12 +16,15 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 const weekday = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long" });
 const away = (n: number) => (n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 0 ? `${-n} ${n === -1 ? "day" : "days"} ago` : `in ${n} days`);
 
+const MARKS: [RegExp, IconName][] = [[/audit/i, "shield"], [/advance tax/i, "rupee"], [/challan|payment|deposit|pmt/i, "payment"], [/26q|24q|27q|26qb|tds|tcs/i, "percent"], [/gstr-?9|annual/i, "book"], [/gstr-?3b|cmp/i, "sheet"], [/gst/i, "bills"], [/itr|return of income|income.?tax/i, "filed"], [/dir|mgt|aoc|roc|llp|compan|form 8|form 11/i, "firm"], [/pf|esi|provident|professional tax|payroll/i, "payroll"]];
+export const dateIcon = (name: string): IconName => MARKS.find(([re]) => re.test(name))?.[1] ?? "cal";
+
 /** One line of what comes next, for the top of the morning list. */
 export function NextDates() {
   const { data } = useLoad(() => api<Calendar>("/office/deadlines?days=15"), "next-dates");
   const items = (data?.items ?? []).filter((x) => x.due_on >= data!.today);
   if (!items.length) return null;
-  return <div className="next-dates"><strong>Coming due dates: </strong>{items.map((x, i) => <span key={`${x.deadline_id}${x.period}`}>{i > 0 && " · "}<span className="nowrap">{formatDate(x.due_on)}</span> {x.name}{x.open.length > 0 && <strong> ({x.open.length} open)</strong>}</span>)} <Link className="no-print" to="/office?tab=deadlines">All dates</Link></div>;
+  return <div className="card next-dates"><strong>Coming due dates: </strong>{items.map((x, i) => <span key={`${x.deadline_id}${x.period}`}>{i > 0 && " · "}<span className="nowrap">{formatDate(x.due_on)}</span> {x.name}{x.open.length > 0 && <strong> ({x.open.length} open)</strong>}</span>)} <Link className="no-print" to="/office?tab=dates">All dates</Link></div>;
 }
 
 /** GST, income tax, TDS and other legal dates, whose work is still open on each, and extensions. */
@@ -58,7 +62,7 @@ export default function Deadlines() {
             const n = days(data.today, x.due_on);
             return (
               <li key={`${x.deadline_id}${x.period}`} className={n < 0 && !x.open.length ? "past" : ""}>
-                <div className="date-box"><strong>{formatDate(x.due_on)}</strong><span className={x.open.length > 0 && n <= 3 ? "away" : "muted"}>{weekday(x.due_on)}, {away(n)}</span></div>
+                <Avatar icon={dateIcon(`${x.area} ${x.name}`)} /><div className="date-box"><strong>{formatDate(x.due_on)}</strong><span className={x.open.length > 0 && n <= 3 ? "away" : "muted"}>{weekday(x.due_on)}, {away(n)}</span></div>
                 <div className="grow"><strong>{x.name}</strong> <span className="badge neutral">{x.area}</span><div>{x.period_name}</div>
                   {x.who && <div className="muted small">{x.who}</div>}
                   {x.due_on !== x.usual_on && <div className="small"><span className="badge ok">Moved</span> from {formatDate(x.usual_on)}{x.note && `. ${x.note}`}</div>}

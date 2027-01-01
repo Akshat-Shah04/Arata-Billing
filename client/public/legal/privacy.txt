@@ -1,0 +1,71 @@
+YOUR CLIENTS' DATA
+{{APP}}
+
+What is kept
+   Clients: name, address, mobile, email, PAN, GSTIN, file number, owners and people to speak to, work, papers
+   received, notes, visits, bills, payments and reminders sent.
+
+   Employees and partners: name, parent's or spouse's name, mobile, email, PAN, UAN, date of birth, bank
+   account, salary, attendance, leave and tax deducted.
+
+   Who used the software: names, usernames and a log of what was changed.
+
+   Aadhaar numbers and clients' passwords are not asked for anywhere. Don't write them in notes. When a client
+   list is read in, columns with Aadhaar, passwords or bank details are left out.
+
+Where it is kept
+   On the main computer only, and in the backup places you choose. Other computers show it in their browser
+   while they are connected. There is no cloud account and no copy with the maker of the software.
+
+How it is protected
+   PAN, UAN, bank account numbers and the mail password are encrypted in the database. Login passwords are kept
+   in a form that can't be read back. Each computer has to be allowed once. Staff computers open the staff desk
+   only, never bills or salaries. Ten wrong passwords stop the login for a while. Every change is logged.
+
+   Whoever can use the main computer as a Windows administrator can reach the data, so lock that computer, keep
+   Windows up to date and switch on BitLocker where Windows has it. Put a password on the backups: a pen drive
+   gets lost easily. The client folders are ordinary files that anyone using the computer can open.
+
+What leaves the computer, and when
+   Emails, through your own mail account, when you send a bill, receipt, reminder or payslip, or have switched on
+   automatic reminders. WhatsApp messages, when you press the button and send them yourself.
+
+   Files you save or export, where you put them.
+
+   Once a day the software asks GitHub whether there is a newer version. Nothing about your firm is in that
+   question; GitHub sees only the internet address it came from, as any website does.
+
+   Nothing else. There is no tracking and no advertising.
+
+How long it is kept
+   Nothing is deleted by itself. A client, bill or payment that is removed is crossed out and kept, because tax
+   law wants records kept for years (under GST, 72 months from the due date of that year's annual return).
+
+   The 14 newest backups are kept in each place.
+
+What the law asks of your office
+   The Digital Personal Data Protection Act, 2023 and its Rules of 2025 apply to an office that keeps people's
+   data on a computer. Their main duties start in May 2027: telling people what you keep and why, keeping it safe,
+   correcting it when they ask, erasing what no law needs any more, naming someone who answers questions, and
+   reporting a leak to the Data Protection Board and to the people concerned. Until then the older rules on
+   sensitive personal data stay in force. Ask a lawyer how they apply to your office.
+
+If a computer or pen drive with this data is lost
+   1. Change the login password and the mail password.
+   2. On the main computer, open Office, Computers, and remove the lost computer.
+   3. Write down what was on it, whether the backup had a password, and when you noticed.
+   4. Ask a lawyer whether the people concerned and the authorities must be told, and how soon.
+
+
+A NOTICE YOU CAN GIVE TO CLIENTS
+(an example to change for your office; have it looked at once by a lawyer)
+
+   To do your work we keep your name, address, mobile, email, PAN, GSTIN, the papers you give us, and our bills
+   and your payments. We use them only for the work you ask us to do, for our accounts, and for what the law asks
+   of us. They are on a computer in our office. We give them only to the tax and other authorities for your work,
+   and to those the law names. We keep them as long as your work and the law need. You can ask what we have about
+   you, have it corrected, or ask us to erase what we no longer need. For this, speak to:
+   [name], [mobile], [email].
+
+
+Version {{VERSION}}

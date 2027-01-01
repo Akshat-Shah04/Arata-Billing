@@ -7,24 +7,42 @@ import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
 import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
-import { NoteList, NoteSheet, ProgressSheet, WorkBadges } from "../components/WorkParts";
+import { NoteList, NoteSheet, ProgressSheet } from "../components/WorkParts";
 import { useLoad } from "../hooks";
 import { formatDate } from "../money";
 import Computers from "./Computers";
 import Deadlines, { NextDates } from "./Deadlines";
-import { workName, type Note, type Task } from "../work";
+import CameSheet from "../components/CameSheet";
+import Glide from "../components/Glide";
+import { Figures, More, Row, Rows } from "../components/Rows";
+import TodayVisits from "../components/TodayVisits";
+import { named, phoneText } from "../people";
+import { useKept } from "../trail";
+import { STATUS_WORDS, STEP_TONE, dueText, workName, type Note, type Task, type Visits } from "../work";
 
-const TABS = [["today", "Today"], ["deadlines", "Deadlines"], ["checks", "Checks"], ["regular", "Regular work"], ["computers", "Computers"]] as const;
-/** Running the office: what is open today, legal dates, notes to staff, wrong and double data, and work that comes back. */
+const TABS = [["today", "Order for today"], ["notes", "Notes"], ["dates", "Dates of law"], ["checks", "To put right"], ["regular", "Regular work"], ["computers", "Computers"]] as const;
+/** Running the office: what is done first today, legal dates, notes to staff, wrong and double data, and work that comes back. */
 export default function Office() {
   const [params] = useSearchParams();
   const admin = useAuth().user?.role === "admin";
-  const tab = params.get("tab") ?? "today";
+  const asked = params.get("tab") ?? "today";
+  const tab = asked === "deadlines" ? "dates" : asked;
+  const [came, setCame] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [tick, setTick] = useState(0);
+  const saved = (m: string) => { setNotice(m); setCame(false); setAdding(false); setTick((n) => n + 1); };
   return (
     <>
-      <PageHeader title="Office" subtitle="What is open, what is due, and whether the data is right." />
-      <nav className="report-tabs no-print" aria-label="Office">{TABS.filter(([k]) => k !== "computers" || admin).map(([k, l]) => <Link key={k} to={k === "today" ? "/office" : `/office?tab=${k}`} className={tab === k ? "active" : ""} aria-current={tab === k ? "page" : undefined}>{l}</Link>)}</nav>
-      {tab === "deadlines" ? <Deadlines /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : tab === "computers" && admin ? <Computers /> : <Today />}
+      <PageHeader title="Office" subtitle={new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
+        <button onClick={() => setAdding(true)}>Note to staff</button>
+        <button className="primary" onClick={() => setCame(true)}>Someone came in</button>
+      </PageHeader>
+      <nav className="report-tabs no-print" aria-label="Office"><Glide chosen=".active" />{TABS.filter(([k]) => k !== "computers" || admin).map(([k, l]) => <Link key={k} to={k === "today" ? "/office" : `/office?tab=${k}`} replace className={tab === k ? "active" : ""} aria-current={tab === k ? "page" : undefined}>{l}</Link>)}</nav>
+      {notice && <Message kind="notice">{notice}</Message>}
+      {tab === "dates" ? <Deadlines /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : tab === "notes" ? <Notes key={tick} /> : tab === "computers" && admin ? <Computers /> : <Today key={tick} />}
+      <CameSheet open={came} onClose={() => setCame(false)} onDone={(m) => saved(m)} />
+      <NoteSheet open={adding} client={null} save={(body) => api("/office/notes", { method: "POST", body })} onClose={() => setAdding(false)} onDone={saved} />
     </>
   );
 }
@@ -32,74 +50,93 @@ export default function Office() {
 const useClients = () => useLoad(() => api<{ items: { id: number; name: string; group_name: string | null }[] }>("/office/clients"), "office-clients");
 
 // ---- Today
+/**
+ * What is done first. People who are waiting come first, then what is late or due, then what was promised for today; longer
+ * visits are kept for their own hours, so nobody is sent away and the day's work is not pushed aside.
+ */
 const VIEWS: [string, string, (t: Task, today: string) => boolean][] = [
   ["all", "All open work", () => true],
   ["late", "Late", (t) => t.late],
-  ["today", "Next step today", (t, today) => t.next_on !== null && t.next_on <= today],
   ["client", "Waiting for client", (t) => t.status === "client"],
-  ["dept", "Waiting for department", (t) => t.status === "dept"],
+  ["dept", "Waiting for tax department", (t) => t.status === "dept"],
   ["stale", "Not touched for a week", (t) => t.stale],
 ];
 function Today() {
   const { data, error, reload } = useLoad(() => api<{ today: string; items: Task[] }>("/office/today"), "today", true);
-  const [view, setView] = useState("all");
+  const visits = useLoad(() => api<Visits>("/visits"), "visits", true);
+  const [view, setView] = useKept("list", "all");
   const [work, setWork] = useState<Task | null>(null);
   const [notice, setNotice] = useState("");
+  const [problem, setProblem] = useState("");
   if (error) return <Message kind="error">{error}</Message>;
-  if (!data) return <p className="muted">Loading…</p>;
-  const [, label, fits] = VIEWS.find(([k]) => k === view)!;
-  const items = data.items.filter((t) => fits(t, data.today));
-  const title = view === "all" ? "Pending work" : label;
+  if (!data || !visits.data) return <p className="muted">Loading…</p>;
+  const v = visits.data, today = data.today;
+  const first = data.items.filter((t) => t.late || t.due_on === today);
+  const promised = data.items.filter((t) => !first.includes(t) && t.next_on !== null && t.next_on <= today);
+  const [, label, fits] = VIEWS.find(([k]) => k === view) ?? VIEWS[0];
+  const items = data.items.filter((t) => fits(t, today));
+  const workRow = (t: Task) => <Row key={t.id} name={t.client_name} a={named(t)} b={[workName(t), t.next_step].filter(Boolean).join(". Next: ")} c={t.due_on ? dueText(t.due_on, today) : ""} tone={t.late ? "danger" : STEP_TONE[t.status]} d={STATUS_WORDS[t.status]} to={`/work/${t.id}`} act={<button type="button" className="act" onClick={() => setWork(t)}>Update</button>} />;
   return (
     <>
       {notice && <Message kind="notice">{notice}</Message>}
-      <Notes />
-      <div className="tiles no-print">
-        {VIEWS.map(([k, l, f]) => {
-          const n = data.items.filter((t) => f(t, data.today)).length;
-          return <button key={k} className={`tile${(k === "late" || k === "stale") && n ? " alert" : ""}`} aria-pressed={view === k} onClick={() => setView(k)}><span className="tile-label">{l}</span><span className="tile-value">{n}</span></button>;
-        })}
-      </div>
-      <div className="card flush print-list">
-        <div className="filters no-print"><strong>{title}, {items.length}</strong><span className="spacer" style={{ flex: 1 }} /><button onClick={() => window.print()} disabled={!items.length}><Icon name="print" />Print the list</button></div>
-        <h2 className="print-only">{title}, {formatDate(data.today)}</h2>
-        <NextDates />
-        <div className="table-wrap"><table>
-          <thead><tr><th style={{ width: "36%" }}>Client and work</th><th>How it stands</th><th className="print-only" style={{ width: "30%" }}>Remarks</th><th className="no-print" /></tr></thead>
-          <tbody>
-            {items.map((t) => (
-              <tr key={t.id}>
-                <td><Link to={`/clients/${t.client_id}`}><strong style={{ fontWeight: 600 }}>{t.client_name}</strong></Link>{t.client_phone && <span className="muted small nowrap"> {t.client_phone}</span>}<div>{workName(t)}</div></td>
-                <td>{t.line}<div className="no-print" style={{ marginTop: "0.25rem" }}><WorkBadges t={t} /></div></td><td className="print-only" />
-                <td className="right no-print"><button className="link" onClick={() => setWork(t)}>Update</button></td>
-              </tr>
-            ))}
-            {!items.length && <tr><td colSpan={4} className="empty-cell">{view === "all" ? "No open work. Add it under Work, or set up Regular work." : "None."}</td></tr>}
-          </tbody>
-        </table></div>
+      {problem && <Message kind="error">{problem}</Message>}
+      <div className="no-print"><NextDates /></div>
+      <div className="cols">
+        <div>
+          <div className="no-print">
+            {(v.waiting.length > 0 || v.today_later.length > 0 || v.done.length > 0) && <TodayVisits v={{ ...v, coming: [] }} title="First, whoever is here" onChanged={visits.reload} onError={setProblem} />}
+            <Rows title="Late, or due today" side={`${first.length}`} cw="108px" dw="196px" empty={!first.length} none="Nothing is late, and nothing is due today.">{first.map(workRow)}</Rows>
+            <Rows title="Promised for today" side={`${promised.length}`} cw="108px" dw="196px" empty={!promised.length} none="No next step falls on today.">{promised.map(workRow)}</Rows>
+          </div>
+          <div className="card flush print-list">
+            <div className="filters no-print"><strong>{label}, {items.length}</strong><span className="spacer" /><select aria-label="Which work" value={view} onChange={(e) => setView(e.target.value)}>{VIEWS.map(([k, l, f]) => <option key={k} value={k}>{l} ({data.items.filter((t) => f(t, today)).length})</option>)}</select><button onClick={() => window.print()} disabled={!items.length}><Icon name="print" />Print the list</button></div>
+            <h2 className="print-only">{label}, {formatDate(today)}</h2>
+            <div className="table-wrap"><table>
+              <thead><tr><th style={{ width: "36%" }}>Client and work</th><th>How it stands</th><th className="print-only" style={{ width: "30%" }}>Remarks</th><th className="no-print" /></tr></thead>
+              <tbody>
+                {items.map((t) => (
+                  <tr key={t.id}>
+                    <td><Link to={`/clients/${t.client_id}`}><strong style={{ fontWeight: 600 }}>{named(t)}</strong></Link>{t.client_phone && <span className="muted small nowrap"> {phoneText(t.client_phone)}</span>}<div>{workName(t)}</div></td>
+                    <td>{t.line}{t.stale && <div className="tone-danger small no-print">Not touched for {t.days_quiet} days</div>}</td><td className="print-only" />
+                    <td className="right no-print"><button className="link" onClick={() => setWork(t)}>Update</button></td>
+                  </tr>
+                ))}
+                {!items.length && <tr><td colSpan={4} className="empty-cell">{view === "all" ? "No open work. Add it under Work, or set up regular work." : "None."}</td></tr>}
+              </tbody>
+            </table></div>
+          </div>
+        </div>
+        <div className="side no-print">
+          <Figures items={[{ k: "Waiting here", v: v.waiting.length }, { k: `Coming, ${v.hours_text}`, v: v.today_later.length }, { k: "Late", v: data.items.filter((t) => t.late).length, bad: data.items.some((t) => t.late), to: "/work?show=late" }]} />
+          <More items={[{ icon: "door", text: "Hours for people who come in", to: "/settings?open=visits" }, { icon: "note", text: "Notes to staff", to: "/office?tab=notes" }, { icon: "cal", text: "Dates of law", to: "/office?tab=dates" }, { icon: "again", text: "Regular work", to: "/office?tab=regular" }]} />
+        </div>
       </div>
       <ProgressSheet task={work} save={(id, body) => api(`/work/${id}/progress`, { method: "PUT", body })} onClose={() => setWork(null)} onDone={(m) => { setWork(null); setNotice(m); reload(); }} />
     </>
   );
 }
 
-// ---- Notes, at the top of Today
+// ---- Notes
 function Notes() {
   const [show, setShow] = useState<"open" | "done">("open");
   const { data, error, reload } = useLoad(() => api<{ items: Note[] }>(`/office/notes${show === "done" ? "?show=done" : ""}`), `notes|${show}`, true);
-  const [adding, setAdding] = useState(false);
+  const [closing, setClosing] = useState<Note | null>(null);
+  const [answer, setAnswer] = useState("");
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");
+  const close = (n: Note, words: string) => api(`/office/notes/${n.id}/done`, { method: "POST", body: { answer: words || null } }).then(() => { setClosing(null); setNotice("Note done."); reload(); }).catch((e: Error) => setProblem(e.message));
   return (
     <>
       {(error || problem) && <Message kind="error">{error || problem}</Message>}
       {notice && <Message kind="notice">{notice}</Message>}
-      <div className="card no-print">
-        <div className="row between" style={{ marginBottom: "0.5rem" }}><h2 style={{ margin: 0 }}>Notes</h2><span style={{ flex: 1 }} /><Segmented label="Show" value={show} onChange={setShow} options={[{ value: "open", label: "To do" }, { value: "done", label: "Done" }]} /><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" />Note to staff</button></div>
-        {data && <NoteList notes={data.items} showClient onDone={(n) => api(`/office/notes/${n.id}/done`, { method: "POST", body: {} }).then(() => { setNotice("Note done."); reload(); }).catch((e: Error) => setProblem(e.message))} />}
-        {data && !data.items.length && <p className="muted" style={{ margin: "0.8rem 0 0" }}>{show === "open" ? "No open notes. To write one about a client, find the client under Status." : "Nothing done yet."}</p>}
-      </div>
-      <NoteSheet open={adding} client={null} save={(body) => api("/office/notes", { method: "POST", body })} onClose={() => setAdding(false)} onDone={(m) => { setAdding(false); setNotice(m); reload(); }} />
+      <section className="card">
+        <div className="side-head"><h2>Notes to staff</h2><Segmented label="Show" value={show} onChange={setShow} options={[{ value: "open", label: "To do" }, { value: "done", label: "Done" }]} /></div>
+        {data && <NoteList notes={data.items} showClient onDone={(n) => { setAnswer(""); setClosing(n); }} />}
+        {data && !data.items.length && <p className="muted" style={{ margin: "0.6rem 0 0" }}>{show === "open" ? "No open notes." : "Nothing done yet."}</p>}
+      </section>
+      <Sheet open={closing !== null} title="Note done" subtitle={closing?.text} onClose={() => setClosing(null)} onSubmit={() => closing && void close(closing, answer.trim())} submitLabel="Done">
+        <div className="field"><label htmlFor="n-ans">What came of it? (optional)</label><input id="n-ans" autoFocus maxLength={500} placeholder="e.g. Sales register received" value={answer} onChange={(e) => setAnswer(e.target.value)} /></div>
+      </Sheet>
     </>
   );
 }
@@ -151,7 +188,7 @@ function RegularWork() {
           ))}{data && !data.items.length && <tr><td colSpan={4} className="empty-cell">None yet. Start with the return most of your clients have every month.</td></tr>}</tbody>
         </table></div>
       </div>
-      <p className="section-foot">Choose a legal deadline and the dates follow it, also when it is extended under Deadlines. For anything else, type the day yourself.</p>
+      <p className="section-foot">Choose a legal deadline and the dates follow it, also when it is extended under Dates of law. For anything else, type the day yourself.</p>
       <RegularSheet r={editing} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); setNotice(m); reload(); }} />
     </>
   );
@@ -203,7 +240,7 @@ export function RegularSheet({ r, preset, onClose, onDone }: { r: Regular | "new
       <div className="section-label" style={{ paddingLeft: 0, marginTop: "1rem" }}>Clients, {chosen.length} chosen</div>
       <div className="row" style={{ marginBottom: "0.4rem" }}><input aria-label="Find a client" placeholder="Find a client or family" style={{ maxWidth: "18rem" }} value={text} onChange={(e) => setText(e.target.value)} /><button type="button" className="link" onClick={() => setChosen([...new Set([...chosen, ...shown.map((c) => c.id)])])}>Choose all shown</button><button type="button" className="link" onClick={() => setChosen([])}>None</button></div>
       <div className="checks scroll">{shown.map((c) => <label key={c.id} className="check"><input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => setChosen(flip(chosen, c.id, e.target.checked))} /> {c.name}</label>)}</div>
-      <div className="section-label" style={{ paddingLeft: 0, marginTop: "1rem" }}>Documents needed each time</div>
+      <div className="section-label" style={{ paddingLeft: 0, marginTop: "1rem" }}>Papers needed each time</div>
       <div className="checks">{docs.data?.items.filter((d) => d.is_active || need.includes(d.id)).map((d) => <label key={d.id} className="check"><input type="checkbox" checked={need.includes(d.id)} onChange={(e) => setNeed(flip(need, d.id, e.target.checked))} /> {d.name}</label>)}</div>
       <label className="check" style={{ marginTop: "0.8rem" }}><input type="checkbox" checked={f.no_bill} onChange={(e) => setF({ ...f, no_bill: e.target.checked })} /> No separate bill (covered by another fee)</label>
       {old && <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Keep adding this work</label>}

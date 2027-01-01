@@ -8,7 +8,12 @@ import PageHeader from "../components/PageHeader";
 import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
 import { useLoad } from "../hooks";
-import { formatDate, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPaise, todayISO } from "../money";
+import Glide from "../components/Glide";
+import { Bars, Lines } from "../components/Graphs";
+import type { IconName } from "../components/Icon";
+import Pager, { usePageSize, usePaged } from "../components/Pager";
+import { Figures, More, Row, Rows } from "../components/Rows";
+import { rupees, dayText, formatDate, formatRupees, fyLabel, fyStartOf, paiseToInput, rupeesToPaise, todayISO } from "../money";
 import type { BillSummary, Page } from "../types";
 import { METHODS } from "./payrollParts";
 
@@ -16,6 +21,7 @@ import { METHODS } from "./payrollParts";
 function Tabs() {
   return (
     <nav className="report-tabs" aria-label="Accounts">
+      <Glide chosen=".active" />
       <NavLink to="/accounts/bank">Bank statement</NavLink>
       <NavLink to="/accounts/expenses">Expenses</NavLink>
       <NavLink to="/accounts/profit">Profit summary</NavLink>
@@ -217,11 +223,18 @@ function ExpenseSheet({ line, onClose, onDone, open = line !== null }: { line: L
   );
 }
 
+const KINDS: [RegExp, IconName][] = [[/rent/i, "home"], [/electric|power|light/i, "bolt"], [/internet|phone|mobile|broadband/i, "wifi"], [/station|print|paper/i, "pencil"], [/travel|petrol|fuel|convey|car/i, "car"], [/salar|staff|wage/i, "payroll"], [/software|computer|subscription/i, "laptop"], [/bank|charge|interest/i, "accounts"], [/tax|fee/i, "rupee"], [/insur/i, "shield"], [/repair|maint/i, "dials"], [/tea|food|meal|office/i, "gift"], [/courier|post/i, "mail"]];
+const expenseIcon = (c: string): IconName => KINDS.find(([re]) => re.test(c))?.[1] ?? "tag";
+
 export function Expenses() {
   const [fy, setFy] = useState(fyStartOf(todayISO())!);
   const list = useLoad(() => api<ExpenseList>(`/expenses?fy=${fy}`), String(fy));
   const [open, setOpen] = useState(false);
   const [voiding, setVoiding] = useState<Expense | null>(null);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = usePageSize();
+  const items = list.data?.items ?? [];
+  const shown = usePaged(items, page, size);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -234,26 +247,21 @@ export function Expenses() {
       <Tabs />
       {list.error && <Message kind="error">{list.error}</Message>}
       {notice && <Message kind="notice">{notice}</Message>}
-      <div className="card flush"><div className="table-wrap"><table>
-        <thead><tr><th>Date</th><th>For</th><th>Paid to</th><th>How</th><th className="num">Amount</th><th /></tr></thead>
-        <tbody>
-          {list.data?.items.map((e) => (
-            <tr key={e.id} className={e.voided_at ? "dim" : ""}>
-              <td className="nowrap">{formatDate(e.spent_on)}</td>
-              <td>{e.category}{e.notes && <div className="muted tiny">{e.notes}</div>}{e.voided_at && <div className="muted tiny">Voided: {e.void_reason}</div>}</td>
-              <td>{e.paid_to}</td>
-              <td>{METHODS.find(([v]) => v === e.method)?.[1] ?? e.method}{e.reference && <div className="muted tiny" style={{ maxWidth: "14rem", overflowWrap: "anywhere" }}>{e.reference}</div>}</td>
-              <td className="num">{formatRupees(e.amount_paise)}</td>
-              <td className="right">{!e.voided_at && <button className="link danger" onClick={() => { setReason(""); setError(""); setVoiding(e); }}>Void…</button>}</td>
-            </tr>
-          ))}
-          {!!list.data?.items.length && <tr><td colSpan={4}><strong>Total, FY {fyLabel(fy)}</strong></td><td className="num"><strong>{formatRupees(list.data.total_paise)}</strong></td><td /></tr>}
-          {list.data && !list.data.items.length && <tr><td colSpan={6} className="empty-cell">No expenses entered for FY {fyLabel(fy)}.</td></tr>}
-        </tbody>
-      </table></div></div>
+      <div className="cols">
+        <div>
+          <Rows title={`Expenses, FY ${fyLabel(fy)}`} side="Newest first" cw="128px" dw="160px" empty={!!list.data && !items.length} none="No expenses entered for this year." foot={<Pager page={page} limit={size} total={items.length} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} />}>
+            {shown.map((e) => <Row key={e.id} icon={expenseIcon(e.category)} a={e.voided_at ? <s className="muted">{e.category}</s> : e.category} b={[e.paid_to, e.notes, e.voided_at && `crossed out: ${e.void_reason}`].filter(Boolean).join(", ")} c={<>{rupees(e.amount_paise)}<small>{dayText(e.spent_on)}</small></>} tone="neutral" d={METHODS.find(([v]) => v === e.method)?.[1] ?? e.method} act={e.voided_at ? undefined : <button type="button" className="act" onClick={() => { setReason(""); setError(""); setVoiding(e); }}>Cross out</button>} />)}
+          </Rows>
+        </div>
+        <div className="side">
+          <Figures items={[{ k: "Spent this year", v: rupees(list.data?.total_paise ?? 0) }]} />
+          <Lines title="By kind" items={[...items.filter((e) => !e.voided_at).reduce((m, e) => m.set(e.category, (m.get(e.category) ?? 0) + e.amount_paise), new Map<string, number>())].map(([name, value]) => ({ name, value }))} text={rupees} colour={2} />
+          <More items={[{ icon: "rise", text: "Profit summary", to: "/accounts/profit" }, { icon: "accounts", text: "From the bank statement", to: "/accounts/bank" }]} />
+        </div>
+      </div>
       <ExpenseSheet line={null} open={open} onClose={() => setOpen(false)} onDone={() => { setOpen(false); setNotice("Expense entered."); list.reload(); }} />
-      <Sheet open={voiding !== null} tone="danger" title="Void this expense" subtitle={voiding ? `${voiding.category}, ${formatRupees(voiding.amount_paise)}. It stays on the list, crossed out.` : ""} onClose={() => setVoiding(null)} submitLabel="Void"
-        onSubmit={() => void api(`/expenses/${voiding!.id}/void`, { method: "POST", body: { reason } }).then(() => { setVoiding(null); setNotice("Voided."); list.reload(); }).catch((e: Error) => setError(e.message))}>
+      <Sheet open={voiding !== null} tone="danger" title="Cross out this expense" subtitle={voiding ? `${voiding.category}, ${formatRupees(voiding.amount_paise)}. It stays on the list, crossed out.` : ""} onClose={() => setVoiding(null)} submitLabel="Cross out"
+        onSubmit={() => void api(`/expenses/${voiding!.id}/void`, { method: "POST", body: { reason } }).then(() => { setVoiding(null); setNotice("Crossed out."); list.reload(); }).catch((e: Error) => setError(e.message))}>
         {error && <Message kind="error">{error}</Message>}
         <div className="field"><label htmlFor="xv">Reason</label><input id="xv" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
       </Sheet>
@@ -293,6 +301,8 @@ export function ProfitSummary() {
             <div className={`tile${p.totals.before_partners < 0 ? " alert" : ""}`}><div className="tile-label">Profit before partners</div><div className="tile-value">{formatRupees(p.totals.before_partners)}</div></div>
             {p.partners.length > 0 && <div className="tile"><div className="tile-label">After partners&apos; share</div><div className="tile-value">{formatRupees(p.totals.profit)}</div><div className="tile-sub">Remuneration and interest {formatRupees(p.totals.partners)}</div></div>}
           </div>
+          <Bars title="Fees and costs, month by month" names={p.months.map((m) => MON[Number(m.slice(5)) - 1])} series={[{ name: "Net fees", values: p.income_months }, { name: "Salaries and expenses", values: p.costs_months }]} text={rupees} none="Nothing in this year yet." />
+          <Lines title="Where the money went" side={`FY ${p.label}`} items={p.costs.map((c) => ({ name: c.name, value: c.total }))} text={rupees} colour={2} none="No costs entered yet." />
           <div className="card flush"><div className="table-wrap"><table className="table-report">
             <thead><tr><th>FY {p.label}, ₹</th>{p.months.map((m) => <th key={m} className="num">{MON[Number(m.slice(5)) - 1]}</th>)}<th className="num">Year</th></tr></thead>
             <tbody>

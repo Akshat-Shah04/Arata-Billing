@@ -3,6 +3,7 @@ import { api } from "../api";
 import ClientPicker, { type Picked } from "../components/ClientPicker";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
+import Pager, { usePageSize, usePaged } from "../components/Pager";
 import PageHeader from "../components/PageHeader";
 import Sheet from "../components/Sheet";
 import { useLoad } from "../hooks";
@@ -44,9 +45,12 @@ export default function Dsc() {
   };
   const set = (p: Partial<typeof form>) => setForm({ ...form, ...p });
   const items = list.data?.items ?? [];
+  const [page, setPage] = useState(1);
+  const [size, setSize] = usePageSize();
+  const shown = usePaged(items, page, size);
   return (
     <>
-      <PageHeader title="DSC register" subtitle={`Digital signature tokens: whose, until when, and who has them. The main page warns you ${warn} days before one expires.`}>
+      <PageHeader title="DSC register" subtitle={`Digital signature tokens: whose, until when, and who has them. Status warns you ${warn} days before one expires.`}>
         <button className="primary" onClick={() => open("new")}><Icon name="plus" />Add a DSC</button>
       </PageHeader>
       <WorkTabs />
@@ -55,9 +59,9 @@ export default function Dsc() {
       <div className="card flush"><div className="table-wrap"><table>
         <thead><tr><th>Holder</th><th>Expires</th><th>Who has it</th><th>Last moves</th><th /></tr></thead>
         <tbody>
-          {items.map((t) => (
+          {shown.map((t) => (
             <tr key={t.id} className={t.is_active ? "" : "dim"}>
-              <td><strong style={{ fontWeight: 600 }}>{t.holder}</strong><div className="muted tiny">{[t.client_name !== t.holder && t.client_name, t.label].filter(Boolean).join(" · ")}</div>{t.notes && <div className="muted tiny">{t.notes}</div>}</td>
+              <td><strong style={{ fontWeight: 600 }}>{t.holder}</strong><div className="muted tiny">{[t.client_name !== t.holder && t.client_name, t.label].filter(Boolean).join(", ")}</div>{t.notes && <div className="muted tiny">{t.notes}</div>}</td>
               <td className="nowrap">{formatDate(t.expires_on)}<div>{!t.is_active ? <span className="badge neutral">Not in use</span> : t.days_left < 0 ? <span className="badge danger">Expired</span> : t.days_left <= warn ? <span className="badge warn">{t.days_left === 0 ? "Today" : `${t.days_left} days left`}</span> : null}</div></td>
               <td>{t.held_by ?? "In the office"}{!t.held_by && t.kept_at && <div className="muted tiny">{t.kept_at}</div>}</td>
               <td className="tiny muted">{t.moves.slice(0, 2).map((m, i) => <div key={i}>{formatDate(m.on)}: {m.held_by ? `with ${m.held_by}` : "in the office"}{m.note ? `, ${m.note}` : ""}</div>)}</td>
@@ -70,7 +74,7 @@ export default function Dsc() {
           ))}
           {list.data && !items.length && <tr><td colSpan={5} className="empty-cell">No tokens in the register yet.</td></tr>}
         </tbody>
-      </table></div></div>
+      </table></div><Pager page={page} limit={size} total={items.length} onPage={setPage} onLimit={(n) => { setSize(n); setPage(1); }} /></div>
       <Sheet open={editing !== null} title={old ? `DSC of ${old.holder}` : "Add a DSC"} subtitle="Don't write the token's password here. This register never needs it." onClose={() => setEditing(null)} onSubmit={save} submitLabel="Save" busy={busy} submitDisabled={!form.holder.trim()}>
         {error && <Message kind="error">{error}</Message>}
         <div className="field"><label htmlFor="d-client">Client</label><ClientPicker id="d-client" value={client} onChange={(c) => { setClient(c); if (c && !form.holder) set({ holder: c.name }); }} /></div>

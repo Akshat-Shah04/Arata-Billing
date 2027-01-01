@@ -34,7 +34,7 @@ beforeAll(async () => {
   api = request(createApp(db, undefined, undefined, { send: async (m) => { sent.push(m); } }, { name: "Arata", singleAdmin: true, payroll: true, documentStyle: "letterhead" }));
   await db.query("INSERT INTO users (username, password_hash, full_name, role) VALUES ('admin', $1, 'Admin', 'admin')", [await bcrypt.hash("first-password", 4)]);
   token = (await api.post("/api/auth/login").send({ username: "admin", password: "first-password" })).body.token;
-  await ok("put", "/api/settings", { org_name: "Arata Associates LLP", gst_enabled: true, gst_rate_percent: 18 });
+  await ok("put", "/api/settings", { org_name: "Arata Associates LLP", gst_enabled: true, org_gstin: "24AAAFE1234F1Z6", gst_rate_percent: 18 });
 });
 afterAll(async () => { await db.close(); });
 

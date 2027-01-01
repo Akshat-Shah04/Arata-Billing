@@ -77,7 +77,7 @@ export async function agedDues(q: Queryable, today = todayISO()) {
   const items = (await dueClients(q, today)).map((c) => {
     const a = empty();
     for (const b of c.bills) a[!b.overdue ? "not_due" : b.days_overdue <= 30 ? "d30" : b.days_overdue <= 60 ? "d60" : b.days_overdue <= 90 ? "d90" : "older"] += b.balance_paise;
-    const row = { client_id: c.client_id, client_name: c.client_name, client_phone: c.client_phone, group_name: c.group_name, bills: c.bills.length, oldest_days: c.days_overdue, repeat: c.bills.some((b) => b.repeat_id !== null), ...a, total: c.balance_paise, advance: advances.get(c.client_id) ?? 0 };
+    const row = { client_id: c.client_id, client_name: c.client_name, client_title: c.client_title, client_phone: c.client_phone, group_name: c.group_name, bills: c.bills.length, oldest_days: c.days_overdue, repeat: c.bills.some((b) => b.repeat_id !== null), ...a, total: c.balance_paise, advance: advances.get(c.client_id) ?? 0 };
     for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += row[k];
     return row;
   });
@@ -228,7 +228,7 @@ export function moneyRoutes(db: Db, files: ClientFiles): Router {
   // ---- TDS deducted by clients
   const tdsRows = async (fy: number) => (await db.query<any>(
     `SELECT p.id, p.receipt_no, p.paid_on::text AS on, p.amount_paise, p.tds_seen_on::text AS seen_on, b.id AS bill_id, b.bill_no, b.bill_date::text AS bill_date, b.subtotal_paise AS fees_paise,
-            c.id AS client_id, c.name AS client_name, c.pan AS client_pan
+            c.id AS client_id, c.name AS client_name, (${FORMAL_SQL}) AS client_title, c.pan AS client_pan
      FROM payments p JOIN bills b ON b.id = p.bill_id JOIN clients c ON c.id = b.client_id
      WHERE p.method = 'tds' AND p.voided_at IS NULL AND p.paid_on BETWEEN $1::date AND $2::date ORDER BY lower(c.name), c.id, p.paid_on, p.id`, [`${fy}-04-01`, `${fy + 1}-03-31`])).rows;
   router.get("/tds", requireAdmin, async (req, res) => {

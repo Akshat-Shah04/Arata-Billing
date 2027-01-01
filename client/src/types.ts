@@ -1,3 +1,5 @@
+import type { Kind } from "./people";
+
 export interface User {
   id: number;
   username: string;
@@ -23,9 +25,21 @@ export interface Page<T> {
   limit: number;
 }
 
+export interface Contact { id: number; name: string; title: string | null; relation: string | null; phone: string | null; may_be_told: boolean; is_main: boolean }
+
 export interface Client {
   id: number;
   name: string;
+  /** Mr., Mrs., Ms. or Dr., for a person. */
+  title: string | null;
+  kind: Kind | null;
+  /** What is written before the name: "Mr.", "M/s." or nothing. */
+  formal_title: string | null;
+  /** "Mr. Nilesh Parikh, partner" */
+  main_contact: string | null;
+  no_pan: boolean;
+  /** Only when one client is read. */
+  contacts?: Contact[];
   phone: string | null;
   email: string | null;
   address: string | null;
@@ -47,6 +61,12 @@ export interface Service {
   description: string | null;
   price_paise: number;
   is_active: boolean;
+  /** Earlier fees, the newest first. */
+  was: { price_paise: number; until_on: string }[];
+  /** The papers new work of this kind starts with. */
+  docs: number[];
+  /** Running repeat bills that still carry another fee. */
+  repeats_other_fee: number;
 }
 
 export interface Settings {
@@ -75,6 +95,8 @@ export interface Settings {
   bank_branch: string;
   upi_id: string;
   payment_instructions: string;
+  /** Service code printed on a bill with GST. */
+  sac_code: string;
   gst_enabled: boolean;
   gst_rate_percent: number;
   /** Days from the bill date to the default due date. */
@@ -117,6 +139,7 @@ export interface BillSummary extends Settlement {
   total_paise: number;
   client_id: number;
   client_name: string;
+  client_title: string | null;
   client_phone: string | null;
   client_city: string | null;
   client_deleted: boolean;
@@ -260,6 +283,11 @@ export interface Bill extends Settlement {
   total_paise: number;
   client_id: number;
   client_name: string;
+  client_title: string | null;
+  /** The name the bill was made with. */
+  bill_to: string;
+  /** The client's details are different now from those on the bill. */
+  client_changed: boolean;
   client_phone: string | null;
   client_email: string | null;
   client_city: string | null;

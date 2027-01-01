@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { api, downloadFile, qs } from "../api";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
@@ -22,7 +21,6 @@ export default function Activity() {
   return (
     <>
       <PageHeader title="Activity log" subtitle="Every change, with who made it and when. Nobody can edit this list in the software.">
-        <Link className="btn" to="/settings">Back to Settings</Link>
         <button className="primary" onClick={() => downloadFile(`/activity.csv${qs({ q, ...range })}`, "activity.csv").catch((e: Error) => setError(e.message))}><Icon name="download" />Excel (CSV)</button>
       </PageHeader>
       {(r.error || error) && <Message kind="error">{r.error || error}</Message>}

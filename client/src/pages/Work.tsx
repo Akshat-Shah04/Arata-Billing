@@ -2,120 +2,138 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import ClientPicker, { type Picked } from "../components/ClientPicker";
+import Glide from "../components/Glide";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import Pager, { usePageSize, usePaged } from "../components/Pager";
+import { Figures, More, Row, Rows } from "../components/Rows";
 import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
 import { useDebounced, useLoad } from "../hooks";
-import { formatDate, fyLabel, fyStartOf, todayISO } from "../money";
-import type { Settings } from "../types";
-import { STATUS_WORDS as STATUS, workName, type Status, type Task } from "../work";
-import { ProgressSheet } from "../components/WorkParts";
-import { whatsappNumber } from "./BillView";
+import { dayText, fyLabel, fyStartOf, todayISO } from "../money";
+import { named } from "../people";
+import { useKept } from "../trail";
+import type { Client } from "../types";
+import { STATUS_WORDS as STATUS, STEP_TONE, dueText, workName, type Status, type Task } from "../work";
 
-interface DocType { id: number; name: string; shared: boolean; is_active: boolean; used: number }
+export interface DocType { id: number; name: string; shared: boolean; is_active: boolean; used: number }
 interface Kind { title: string; no_bill: boolean; docs: number[] }
 
 export function WorkTabs() {
   return (
     <nav className="report-tabs" aria-label="Work">
+      <Glide chosen=".active" />
       <NavLink to="/work" end>Work</NavLink>
       <NavLink to="/work/dsc">DSC register</NavLink>
     </nav>
   );
 }
 
+type Show = "open" | "late" | "to_bill" | "done";
 export default function Work() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const show = params.get("show") ?? "open";
+  const asked = params.get("show") ?? "open";
+  const show = (["open", "late", "to_bill", "done"].includes(asked) ? asked : "open") as Show;
   const clientId = params.get("client_id") ?? "";
   const status = params.get("status") ?? "";
-  const [text, setText] = useState("");
+  const [text, setText] = useKept("search", "");
+  const [view, setView] = useKept<"list" | "days">("view", "list");
+  const [page, setPage] = useKept("page", 1);
+  const [size, setSize] = usePageSize();
   const q = useDebounced(text);
-  const list = useLoad(() => api<{ items: Task[] }>(`/work${qs({ show, client_id: clientId, q, status })}`), `${show}|${clientId}|${q}|${status}`, true);
+  const list = useLoad(() => api<{ items: Task[] }>(`/work${qs({ show: show === "late" ? "open" : show, client_id: clientId, q, status })}`), `${show}|${clientId}|${q}|${status}`, true);
+  const open = useLoad(() => api<{ items: Task[] }>("/work"), "open", true);
+  const bill = useLoad(() => api<{ to_bill: number }>("/work/alerts"), "alerts", true);
   const docs = useLoad(() => api<{ items: DocType[] }>("/doc-types"), "docs");
   const [editing, setEditing] = useState<Task | "new" | null>(null);
-  const [moving, setMoving] = useState<{ t: Task; to?: Status } | null>(null);
-  const [asking, setAsking] = useState<Task | null>(null);
+  const [first, setFirst] = useState<Picked | null>(null);
   const [managing, setManaging] = useState(false);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const act = (p: Promise<unknown>) => { setError(""); p.then(list.reload).catch((e: Error) => setError(e.message)); };
-  const items = list.data?.items ?? [];
-  const go = (patch: Record<string, string>) => { const n = new URLSearchParams(params); for (const [k, v] of Object.entries(patch)) v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
+  const [error, setError] = useState("");
+  const today = todayISO();
+  const go = (patch: Record<string, string>) => { const n = new URLSearchParams(params); for (const [k, v] of Object.entries(patch)) v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); setPage(1); };
+  // "Add work" on a client's page comes here with the client chosen.
+  const addFor = params.get("add");
+  useEffect(() => { if (!addFor) return; api<Client>(`/clients/${addFor}`).then((c) => { setFirst({ id: c.id, name: c.name }); setEditing("new"); }).catch((e: Error) => setError(e.message)); go({ add: "" }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [addFor]);
+  const all = list.data?.items ?? [];
+  const items = show === "late" ? all.filter((t) => t.late) : all;
+  const shown = usePaged(items, page, size);
+  const mine = open.data?.items ?? [];
+  const n = { open: mine.length, late: mine.filter((t) => t.late).length, client: mine.filter((t) => t.status === "client").length, week: mine.filter((t) => t.due_on && t.due_on >= today && dueText(t.due_on, today) !== "" && Date.parse(t.due_on) - Date.parse(today) <= 7 * 86_400_000).length };
   return (
     <>
-      <PageHeader title="Work" subtitle="What is in hand for each client, which documents are still to come, and what is done but not billed.">
-        <button onClick={() => setManaging(true)}>Documents list</button>
-        <button className="primary" onClick={() => setEditing("new")}><Icon name="plus" />Add work</button>
+      <PageHeader title="Work" subtitle={open.data ? `${[n.late && `${n.late} late`, `${n.week} due this week`].filter(Boolean).join(", ")}.` : " "}>
+        <button className="primary" onClick={() => { setFirst(null); setEditing("new"); }}>Add work</button>
       </PageHeader>
       <WorkTabs />
       {(error || list.error) && <Message kind="error">{error || list.error}</Message>}
       {notice && <Message kind="notice">{notice}</Message>}
-      <div className="card flush">
-        <div className="filters">
-          <div className="search"><Icon name="search" /><input aria-label="Search work" placeholder="Search client or work" value={text} onChange={(e) => setText(e.target.value)} /></div>
-          <Segmented label="Show" value={show} onChange={(v: string) => go({ show: v === "open" ? "" : v })} options={[{ value: "open", label: "Open" }, { value: "to_bill", label: "Done, not billed" }, { value: "done", label: "Done" }, { value: "all", label: "All" }]} />
-          <select aria-label="Status" value={status} onChange={(e) => go({ status: e.target.value })}><option value="">Any status</option>{Object.entries(STATUS).filter(([v]) => v !== "done").map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          {clientId && <button className="link" onClick={() => go({ client_id: "" })}>Show all clients</button>}
+      <div className="cols">
+        <div>
+          <div className="search big"><Icon name="search" /><input type="search" aria-label="Search work" placeholder="Client or kind of work" value={text} onChange={(e) => { setText(e.target.value); setPage(1); }} /></div>
+          <div className="row" style={{ marginBottom: "1.1rem" }}>
+            <Segmented label="Show" value={show} onChange={(v) => go({ show: v === "open" ? "" : v, status: "" })} options={[{ value: "open", label: "Open" }, { value: "late", label: "Late" }, { value: "to_bill", label: "Done, not billed" }, { value: "done", label: "Finished" }]} />
+            {(show === "open" || show === "late") && <Segmented label="How it is shown" value={view} onChange={setView} options={[{ value: "list", label: "List" }, { value: "days", label: "Across the days" }]} />}
+          </div>
+          {(clientId || status) && <Message kind="info"><span>{[clientId && `Only ${all[0] ? named(all[0]) : "one client"}`, status && STATUS[status as Status]].filter(Boolean).join(", ")}. <button className="link" onClick={() => go({ client_id: "", status: "" })}>Show all</button></span></Message>}
+          {view === "days" && (show === "open" || show === "late") ? <Days items={items} today={today} /> : (
+            <Rows title={{ open: "Open work", late: "Late", to_bill: "Done, not billed", done: "Finished" }[show]} side={show === "done" ? "Newest first" : show === "to_bill" ? undefined : "By last date"} cw="112px" dw="204px"
+              empty={!!list.data && !items.length} none={{ open: "No open work. Press “Add work”.", late: "Nothing is late.", to_bill: "All finished work has been billed.", done: "Nothing is finished yet." }[show]}
+              foot={<Pager page={page} limit={size} total={items.length} onPage={setPage} onLimit={(x) => { setSize(x); setPage(1); }} />}>
+              {shown.map((t) => <Row key={t.id} name={t.client_name} a={named(t)} b={`${workName(t)}${t.docs_pending && t.status !== "done" ? `, ${t.docs_pending} ${t.docs_pending === 1 ? "paper" : "papers"} to come` : ""}`}
+                c={t.status === "done" ? (t.done_on ? dayText(t.done_on) : "") : t.due_on ? <>{dayText(t.due_on)}{t.late && <small className="tone-danger">{dueText(t.due_on, today)}</small>}</> : "No date"}
+                tone={t.late ? "danger" : STEP_TONE[t.status]} d={t.status === "done" ? (t.bill_no ? `Bill ${t.bill_no}` : t.no_bill ? "No bill needed" : "Not billed") : STATUS[t.status]} to={`/work/${t.id}`}
+                act={t.to_bill ? <button type="button" className="act" onClick={() => navigate(`/bills/new?task=${t.id}&client_id=${t.client_id}`)}>Make the bill</button> : undefined} />)}
+            </Rows>
+          )}
         </div>
-        <div className="table-wrap"><table>
-          <thead><tr><th>Client and work</th><th>Documents</th><th>Due</th><th>Status</th><th /></tr></thead>
-          <tbody>
-            {items.map((t) => (
-              <tr key={t.id}>
-                <td><Link to={`/clients/${t.client_id}`}><strong style={{ fontWeight: 600 }}>{t.client_name}</strong></Link><div>{t.title}{t.fy_start !== null && <span className="muted"> · FY {fyLabel(t.fy_start)}</span>}</div>{t.notes && <div className="muted tiny">{t.notes}</div>}</td>
-                <td style={{ minWidth: "14rem" }}>
-                  {t.docs.length === 0 ? <span className="muted small">None needed</span> : (
-                    <>
-                      <span className="small">{t.docs_pending ? `${t.docs_pending} of ${t.docs.length} to come` : "All received"}</span>
-                      <div className="doc-chips">
-                        {t.docs.map((d) => (
-                          <button key={d.id} className={`doc-chip${d.received_on ? " got" : ""}`} title={d.received_on ? `Received ${formatDate(d.received_on)}${d.shared ? ". Kept for all of this client's work" : ""}. Press to undo` : d.also_on ? `Received for ${d.also_on}. Press if the same one is enough here` : `Press when it is received${d.shared ? ". It will be ticked on all of this client's work" : ""}`}
-                            onClick={() => act(api(`/work/${t.id}/docs/${d.id}`, { method: "PUT", body: { received: !d.received_on } }))}>
-                            {d.name}{!d.received_on && d.also_on && " *"}
-                          </button>
-                        ))}
-                      </div>
-                      {t.docs.some((d) => !d.received_on && d.also_on) && <div className="muted tiny">* came for other work: {[...new Set(t.docs.filter((d) => !d.received_on && d.also_on).map((d) => d.also_on))].join(", ")}</div>}
-                      {t.docs_pending > 0 && t.status !== "done" && <button className="link tiny" style={{ paddingLeft: 0 }} onClick={() => setAsking(t)}>Ask the client{t.asked_on ? ` again (asked ${formatDate(t.asked_on)})` : ""}</button>}
-                    </>
-                  )}
-                </td>
-                <td className="nowrap">{t.due_on ? formatDate(t.due_on) : "–"}{t.late && <div><span className="badge danger">Late</span></div>}</td>
-                <td>
-                  <select style={{ minWidth: "8.2rem" }} aria-label={`Status of ${t.title} for ${t.client_name}`} value={t.status} onChange={(e) => setMoving({ t, to: e.target.value as Status })}>{Object.entries(STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-                  {t.done_on && <div className="muted tiny">{formatDate(t.done_on)}{t.ack_no && `, ack. ${t.ack_no}`}</div>}
-                  {(t.next_step || t.next_on) && <div className="small" style={{ marginTop: "0.25rem" }}>Next: {[t.next_step, t.next_on && formatDate(t.next_on)].filter(Boolean).join(", ")}</div>}
-                  {t.stale && <div><span className="badge danger">Not touched for {t.days_quiet} days</span></div>}
-                </td>
-                <td className="right nowrap">
-                  {t.bill_id ? <Link className="link-action" to={`/bills/${t.bill_id}`}>Bill {t.bill_no}</Link> : t.no_bill ? <span className="muted small">No bill </span> : <button className={t.to_bill ? "primary" : "link"} onClick={() => navigate(`/bills/new?task=${t.id}&client_id=${t.client_id}`)}>Make the bill</button>}
-                  <button className="link" onClick={() => setMoving({ t })}>Update</button>
-                  <button className="link" onClick={() => setEditing(t)}>Edit</button>
-                </td>
-              </tr>
-            ))}
-            {list.data && !items.length && <tr><td colSpan={5} className="empty-cell">{show === "to_bill" ? "All finished work has been billed." : "Nothing here. Press Add work."}</td></tr>}
-          </tbody>
-        </table></div>
+        <div className="side">
+          <Figures items={[{ k: "Open", v: n.open, onClick: () => go({ show: "", status: "" }) }, { k: "Late", v: n.late, bad: n.late > 0, onClick: () => go({ show: "late", status: "" }) }, { k: "Waiting for client", v: n.client, onClick: () => go({ show: "", status: "client" }) }, { k: "Done, not billed", v: bill.data?.to_bill ?? 0, onClick: () => go({ show: "to_bill", status: "" }) }]} />
+          <More items={[
+            { icon: "clients", text: "The same work for several clients", onClick: () => { setFirst(null); setEditing("new"); } },
+            { icon: "again", text: "Regular work", to: "/office?tab=regular" },
+            { icon: "cal", text: "Due dates of the year", to: "/office?tab=dates" },
+            { icon: "sheet", text: "List of papers", onClick: () => setManaging(true) },
+          ]} />
+        </div>
       </div>
-      <TaskSheet task={editing} docs={docs.data?.items ?? []} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); setNotice(m); list.reload(); }} onDocs={docs.reload} />
-      <ProgressSheet task={moving?.t ?? null} start={moving?.to} save={(id, body) => api(`/work/${id}/progress`, { method: "PUT", body })} onClose={() => setMoving(null)} onDone={(m) => { setMoving(null); setNotice(m); list.reload(); }} />
-      <AskSheet task={asking} onClose={() => setAsking(null)} onDone={(m) => { setAsking(null); setNotice(m); list.reload(); }} />
+      <TaskSheet task={editing} first={first} docs={docs.data?.items ?? []} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); setNotice(m); list.reload(); open.reload(); }} onDocs={docs.reload} />
       <DocsSheet open={managing} docs={docs.data?.items ?? []} onClose={() => { setManaging(false); list.reload(); }} onChanged={docs.reload} />
     </>
   );
 }
 
-function TaskSheet({ task, docs, onClose, onDone, onDocs }: { task: Task | "new" | null; docs: DocType[]; onClose: () => void; onDone: (m: string) => void; onDocs: () => void }) {
+/** Open work against the next four weeks: a bar for each, ending on its last date. */
+function Days({ items, today }: { items: Task[]; today: string }) {
+  const SPAN = 28;
+  const from = Date.parse(today);
+  const at = (iso: string) => Math.round((Date.parse(iso) - from) / 86_400_000);
+  const dated = items.filter((t) => t.due_on && at(t.due_on) <= SPAN).slice(0, 40);
+  const later = items.length - dated.length;
+  const marks = [0, 7, 14, 21, 28].map((d) => ({ d, name: d === 0 ? "Today" : dayText(new Date(from + d * 86_400_000).toISOString().slice(0, 10)) }));
+  return (
+    <section className="card">
+      <div className="side-head"><h2>Across the days</h2><span className="muted small">The next four weeks</span></div>
+      <div className="days-head" aria-hidden="true">{marks.map((m) => <span key={m.d} style={{ left: `${(m.d / SPAN) * 100}%` }}>{m.name}</span>)}</div>
+      <div className="days">
+        {marks.map((m) => <i key={m.d} style={{ left: `${(m.d / SPAN) * 100}%` }} />)}
+        {dated.map((t, i) => { const d = at(t.due_on!); return <Link key={t.id} to={`/work/${t.id}`} className={`day-bar tone-${t.late ? "danger" : STEP_TONE[t.status]}`} style={{ width: `max(${(Math.max(1, d) / SPAN) * 100}%, 18rem)`, animationDelay: `${Math.min(i, 12) * 30}ms` }}><span><b>{named(t)}</b>{workName(t)}, {STATUS[t.status].toLowerCase()}</span><em>{d < 0 ? dueText(t.due_on!, today) : dayText(t.due_on!)}</em></Link>; })}
+      </div>
+      {!dated.length && <p className="muted">Nothing is due in these four weeks.</p>}
+      {later > 0 && <p className="muted small" style={{ marginTop: 12 }}>{later} more {later === 1 ? "is" : "are"} due later or without a date.</p>}
+    </section>
+  );
+}
+
+export function TaskSheet({ task, first, docs, onClose, onDone, onDocs }: { task: Task | "new" | null; first?: Picked | null; docs: DocType[]; onClose: () => void; onDone: (m: string) => void; onDocs: () => void }) {
   const old = task !== null && task !== "new" ? task : null;
   const kinds = useLoad(() => (task === "new" ? api<{ items: Kind[] }>("/work/kinds") : Promise.resolve({ items: [] })), `kinds|${task === "new"}`);
   const [clients, setClients] = useState<Picked[]>([]);
   const [form, setForm] = useState({ title: "", fy: "", due: "", notes: "", no_bill: false });
   const [chosen, setChosen] = useState<number[]>([]);
+  const [touched, setTouched] = useState(false);
   const [extra, setExtra] = useState({ name: "", shared: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -123,15 +141,17 @@ function TaskSheet({ task, docs, onClose, onDone, onDocs }: { task: Task | "new"
   useEffect(() => {
     if (task === null) return;
     setError("");
-    setClients([]);
+    setClients(first ? [first] : []);
     setForm(old ? { title: old.title, fy: old.fy_start === null ? "" : String(old.fy_start), due: old.due_on ?? "", notes: old.notes ?? "", no_bill: old.no_bill } : { title: "", fy: String(now - 1), due: "", notes: "", no_bill: false });
     setChosen(old ? old.docs.map((d) => d.id) : []);
+    setTouched(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task]);
   function setTitle(title: string) {
     const k = kinds.data?.items.find((x) => x.title.toLowerCase() === title.trim().toLowerCase());
     setForm((f) => ({ ...f, title, ...(k ? { no_bill: k.no_bill } : {}) }));
-    if (k && !chosen.length) setChosen(k.docs);
+    // The papers follow the kind of work until somebody has changed them by hand.
+    if (k && !touched) setChosen(k.docs);
   }
   async function addDoc() {
     setError("");
@@ -155,7 +175,7 @@ function TaskSheet({ task, docs, onClose, onDone, onDocs }: { task: Task | "new"
   }
   const remove = async () => { if (old && window.confirm(`Remove “${old.title}” for ${old.client_name}?`)) try { await api(`/work/${old.id}`, { method: "DELETE" }); onDone("Removed."); } catch (e) { setError((e as Error).message); } };
   const shown = docs.filter((d) => d.is_active || chosen.includes(d.id));
-  const box = (d: DocType) => <label key={d.id} className="check"><input type="checkbox" checked={chosen.includes(d.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, d.id] : chosen.filter((x) => x !== d.id))} /> {d.name}</label>;
+  const box = (d: DocType) => <label key={d.id} className="check"><input type="checkbox" checked={chosen.includes(d.id)} onChange={(e) => { setTouched(true); setChosen(e.target.checked ? [...chosen, d.id] : chosen.filter((x) => x !== d.id)); }} /> {d.name}</label>;
   return (
     <Sheet open={task !== null} wide title={old ? `${workName(old)}, ${old.client_name}` : "Add work"} subtitle={old ? undefined : "For one client, or the same work for several at once."} onClose={onClose} onSubmit={submit} submitLabel="Save" busy={busy} submitDisabled={!form.title.trim()}>
       {error && <Message kind="error">{error}</Message>}
@@ -171,13 +191,13 @@ function TaskSheet({ task, docs, onClose, onDone, onDocs }: { task: Task | "new"
         <div className="field"><label htmlFor="w-fy">Financial year</label><select id="w-fy" value={form.fy} onChange={(e) => setForm({ ...form, fy: e.target.value })}><option value="">Not for a year</option>{[1, 0, -1, -2, -3, -4, -5, -6, -7].map((n) => <option key={n} value={now + n}>FY {fyLabel(now + n)}</option>)}</select></div>
         <div className="field"><label htmlFor="w-due">Due date</label><input id="w-due" type="date" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></div>
       </div>
-      <div className="section-label" style={{ marginTop: "1rem" }}>Documents needed</div>
+      <div className="section-label" style={{ marginTop: "1rem" }}>Papers needed</div>
       <div className="small muted">Once for the client, ticked on all their work</div>
       <div className="checks">{shown.filter((d) => d.shared).map(box)}</div>
       <div className="small muted" style={{ marginTop: "0.6rem" }}>Afresh for each piece of work</div>
       <div className="checks">{shown.filter((d) => !d.shared).map(box)}</div>
       <div className="row" style={{ marginTop: "0.6rem", flexWrap: "wrap", gap: "0.5rem" }}>
-        <input aria-label="Another document" placeholder="Another document" style={{ maxWidth: "15rem" }} maxLength={120} value={extra.name} onChange={(e) => setExtra({ ...extra, name: e.target.value })} />
+        <input aria-label="Another paper" placeholder="Another paper" style={{ maxWidth: "15rem" }} maxLength={120} value={extra.name} onChange={(e) => setExtra({ ...extra, name: e.target.value })} />
         <label className="check"><input type="checkbox" checked={extra.shared} onChange={(e) => setExtra({ ...extra, shared: e.target.checked })} /> same one for all work</label>
         <button type="button" disabled={!extra.name.trim()} onClick={addDoc}>Add to the list</button>
       </div>
@@ -188,49 +208,14 @@ function TaskSheet({ task, docs, onClose, onDone, onDocs }: { task: Task | "new"
   );
 }
 
-function AskSheet({ task, onClose, onDone }: { task: Task | null; onClose: () => void; onDone: (m: string) => void }) {
-  const [m, setM] = useState<{ message: string; phone: string | null; email: string | null; mail_ready: boolean } | null>(null);
-  const [to, setTo] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const org = useLoad(() => api<Settings>("/settings"), "org");
-  useEffect(() => {
-    setM(null);
-    setError("");
-    if (task) api<NonNullable<typeof m>>(`/work/${task.id}/ask`).then((r) => { setM(r); setTo(r.email ?? ""); }).catch((e: Error) => setError(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [task]);
-  const number = m ? whatsappNumber(m.phone, org.data?.default_country_code ?? "91") : null;
-  const post = (body: object) => api(`/work/${task!.id}/ask`, { method: "POST", body });
-  async function email() {
-    setBusy(true);
-    setError("");
-    try { await post({ channel: "email", to, message: m!.message }); onDone(`Email sent to ${to}.`); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
-  return (
-    <Sheet open={task !== null} title="Ask for documents" subtitle={task?.client_name} onClose={onClose} onSubmit={email} submitLabel="Send email" busy={busy} submitDisabled={!m || !m.mail_ready || !to.trim()}>
-      {error && <Message kind="error">{error}</Message>}
-      {m && (
-        <>
-          <div className="field"><label htmlFor="ask-text">Message</label><textarea id="ask-text" rows={12} maxLength={4000} value={m.message} onChange={(e) => setM({ ...m, message: e.target.value })} /></div>
-          <div className="field" style={{ marginTop: "0.7rem" }}><label htmlFor="ask-to">Email</label><input id="ask-to" type="email" value={to} onChange={(e) => setTo(e.target.value)} />{!m.mail_ready && <div className="hint">Email is not set up yet (Settings, Email).</div>}</div>
-          <div style={{ marginTop: "0.8rem" }}>
-            {number ? <a className="btn" href={`https://wa.me/${number}?text=${encodeURIComponent(m.message)}`} target="_blank" rel="noreferrer" onClick={() => void post({ channel: "whatsapp", message: m.message }).then(() => onDone("WhatsApp opened. Press send there."))}>Open in WhatsApp</a> : <span className="muted small">No mobile number saved for WhatsApp.</span>}
-          </div>
-        </>
-      )}
-    </Sheet>
-  );
-}
-
 function DocsSheet({ open, docs, onClose, onChanged }: { open: boolean; docs: DocType[]; onClose: () => void; onChanged: () => void }) {
   const [error, setError] = useState("");
   const save = (d: DocType, p: Partial<DocType>) => { const n = { ...d, ...p }; setError(""); api(`/doc-types/${d.id}`, { method: "PUT", body: { name: n.name, shared: n.shared, is_active: n.is_active } }).then(onChanged).catch((e: Error) => setError(e.message)); };
   return (
-    <Sheet open={open} wide title="Documents list" subtitle="Choose which documents are received once for the client, and which are needed afresh for each piece of work." onClose={onClose} onSubmit={onClose} submitLabel="Done">
+    <Sheet open={open} wide title="List of papers" subtitle="Choose which papers come once for the client, and which are needed afresh for each piece of work." onClose={onClose} onSubmit={onClose} submitLabel="Done">
       {error && <Message kind="error">{error}</Message>}
       <table>
-        <thead><tr><th>Document</th><th>Once received</th><th>Offer it for new work</th></tr></thead>
+        <thead><tr><th>Paper</th><th>Once received</th><th>Offer it for new work</th></tr></thead>
         <tbody>{docs.map((d) => (
           <tr key={d.id} className={d.is_active ? "" : "dim"}>
             <td><input aria-label="Document name" defaultValue={d.name} maxLength={120} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== d.name && save(d, { name: e.target.value })} /></td>
