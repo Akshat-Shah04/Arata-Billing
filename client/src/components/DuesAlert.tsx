@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { formatDate, formatRupees, todayISO } from "../money";
+import RepeatTag from "./RepeatTag";
 import Icon from "./Icon";
 import type { Shell } from "./Layout";
 
@@ -8,8 +9,8 @@ import type { Shell } from "./Layout";
 export interface Dues {
   today: string;
   clients: {
-    client_id: number; client_name: string; overdue_paise: number; days_overdue: number; last_reminder_on: string | null;
-    bills: { bill_no: string; due_date: string | null; overdue: boolean; days_overdue: number }[];
+    client_id: number; client_name: string; overdue_paise: number; days_overdue: number; advance_paise: number; last_reminder_on: string | null;
+    bills: { bill_no: string; due_date: string | null; overdue: boolean; days_overdue: number; repeat_id: number | null }[];
   }[];
 }
 
@@ -77,10 +78,11 @@ export default function DuesAlert() {
             <li key={c.client_id}>
               <div className="grow">
                 <Link to={`/bills?client_id=${c.client_id}&status=overdue`}>{c.client_name}</Link>
-                {isNew(c) && <span className="badge danger" style={{ marginLeft: 8 }}>New</span>}
+                {isNew(c) && <span className="badge danger" style={{ marginLeft: 8 }}>New</span>} <RepeatTag on={late.some((b) => !!b.repeat_id)} />
                 <div className="muted tiny">
                   {late.slice(0, 2).map((b) => `Bill ${b.bill_no}, due ${formatDate(b.due_date!)} (${b.days_overdue} ${b.days_overdue === 1 ? "day" : "days"} ago)`).join("; ")}
                   {late.length > 2 && `; and ${late.length - 2} more`}
+                  {c.advance_paise > 0 && ` · has ${formatRupees(c.advance_paise)} advance to use first`}
                   {c.last_reminder_on && ` · reminded ${c.last_reminder_on === dues.today ? "today" : `on ${formatDate(c.last_reminder_on)}`}`}
                 </div>
               </div>

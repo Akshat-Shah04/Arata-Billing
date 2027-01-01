@@ -169,3 +169,33 @@ PGlite (Postgres in WebAssembly) with no database to install, while production u
 **Consequences.**
 - Migrations live in `server/migrations/` and run in order at startup.
 - An ORM can be introduced later without changing how the app is structured.
+
+## 13. Staff press their name, without an account (v1.1)
+
+**Decision.** The Arata edition keeps its one administrator. Staff open a separate desk on a connected computer by pressing their name. A PIN is asked only from a person who has been given one.
+
+**Why.** Work is only true if the people doing it keep it up to date, and each change must carry a name. Accounts with passwords were not wanted. In an office
+of two to four people who sit together, a PIN for everyone, a desk that locks itself and a weekly check of finished work were more than it needs, and were taken out.
+
+**Consequences.**
+- The desk has its own pass, signed with its own secret. It opens no other function, and an administrator's login does not open the desk.
+- What the desk returns is listed field by field, so a new column can't show fees or a PAN by accident.
+- Wrong PINs are counted once for the desk and the attendance page together.
+
+## 14. The software points out double data and never joins it (v1.1)
+
+**Decision.** Checks list what looks double or wrong. Nothing is merged or corrected by itself.
+
+**Why.** A proprietor and the firm rightly share a PAN. A wrong merge of two clients' bills would be worse than the double entry.
+
+## 15. Billing is tied to the computer, not only to the password (v1.1)
+
+**Decision.** In the edition with one administrator, the server answers billing requests only from the main computer and from computers allowed for billing. A staff
+computer gets the staff desk, whatever address or password is typed.
+
+**Why.** Staff must not open billing. Hiding menus would not stop anyone who has seen the password being typed.
+
+**Consequences.**
+- The main computer is recognised by its connection, so the administrator can never lock himself out there.
+- Another computer is recognised by a key in its browser. Clearing the browser means connecting it again.
+- The key travels over plain HTTP like everything else, so the office network itself has to be trusted.

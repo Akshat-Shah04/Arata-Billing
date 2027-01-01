@@ -1,12 +1,15 @@
 import type { Db, Queryable } from "../db/index.js";
 import { loadLogo, loadSettings, type Settings } from "../routes/settings.js";
-import { BALANCE_SQL, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, getBill } from "./billData.js";
+import { BALANCE_SQL, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, UNUSED_ADVANCE_SQL, getBill } from "./billData.js";
+import { logActivity } from "./activity.js";
 import { esc } from "./documentHtml.js";
 import { renderBillPdf } from "./documentPdf.js";
 import { HttpError } from "./errors.js";
 import { money, paymentLines, prettyDate, safeFileName } from "./format.js";
 import { todayISO } from "./fy.js";
 import { addHistory } from "./history.js";
+import { signed } from "./signature.js";
+import { qrPng, upiLink } from "./upi.js";
 import { loadMailSettings, mailConfigured, type Mail, type Mailer } from "./mailer.js";
 
 /**
@@ -84,6 +87,8 @@ export interface DueBill {
   overdue: boolean;
   days_overdue: number;
   reminders_off: boolean;
+  /** Made by a repeat bill. */
+  repeat_id: number | null;
   /** Automatic emails already sent for this bill, before and after its due date. */
   auto_before: number;
   auto_overdue: number;
@@ -100,6 +105,8 @@ export interface DueClient {
   balance_paise: number;
   overdue_paise: number;
   days_overdue: number;
+  /** Received in advance and not used yet: use it on a bill before asking for more. */
+  advance_paise: number;
   last_reminder_on: string | null;
   last_reminder_channel: "email" | "whatsapp" | null;
   reminders_sent: number;
@@ -112,7 +119,7 @@ export const daysBetween = (from: string, to: string): number => Math.round((Dat
 export async function dueClients(q: Queryable, today: string = todayISO(), clientId: number | null = null): Promise<DueClient[]> {
   const { rows } = await q.query<any>(
     `SELECT b.id, b.bill_no, b.bill_date::text AS bill_date, b.due_date::text AS due_date, b.total_paise, ${BALANCE_SQL}::bigint AS balance_paise,
-            b.reminders_off, c.id AS client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email,
+            b.reminders_off, b.repeat_id, (${UNUSED_ADVANCE_SQL}) AS advance_paise, c.id AS client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email,
             c.reminders_off AS client_off, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name,
             (SELECT COUNT(*) FROM reminder_bills rb JOIN reminders r ON r.id = rb.reminder_id
               WHERE rb.bill_id = b.id AND r.automatic AND r.status = 'sent' AND NOT rb.overdue)::int AS auto_before,
@@ -143,7 +150,7 @@ export async function dueClients(q: Queryable, today: string = todayISO(), clien
       const l = last.get(r.client_id);
       c = {
         client_id: r.client_id, client_name: r.client_name, client_phone: r.client_phone, client_email: r.client_email, group_name: r.group_name,
-        reminders_off: r.client_off, bills: [], balance_paise: 0, overdue_paise: 0, days_overdue: 0,
+        reminders_off: r.client_off, bills: [], balance_paise: 0, overdue_paise: 0, days_overdue: 0, advance_paise: r.advance_paise,
         last_reminder_on: l?.sent_on ?? null, last_reminder_channel: l?.channel ?? null, reminders_sent: l?.n ?? 0,
       };
       clients.set(r.client_id, c);
@@ -152,7 +159,7 @@ export async function dueClients(q: Queryable, today: string = todayISO(), clien
     const overdue = days > 0;
     c.bills.push({
       id: r.id, bill_no: r.bill_no, bill_date: r.bill_date, due_date: r.due_date, total_paise: r.total_paise, balance_paise: r.balance_paise,
-      overdue, days_overdue: overdue ? days : 0, reminders_off: r.reminders_off, auto_before: r.auto_before, auto_overdue: r.auto_overdue,
+      overdue, days_overdue: overdue ? days : 0, reminders_off: r.reminders_off, repeat_id: r.repeat_id, auto_before: r.auto_before, auto_overdue: r.auto_overdue,
     });
     c.balance_paise += r.balance_paise;
     if (overdue) {
@@ -165,7 +172,7 @@ export async function dueClients(q: Queryable, today: string = todayISO(), clien
 
 /** The bills that would go in this client's automatic email today (empty = no email today). */
 export function automaticBills(c: DueClient, s: ReminderSettings, today: string): DueBill[] {
-  if (c.reminders_off || !c.client_email) return [];
+  if (c.reminders_off || !c.client_email || c.advance_paise > 0) return [];
   const since = c.last_reminder_on ? daysBetween(c.last_reminder_on, today) : Infinity;
   if (since < 1) return []; // already reminded today
   const bills = c.bills.filter((b) => !b.reminders_off);
@@ -178,6 +185,7 @@ export function automaticBills(c: DueClient, s: ReminderSettings, today: string)
 export function automaticStatus(c: DueClient, s: ReminderSettings, today: string): string {
   if (c.reminders_off) return "Reminders off";
   if (!c.client_email) return "No email address";
+  if (c.advance_paise > 0) return "Has an advance";
   if (automaticBills(c, s, today).length) return "Next run";
   const bills = c.bills.filter((b) => !b.reminders_off);
   if (!bills.length) return "Reminders off";
@@ -258,8 +266,11 @@ export async function emailReminder(db: Db, mailer: Mailer, o: { client: DueClie
   const attachments: NonNullable<Mail["attachments"]> = [];
   for (const b of o.bills.slice(0, MAX_PDFS)) {
     const bill = await getBill(db, b.id);
-    if (bill) attachments.push({ filename: `Bill ${safeFileName(b.bill_no)}.pdf`, content: await renderBillPdf(bill, org, logo), contentType: "application/pdf" });
+    if (bill) attachments.push({ filename: `Bill ${safeFileName(b.bill_no)}.pdf`, content: await renderBillPdf(bill, await signed(db, org, { kind: "bill", no: bill.bill_no, name: bill.client_name, on: bill.bill_date, paise: bill.total_paise }), logo), contentType: "application/pdf" });
   }
+  const due = o.bills.reduce((t, b) => t + b.balance_paise, 0);
+  const link = upiLink(org, due, o.bills.length === 1 ? `Bill ${o.bills[0].bill_no}` : `${o.bills.length} bills`);
+  if (link) attachments.push({ filename: `Scan to pay ${money(due).replace(/[^\d.,]/g, "")}.png`, content: await qrPng(link), contentType: "image/png" });
   const record = { client: o.client, bills: o.bills, channel: "email" as const, automatic: o.automatic, sentTo: o.to, message: o.message, userId: o.userId };
   try {
     await mailer.send({
@@ -319,6 +330,7 @@ export async function runAutomaticReminders(db: Db, mailer: Mailer, now: Date = 
     }
   }
   await setSetting(db, "reminder_last_run", JSON.stringify(run));
+  if (run.sent || run.failed) await logActivity(db, null, "Automatic reminders sent", `${run.sent} sent${run.failed ? `, ${run.failed} failed` : ""}`);
   return run;
 }
 

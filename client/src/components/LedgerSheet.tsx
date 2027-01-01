@@ -5,6 +5,7 @@ import { formatDate, formatRupees } from "../money";
 import DateRange, { presetRange, type Range } from "./DateRange";
 import Icon from "./Icon";
 import Message from "./Message";
+import RepeatTag from "./RepeatTag";
 import Sheet from "./Sheet";
 
 export interface LedgerTarget {
@@ -20,7 +21,7 @@ interface LedgerData {
   to: string;
   opening_paise: number;
   closing_paise: number;
-  entries: { date: string; type: string; number: string; client_name: string; details: string; particulars: string; ref: string; debit_paise: number; credit_paise: number; balance_paise: number }[];
+  entries: { date: string; type: string; number: string; client_name: string; details: string; particulars: string; ref: string; debit_paise: number; credit_paise: number; balance_paise: number; repeat?: boolean }[];
   pending: { bill_no: string; client_name: string; billed_paise: number; received_paise: number; pending_paise: number }[];
   totals: { billed_paise: number; received_paise: number; credited_paise: number; discount_paise: number };
 }
@@ -110,7 +111,7 @@ export default function LedgerSheet({ target, onClose }: { target: LedgerTarget 
                   <tr key={n}>
                     <td className="nowrap">{formatDate(e.date)}</td>
                     <td>
-                      {e.particulars}
+                      {e.particulars} <RepeatTag on={!!e.repeat} />
                       {e.type === "Bill" && e.details && <div className="muted tiny">{e.details}</div>}
                     </td>
                     <td className="nowrap">{e.ref}</td>

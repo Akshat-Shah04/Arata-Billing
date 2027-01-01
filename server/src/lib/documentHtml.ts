@@ -17,7 +17,7 @@ const CSS = `
 body{font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#1d2733;max-width:780px;margin:2rem auto;padding:0 1rem;position:relative}
 .m{color:#667085} .lh{text-align:center;border-bottom:2px solid #1d2733;padding-bottom:.75rem;margin-bottom:1rem}
 .lh h1{margin:0;font-size:1.6rem} .lh .tag-line{font-size:.75rem;font-weight:700;letter-spacing:.12em;color:#667085;text-transform:uppercase}
-.lh .addr{white-space:pre-line} .lh .contact{font-weight:700}
+.lh .addr{white-space:pre-line} .lh .contact{font-weight:700} .lh .regn{font-size:.85rem}
 .logo{max-height:70px;max-width:220px;display:block;margin:0 auto .5rem}
 .party{display:flex;justify-content:space-between;gap:1rem;margin-bottom:1.25rem;align-items:flex-start}
 .party .to{flex:1;min-width:0} .party .to strong{font-size:1.1rem}
@@ -71,7 +71,7 @@ ${logoUri ? `<img class="logo" src="${logoUri}" alt="${esc(org.org_name)}">` : `
   return `<div class="lh">${logoUri ? `<img class="logo" src="${logoUri}" alt="">` : ""}<h1>${esc(org.org_name || "Invoice")}</h1>
 ${org.org_tagline ? `<div class="tag-line">${esc(org.org_tagline)}</div>` : ""}
 ${org.org_address ? `<div class="addr">${esc(org.org_address)}</div>` : ""}
-${contact ? `<div class="contact">${contact}</div>` : ""}</div>`;
+${contact ? `<div class="contact">${contact}</div>` : ""}${org.org_registration ? `<div class="regn">${esc(org.org_registration)}</div>` : ""}</div>`;
 }
 
 function party(d: any, title: string, rows: [string, string][], tag = ""): string {
@@ -99,7 +99,7 @@ ${rows}
 }
 
 function totalsBlock(d: any, label: string): string {
-  const pob = d.reimbursement_paise ?? 0;
+  const pob = d.is_opening ? 0 : (d.reimbursement_paise ?? 0);
   return `<div class="t">${d.gst_rate_percent > 0 || pob > 0 ? `<div><span>Fees</span><span>${money(d.subtotal_paise)}</span></div>` : ""}${
     d.gst_rate_percent > 0 ? `<div><span>GST @ ${d.gst_rate_percent}% (on fees)</span><span>${money(d.gst_paise)}</span></div>` : ""
   }${pob > 0 ? `<div><span>Paid on your behalf</span><span>${money(pob)}</span></div>` : ""}<div class="g"><span>${esc(pob > 0 && label === "Total" ? "Total payable" : label)}</span><span>${money(d.total_paise)}</span></div></div>
@@ -171,7 +171,7 @@ ${bill.discount_paise > 0 ? `<div><span>Discount</span><span>− ${money(bill.di
 ${letterhead(org, logoUri)}
 ${party(bill, "PROFESSIONAL INVOICE", rows, tag)}
 ${itemsTable(bill.items.filter((i: any) => i.kind !== "reimbursement"), { heading: "Being the charges for services rendered", year: true })}
-${bill.items.some((i: any) => i.kind === "reimbursement") ? `<div style="margin-top:1rem">${itemsTable(bill.items.filter((i: any) => i.kind === "reimbursement"), { heading: "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) })}</div>` : ""}
+${bill.items.some((i: any) => i.kind === "reimbursement") ? `<div style="margin-top:1rem">${itemsTable(bill.items.filter((i: any) => i.kind === "reimbursement"), { heading: bill.is_opening ? "Balance brought forward" : "Paid on your behalf (no GST)", year: bill.items.some((i: any) => i.kind === "reimbursement" && i.fy_start) })}</div>` : ""}
 ${totalsBlock(bill, "Total")}
 ${settleRows}
 ${cancelled ? `<div class="cancel">This bill was cancelled on ${prettyTimestamp(bill.cancelled_at)}${bill.cancelled_by_name ? ` by ${esc(bill.cancelled_by_name)}` : ""}: ${esc(bill.cancel_reason)}</div>` : ""}
@@ -216,7 +216,7 @@ ${party(r, "PAYMENT RECEIPT", rows, tag)}
 <p style="font-size:1.05rem">Received with thanks from <strong>${esc(r.client_name)}</strong> the sum of <strong>${money(r.amount_paise)}</strong>
 (${esc(amountInWords(r.amount_paise))}) ${esc(how)} on ${prettyDate(r.paid_on)}, towards bill No. ${esc(r.bill_no)} dated ${prettyDate(r.bill_date)}.</p>
 <div class="t"><div><span>Bill ${esc(r.bill_no)}</span><span>${money(r.bill_total_paise)}</span></div>
-${r.reduced_paise > 0 ? `<div><span>Credit notes / discount</span><span>− ${money(r.reduced_paise)}</span></div>` : ""}
+${r.reduced_paise > 0 ? `<div><span>Credit notes / discount / TDS</span><span>− ${money(r.reduced_paise)}</span></div>` : ""}
 ${r.received_before_paise > 0 ? `<div><span>Received earlier</span><span>− ${money(r.received_before_paise)}</span></div>` : ""}
 <div><span>Received now (this receipt)</span><span>− ${money(r.amount_paise)}</span></div>
 <div class="g"><span>Balance due on the bill</span><span>${money(r.balance_after_paise)}</span></div></div>

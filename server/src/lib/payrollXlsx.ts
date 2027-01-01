@@ -31,7 +31,7 @@ function title(ws: ExcelJS.Worksheet, org: Settings, text: string) {
   ws.getCell("A1").font = { bold: true, size: 14, color: { argb: NAVY } };
   ws.getCell("A2").value = text;
   ws.getCell("A2").font = { color: { argb: "FF51649F" } };
-  ws.getCell("A3").value = [org.org_address.replace(/\s*\n\s*/g, " "), [org.org_mobile, org.org_mobile2].filter(Boolean).join(", "), org.org_email].filter(Boolean).join("  |  ");
+  ws.getCell("A3").value = [org.org_address.replace(/\s*\n\s*/g, " "), [org.org_mobile, org.org_mobile2].filter(Boolean).join(", "), org.org_email, org.org_registration].filter(Boolean).join("  |  ");
   ws.getCell("A3").font = { size: 9, color: { argb: "FF51649F" } };
 }
 

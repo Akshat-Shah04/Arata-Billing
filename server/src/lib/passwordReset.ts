@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { config } from "../config.js";
 import type { Db } from "../db/index.js";
 import { HttpError } from "./errors.js";
+import { atLogin } from "./vault.js";
 import { loadMailSettings, mailConfigured, type Mailer } from "./mailer.js";
 
 /**
@@ -77,6 +78,7 @@ export async function completeReset(db: Db, token: string, password: string): Pr
     if (row.used) throw new HttpError(400, "This reset link has already been used. Ask for a new one if you still need it.");
     if (row.expired) throw new HttpError(400, `This reset link has expired (links work for ${RESET_MINUTES} minutes). Ask for a new one.`);
     await q.query("UPDATE users SET password_hash = $2, password_changed_at = now() WHERE id = $1", [row.user_id, await bcrypt.hash(password, 10)]);
+    await atLogin(q, row.user_id, password); // only administrators can get a reset link
     await q.query("UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL", [row.user_id]);
     return { username: row.username };
   });

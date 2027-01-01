@@ -6,6 +6,18 @@ export const setToken = (token: string | null) => {
   else localStorage.removeItem(TOKEN_KEY);
 };
 
+/** The key of this computer, kept in its browser once it has asked to be connected. The server decides what it may open. */
+const DEVICE_KEY = "billing_attendance_device";
+export const getDevice = () => { try { return localStorage.getItem(DEVICE_KEY) ?? ""; } catch { return ""; } };
+/** False when this browser does not keep anything, as in a private window. */
+export const setDevice = (key: string) => { try { localStorage.setItem(DEVICE_KEY, key); return getDevice() === key; } catch { return false; } };
+
+export const NO_ANSWER = "The main computer is not answering. Check that it is switched on, not asleep, and on the same network.";
+/** Every request says which computer it comes from. */
+export async function ask(path: string, init: RequestInit = {}): Promise<Response> {
+  try { return await fetch(`/api${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), "X-Device": getDevice() } }); } catch { throw new ApiError(0, NO_ANSWER); }
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -16,6 +28,11 @@ export class ApiError extends Error {
 }
 
 let onUnauthorized: () => void = () => {};
+/** This computer may no longer open billing: the administrator has changed that while the page was open. */
+let onComputer: () => void = () => {};
+export const setComputerHandler = (fn: () => void) => {
+  onComputer = fn;
+};
 export const setUnauthorizedHandler = (fn: () => void) => {
   onUnauthorized = fn;
 };
@@ -23,7 +40,7 @@ export const setUnauthorizedHandler = (fn: () => void) => {
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const token = getToken();
   const hasBody = opts.body !== undefined;
-  const res = await fetch(`/api${path}`, {
+  const res = await ask(path, {
     method: opts.method ?? "GET",
     headers: {
       ...(hasBody ? { "Content-Type": "application/json" } : {}),
@@ -36,6 +53,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   if (!res.ok) {
     // An expired session anywhere sends the user back to the login page.
     if (res.status === 401 && path !== "/auth/login") onUnauthorized();
+    if (data?.computer) onComputer();
     throw new ApiError(res.status, data?.error ?? "Request failed");
   }
   return data as T;
@@ -44,7 +62,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 /** Downloads a file (such as the logo) with the login token, which an <img> tag cannot send. */
 export async function apiBlob(path: string): Promise<Blob> {
   const token = getToken();
-  const res = await fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await ask(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (res.status === 401) onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, "Request failed");
   return res.blob();
@@ -53,7 +71,7 @@ export async function apiBlob(path: string): Promise<Blob> {
 /** Sends a file as the raw request body (used for the logo). */
 export async function apiUpload<T = unknown>(path: string, file: Blob): Promise<T> {
   const token = getToken();
-  const res = await fetch(`/api${path}`, {
+  const res = await ask(path, {
     method: "PUT",
     headers: { "Content-Type": file.type, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: file,
@@ -76,7 +94,7 @@ export const qs = (params: Record<string, string | number | boolean | undefined 
 /** Fetches a file with the login token and saves it with the name the server suggests (or `fallbackName`). */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
   const token = getToken();
-  const res = await fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await ask(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (res.status === 401) onUnauthorized();
   if (!res.ok) {
     const data = await res.json().catch(() => null);

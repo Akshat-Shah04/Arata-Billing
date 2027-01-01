@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { api, downloadFile, qs } from "../api";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ApiError, api, downloadFile, qs } from "../api";
 import Icon from "../components/Icon";
+import ImportSheet from "../components/ImportSheet";
 import LedgerSheet, { type LedgerTarget } from "../components/LedgerSheet";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
@@ -56,12 +57,16 @@ export default function Clients() {
   const groups = useLoad(() => api<{ items: ClientGroup[] }>("/client-groups"), `groups|${groupsTick}`);
   const [ledgerFor, setLedgerFor] = useState<LedgerTarget | null>(null);
   const [managingGroups, setManagingGroups] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [formGroup, setFormGroup] = useState("");
 
   // `editing`: null = sheet closed, "new" = adding, otherwise the client being edited
   const [editing, setEditing] = useState<Client | "new" | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
   const [formError, setFormError] = useState("");
+  // Another client has the same PAN, GSTIN or name and mobile: saved only when that was looked at.
+  const [twin, setTwin] = useState(false);
+  const [sameOk, setSameOk] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
@@ -71,21 +76,33 @@ export default function Clients() {
     setForm(c === "new" ? EMPTY : fieldsOf(c));
     setFormGroup(c === "new" ? groupFilter : c.group_id ? String(c.group_id) : "");
     setFormError("");
+    setTwin(false);
+    setSameOk(false);
   }
+  // "Edit" on a client's own page comes here with the form open, and goes back there.
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const editId = params.get("edit");
+  useEffect(() => {
+    if (editId) api<Client>(`/clients/${editId}`).then(open).catch((e: Error) => setActionError(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId]);
+  const closeForm = () => { setEditing(null); if (editId) { setParams({}, { replace: true }); navigate(`/clients/${editId}`); } };
 
   async function save() {
     setSaving(true);
     setFormError("");
     try {
-      const body = { ...form, group_id: formGroup ? Number(formGroup) : null };
+      const body = { ...form, group_id: formGroup ? Number(formGroup) : null, same_ok: sameOk };
       if (editing === "new") await api("/clients", { method: "POST", body });
       else if (editing) await api(`/clients/${editing.id}`, { method: "PUT", body });
       setGroupsTick((t) => t + 1); // member counts
       setNotice(editing === "new" ? `${form.name.trim()} added.` : `${form.name.trim()} saved.`);
-      setEditing(null);
+      closeForm();
       reload();
     } catch (err) {
       setFormError((err as Error).message);
+      setTwin(err instanceof ApiError && err.status === 409);
     } finally {
       setSaving(false);
     }
@@ -116,6 +133,10 @@ export default function Clients() {
         <button onClick={() => setManagingGroups(true)}>
           <Icon name="clients" />
           Groups
+        </button>
+        <button onClick={() => setImporting(true)}>
+          <Icon name="download" />
+          Import from Excel
         </button>
         <button className="primary" onClick={() => open("new")}>
           <Icon name="plus" />
@@ -190,7 +211,7 @@ export default function Clients() {
               {data?.items.map((c) => (
                 <tr key={c.id} className={c.is_deleted ? "dim" : ""}>
                   <td>
-                    <strong style={{ fontWeight: 600 }}>{c.name}</strong> {c.is_deleted && <span className="badge neutral">Deleted</span>}
+                    <Link to={`/clients/${c.id}`}><strong style={{ fontWeight: 600 }}>{c.name}</strong></Link> {c.is_deleted && <span className="badge neutral">Deleted</span>}
                     {c.group_name && (
                       <div>
                         <button className="link tiny" style={{ padding: 0, minHeight: 0 }} onClick={() => setGroupFilter(String(c.group_id))} title="Show everyone in this group">
@@ -207,6 +228,9 @@ export default function Clients() {
                   <td className="right nowrap">
                     <Link className="link-action" to={`/bills?client_id=${c.id}`}>
                       Bills
+                    </Link>
+                    <Link className="link-action" to={`/work?client_id=${c.id}`}>
+                      Work
                     </Link>
                     <button className="link" onClick={() => setLedgerFor({ kind: "client", id: c.id, name: c.name })} title="Ledger account for a period, as a PDF to send to the client">
                       Ledger
@@ -253,7 +277,7 @@ export default function Clients() {
         open={editing !== null}
         title={editing === "new" ? "Add client" : `Edit ${typeof editing === "object" && editing ? editing.name : ""}`}
         subtitle={typeof editing === "object" && editing?.folder_name ? <>Folder on this PC: <span className="path">{editing.folder_name}</span></> : "Only the name is required."}
-        onClose={() => setEditing(null)}
+        onClose={closeForm}
         onSubmit={save}
         submitLabel={editing === "new" ? "Add client" : "Save"}
         busy={saving}
@@ -261,6 +285,7 @@ export default function Clients() {
         wide
       >
         {formError && <Message kind="error">{formError}</Message>}
+        {twin && <label className="check" style={{ marginBottom: "0.8rem" }}><input type="checkbox" checked={sameOk} onChange={(e) => setSameOk(e.target.checked)} /> I have looked, and this is right. Save it</label>}
         <div className="grid">
           {FIELDS.map(({ key, label, type, inputMode, upper, digits, placeholder }) => (
             <div className="field" key={key}>
@@ -300,6 +325,7 @@ export default function Clients() {
         </div>
       </Sheet>
 
+      <ImportSheet open={importing} onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setNotice(m); setGroupsTick((t) => t + 1); reload(); }} />
       <LedgerSheet target={ledgerFor} onClose={() => setLedgerFor(null)} />
       <GroupsSheet
         open={managingGroups}

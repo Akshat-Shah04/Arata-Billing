@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "../auth";
 import { api, downloadFile, qs } from "../api";
 import DuesAlert from "../components/DuesAlert";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import UpdateAlert from "../components/UpdateAlert";
+import WorkAlert from "../components/WorkAlert";
+import RepeatTag from "../components/RepeatTag";
 import Pager from "../components/Pager";
 import Segmented from "../components/Segmented";
 import StatusBadge from "../components/StatusBadge";
@@ -41,6 +45,7 @@ function ItemBullets({ items }: { items: { description: string; fy_start: number
 
 export default function Bills() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   // Filters live in the address, so Back returns to the same list and a filtered list can be bookmarked.
   const [params, setParams] = useSearchParams();
   const fy = params.get("fy") ?? "";
@@ -94,6 +99,14 @@ export default function Bills() {
           <Icon name="download" />
           <span className="btn-label-sm">{exporting ? "Preparing…" : "Export"}</span>
         </button>
+        <Link to="/repeat-bills" className="btn">
+          <Icon name="repeat" />
+          <span className="btn-label-sm">Repeat bills</span>
+        </Link>
+        <Link to="/advances" className="btn">
+          <Icon name="payment" />
+          <span className="btn-label-sm">Advances</span>
+        </Link>
         <Link to="/bills/new" className="btn primary">
           <Icon name="plus" />
           New bill
@@ -101,6 +114,8 @@ export default function Bills() {
       </PageHeader>
 
       <DuesAlert />
+      <WorkAlert />
+      {user?.role === "admin" && <UpdateAlert />}
 
       {t && (
         <div className="tiles">
@@ -208,18 +223,24 @@ export default function Bills() {
             </thead>
             <tbody>
               {data?.items.map((b) => (
-                <tr key={b.id} className={`clickable${b.state === "cancelled" ? " dim" : ""}`} onClick={() => navigate(`/bills/${b.id}`)}>
+                <tr key={b.id} className={`clickable${b.state === "cancelled" ? " dim" : ""}${b.repeat_id ? " repeat-line" : ""}`} onClick={() => navigate(`/bills/${b.id}`)}>
                   <td className="c-bill nowrap">
                     <div className="bill-id">
                       <Link to={`/bills/${b.id}`} onClick={(e) => e.stopPropagation()}>
                         {b.bill_no}
                       </Link>
+                      {(b.repeat_id || b.is_opening) && (
+                        <div style={{ margin: "0.15rem 0" }}>
+                          <RepeatTag on={!!b.repeat_id} />
+                          {b.is_opening && <span className="badge neutral">Opening balance</span>}
+                        </div>
+                      )}
                     </div>
                     <div className="muted tiny">
                       {formatDate(b.bill_date)} · FY {fyLabel(b.fy_start)}
                     </div>
                   </td>
-                  <td className="c-client">
+                  <td className="c-client" style={{ minWidth: "8.5rem" }}>
                     {b.client_name} {b.client_deleted && <span className="badge plain">deleted client</span>}
                     <div className="muted tiny">{[b.group_name, b.client_phone, b.client_city].filter(Boolean).join(" · ")}</div>
                   </td>

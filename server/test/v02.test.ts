@@ -172,7 +172,7 @@ describe("professional invoice details", () => {
   });
 
   it("checks that mobile numbers are 10 digits, and tidies common ways of writing them", async () => {
-    const post = (phone: string) => api.post("/api/clients").set(auth(staff)).send({ name: "Mobile Check Co", phone });
+    const post = (phone: string) => api.post("/api/clients").set(auth(staff)).send({ name: "Mobile Check Co", phone, same_ok: true });
     expect((await post("+91 98250 12345")).body.phone).toBe("9825012345");
     expect((await post("098250-12345")).body.phone).toBe("9825012345");
     expect((await post("9825012345")).body.phone).toBe("9825012345");

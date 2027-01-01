@@ -11,7 +11,7 @@
   Windows 10 and Windows 11 computer.
 
   Then compile the installer with Inno Setup 6.3 or newer:
-    ISCC.exe /DAppVersion=0.5.0 installer\billing.iss
+    ISCC.exe /DAppVersion=1.1.0 installer\billing.iss
 
   Options (mainly for testing):
     -NodeExe <path>   use this node.exe for every architecture instead of downloading Node.js

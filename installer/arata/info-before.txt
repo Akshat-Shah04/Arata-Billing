@@ -14,7 +14,10 @@ GOOD TO KNOW
  * If "Billing Software" is already on this computer, it is not touched. This is a separate copy
    with its own clients, bills and backups.
  * Install it on one computer only, the one that stays on during office hours. Other computers
-   in the office open it in their web browser. Reminder emails go out only while it is on.
+   in the office open it in their web browser, after you allow each of them once. Staff
+   computers open only the staff desk, never billing. Reminder emails go out only while it is on.
+ * In Windows, set Sleep to Never on this computer, or the others lose the connection.
+ * Do not share the client folders on the network. They hold copies of the bills.
  * You need Windows 10 or 11, and about 500 MB of free space.
  * Do not open it to the internet. Salaries and PANs are kept in it.
  * The firm's name and logo are already in it. You type the address, phone numbers and email after

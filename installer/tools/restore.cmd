@@ -17,7 +17,7 @@ echo Stopping the Billing Software service...
 
 echo Restoring...
 pushd "%APP%\server"
-"%APP%\node\node.exe" dist\scripts\restore.js "%~1"
+"%APP%\node\node.exe" dist\scripts\restore.js "%~1" "%~2"
 set "RESULT=%ERRORLEVEL%"
 popd
 

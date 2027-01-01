@@ -114,6 +114,7 @@ stopped; the old database folder is moved aside). A PostgreSQL server is backed 
 - Search text is escaped so `%` and `_` are ordinary characters; all queries are parameterised.
 - Text from users is escaped when written into the saved HTML bill copies.
 - The logo accepts only PNG, JPEG and WebP, checked from the file's bytes, up to 1 MB; SVG is refused. It needs a login to fetch.
+- With one administrator, billing answers only to the main computer and to computers allowed for it (`lib/computers.ts`), before the login is looked at.
 - The app is plain HTTP and meant for a private office network; do not expose it to the internet.
 
 ## Configuration

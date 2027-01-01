@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "../db/index.js";
 import { HttpError } from "../lib/errors.js";
 import { loadMailSettings, mailConfigured, providerFor, recordMail, type Mailer } from "../lib/mailer.js";
+import { SEALED_SETTINGS, seal } from "../lib/vault.js";
 import { optionalText } from "../lib/paging.js";
 
 const updateSchema = z.object({
@@ -57,7 +58,7 @@ export function mailSettingsRoutes(db: Db, mailer: Mailer): Router {
     if (!same) Object.assign(values, { mail_ok_at: "", mail_error: "" });
     await db.tx(async (q) => {
       for (const [key, value] of Object.entries(values)) {
-        await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [key, value]);
+        await q.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [key, SEALED_SETTINGS.has(key) ? seal(value) : value]);
       }
     });
     res.json(await view());

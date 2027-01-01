@@ -4,7 +4,11 @@ import { backupBeforeUpdate, createBackups } from "./lib/backups.js";
 import { createClientFiles } from "./lib/clientFiles.js";
 import { applyFirmDetails } from "./lib/firmDetails.js";
 import { createSmtpMailer } from "./lib/mailer.js";
+import { startRepeatSchedule } from "./lib/repeats.js";
+import { startRegularWork } from "./lib/regularWork.js";
 import { startReminderSchedule } from "./lib/reminders.js";
+import { prepareVault, wipeOldCopies } from "./lib/vault.js";
+import { startUpdateSchedule } from "./lib/updates.js";
 import { connect, migrate } from "./db/index.js";
 
 const db = await connect(config.databaseUrl);
@@ -12,6 +16,11 @@ await migrate(db, async () => {
   const file = await backupBeforeUpdate(db, config.backupDir);
   if (file) console.log(`updating the database; a copy from before is in ${file}`);
 });
+const sealed = await prepareVault(db);
+if (sealed) {
+  console.log(`PAN, account numbers and mail password encrypted: ${sealed} values`);
+  await wipeOldCopies(db);
+}
 const filled = await applyFirmDetails(db, config.brandDir);
 if (filled.length) console.log(`firm details filled in: ${filled.join(", ")}`);
 
@@ -36,8 +45,17 @@ const server = createApp(db, files, backups, mailer).listen(config.port, (err?: 
   // Back up now if the last backup is about a day old, then every 24 hours.
   backups.startSchedule();
 
+  // Repeat bills that have fallen due.
+  startRepeatSchedule(db, files);
+
+  // Regular work, such as a monthly return, whose period has ended.
+  startRegularWork(db);
+
   // Payment reminder emails, once a day, when switched on under Reminders.
   startReminderSchedule(db, mailer);
+
+  // Looks once a day whether a newer version is out, when an address for that is set.
+  startUpdateSchedule(db, config.updateUrl);
 });
 
 async function shutdown() {

@@ -13,6 +13,10 @@ export const CREDITED_JOIN = `LEFT JOIN (SELECT bill_id, SUM(total_paise)::bigin
 export const DISCOUNT_JOIN = `LEFT JOIN (SELECT bill_id, SUM(amount_paise)::bigint AS discounted FROM discounts WHERE voided_at IS NULL GROUP BY bill_id) d ON d.bill_id = b.id`;
 export const BALANCE_SQL = `(b.total_paise - COALESCE(cn.credited, 0) - COALESCE(p.paid, 0) - COALESCE(d.discounted, 0))`;
 
+/** Money received from the bill's client in advance and not used yet. */
+export const UNUSED_ADVANCE_SQL = `SELECT COALESCE(SUM(a.amount_paise - COALESCE((SELECT SUM(x.amount_paise) FROM payments x WHERE x.advance_id = a.id AND x.voided_at IS NULL), 0)), 0)::bigint
+  FROM advances a WHERE a.client_id = c.id AND a.voided_at IS NULL`;
+
 /** What has been paid, credited and discounted on one bill so far (voided payments and discounts left out). */
 export async function billSums(q: Queryable, billId: number): Promise<{ paid: number; credited: number; discounted: number }> {
   return (
@@ -64,7 +68,7 @@ export const BILL_LIST_COLUMNS = `
   COALESCE(d.discounted, 0)::bigint AS discount_paise,
   b.client_id, c.name AS client_name, c.phone AS client_phone, c.city AS client_city,
   c.gstin AS client_gstin, c.is_deleted AS client_deleted, b.created_at, cu.full_name AS created_by_name,
-  c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name`;
+  c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, b.repeat_id, b.is_opening`;
 
 /** The bill's lines (name and financial year, in order) for the Items column of the bills list. */
 export const BILL_ITEMS_SUMMARY = `
@@ -84,7 +88,7 @@ export async function getBill(q: Queryable, id: number) {
               b.subtotal_paise, b.gst_rate_percent, b.gst_paise, b.reimbursement_paise, b.total_paise,
               b.client_id, c.name AS client_name, c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, c.phone AS client_phone, c.city AS client_city,
               c.address AS client_address, c.gstin AS client_gstin, c.pan AS client_pan, c.file_no AS client_file_no, c.email AS client_email,
-              b.created_at, b.updated_at,
+              b.created_at, b.updated_at, b.repeat_id, b.is_opening, (${UNUSED_ADVANCE_SQL}) AS client_advance_paise,
               cu.full_name AS created_by_name, uu.full_name AS updated_by_name
        FROM bills b
        JOIN clients c ON c.id = b.client_id
@@ -108,7 +112,7 @@ export async function getBill(q: Queryable, id: number) {
   const payments = (
     await q.query(
       `SELECT p.id, p.receipt_no, p.amount_paise, p.paid_on::text AS paid_on, p.method, p.reference, p.notes, p.created_at,
-              u.full_name AS created_by_name, p.voided_at, vu.full_name AS voided_by_name, p.void_reason
+              u.full_name AS created_by_name, p.voided_at, vu.full_name AS voided_by_name, p.void_reason, p.tds_seen_on::text AS tds_seen_on
        FROM payments p
        JOIN users u ON u.id = p.created_by
        LEFT JOIN users vu ON vu.id = p.voided_by

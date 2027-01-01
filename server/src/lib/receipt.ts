@@ -39,7 +39,7 @@ export interface Receipt {
   client_gstin: string | null;
   client_pan: string | null;
   client_file_no: string | null;
-  /** Credit notes and discounts on the bill up to the payment date. */
+  /** Credit notes, discounts and TDS on the bill up to the payment date. */
   reduced_paise: number;
   /** Receipts on the same bill before this one. */
   received_before_paise: number;
@@ -56,15 +56,16 @@ export async function getReceipt(q: Queryable, paymentId: number): Promise<Recei
               c.id AS client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email, c.city AS client_city,
               c.address AS client_address, c.gstin AS client_gstin, c.pan AS client_pan, c.file_no AS client_file_no,
               COALESCE((SELECT SUM(e.amount_paise) FROM payments e
-                        WHERE e.bill_id = p.bill_id AND e.voided_at IS NULL AND e.id <> p.id
+                        WHERE e.bill_id = p.bill_id AND e.voided_at IS NULL AND e.id <> p.id AND e.method <> 'tds'
                           AND (e.paid_on < p.paid_on OR (e.paid_on = p.paid_on AND e.id < p.id))), 0)::bigint AS received_before_paise,
               (COALESCE((SELECT SUM(n.total_paise) FROM credit_notes n WHERE n.bill_id = p.bill_id AND n.cn_date <= p.paid_on), 0)
-               + COALESCE((SELECT SUM(d.amount_paise) FROM discounts d WHERE d.bill_id = p.bill_id AND d.voided_at IS NULL AND d.given_on <= p.paid_on), 0))::bigint AS reduced_paise
+               + COALESCE((SELECT SUM(d.amount_paise) FROM discounts d WHERE d.bill_id = p.bill_id AND d.voided_at IS NULL AND d.given_on <= p.paid_on), 0)
+               + COALESCE((SELECT SUM(t.amount_paise) FROM payments t WHERE t.bill_id = p.bill_id AND t.voided_at IS NULL AND t.method = 'tds' AND t.id <> p.id AND t.paid_on <= p.paid_on), 0))::bigint AS reduced_paise
        FROM payments p
        JOIN bills b ON b.id = p.bill_id
        JOIN clients c ON c.id = b.client_id
        JOIN users u ON u.id = p.created_by
-       WHERE p.id = $1`,
+       WHERE p.id = $1 AND p.method NOT IN ('tds', 'advance')`,
       [paymentId],
     )
   ).rows[0];
@@ -77,7 +78,7 @@ export async function getReceipt(q: Queryable, paymentId: number): Promise<Recei
 export async function receiptIdsForClient(q: Queryable, clientId: number): Promise<number[]> {
   return (
     await q.query<{ id: number }>(
-      "SELECT p.id FROM payments p JOIN bills b ON b.id = p.bill_id WHERE b.client_id = $1 ORDER BY p.paid_on, p.id",
+      "SELECT p.id FROM payments p JOIN bills b ON b.id = p.bill_id WHERE b.client_id = $1 AND p.method NOT IN ('tds', 'advance') ORDER BY p.paid_on, p.id",
       [clientId],
     )
   ).rows.map((r) => r.id);

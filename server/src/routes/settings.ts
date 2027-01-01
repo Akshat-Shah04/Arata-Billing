@@ -9,6 +9,8 @@ import { HttpError } from "../lib/errors.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { optionalText } from "../lib/paging.js";
 import { readShapes, type Picture } from "../lib/picture.js";
+import type { Signature } from "../lib/signature.js";
+import { SEALED_SETTINGS, seal } from "../lib/vault.js";
 import { requireAdmin } from "../middleware/auth.js";
 
 export interface Settings {
@@ -46,6 +48,8 @@ export interface Settings {
   default_country_code: string;
   /** How bills, receipts and statements look. */
   document_style: DocumentStyle;
+  /** Only while a signed PDF is being drawn (lib/signature.ts). */
+  signature?: Signature;
 }
 
 const TEXT_KEYS = [
@@ -198,7 +202,7 @@ export function settingsRoutes(db: Db, files: ClientFiles): Router {
       for (const [key, value] of Object.entries(values)) {
         await q.query(
           "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-          [key, value],
+          [key, SEALED_SETTINGS.has(key) ? seal(value) : value],
         );
       }
     });

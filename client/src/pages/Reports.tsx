@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { api, downloadFile, qs } from "../api";
 import DateRange, { presetRange, type Range } from "../components/DateRange";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
+import RepeatTag from "../components/RepeatTag";
+import { ReportTabs } from "./MoneyReports";
 import { useDebounced, useLoad } from "../hooks";
 import { formatDate, formatRupees } from "../money";
 import type { ClientGroup } from "../types";
@@ -15,7 +16,7 @@ interface FeesReport {
   group_name: string | null;
   rows: {
     bill_no: string; bill_date: string; client_name: string; group_name: string | null; fees_paise: number; gst_paise: number;
-    reimbursement_paise: number; total_paise: number; received_paise: number; last_paid_on: string | null; reduced_paise: number; balance_paise: number; status: string; cancelled: boolean;
+    reimbursement_paise: number; total_paise: number; received_paise: number; last_paid_on: string | null; reduced_paise: number; balance_paise: number; status: string; cancelled: boolean; repeat: boolean;
   }[];
   receipts: { receipt_no: string; paid_on: string; client_name: string; group_name: string | null; bill_no: string; bill_date: string; method: string; reference: string | null; amount_paise: number }[];
   summary: {
@@ -54,10 +55,6 @@ export default function Reports() {
   return (
     <>
       <PageHeader title="Fees report" subtitle="Every bill in a period in brief, with a summary. Fees are your income; GST and amounts paid on clients' behalf are shown apart.">
-        <Link to="/reports/tally" className="btn">
-          <Icon name="download" />
-          Export to Tally
-        </Link>
         <button onClick={() => download("pdf")} disabled={busy !== "" || !d}>
           <Icon name="pdf" />
           {busy === "pdf" ? "Preparing…" : "PDF"}
@@ -67,6 +64,7 @@ export default function Reports() {
           {busy === "xlsx" ? "Preparing…" : "Excel"}
         </button>
       </PageHeader>
+      <ReportTabs />
       {(error || report.error) && <Message kind="error">{error || report.error}</Message>}
 
       <div className="card">
@@ -188,9 +186,9 @@ export default function Reports() {
               </thead>
               <tbody>
                 {d.rows.map((b) => (
-                  <tr key={b.bill_no} className={b.cancelled ? "dim" : ""}>
+                  <tr key={b.bill_no} className={`${b.cancelled ? "dim" : ""}${b.repeat ? " repeat-line" : ""}`}>
                     <td className="nowrap">
-                      <strong style={{ fontWeight: 600 }}>{b.bill_no}</strong>
+                      <strong style={{ fontWeight: 600 }}>{b.bill_no}</strong> <RepeatTag on={b.repeat} />
                       <div className="muted tiny">{formatDate(b.bill_date)}</div>
                     </td>
                     <td>

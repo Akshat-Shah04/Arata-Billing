@@ -2,6 +2,8 @@ import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
+import { atLogin } from "../lib/vault.js";
+import { logActivity } from "../lib/activity.js";
 import { HttpError } from "../lib/errors.js";
 import type { Mailer } from "../lib/mailer.js";
 import { optionalText } from "../lib/paging.js";
@@ -80,6 +82,7 @@ export function authRoutes(db: Db, mailer: Mailer, singleAdmin = false): Router 
     const { token, password } = resetSchema.parse(req.body);
     const { username } = await completeReset(db, token, password);
     failures.forEach((_v, k) => k.endsWith(`|${username}`) && failures.delete(k)); // a fresh start after a reset
+    await logActivity(db, null, "Password changed by the reset link", `User name ${username}`);
     res.json({ ok: true, username });
   });
 
@@ -97,11 +100,14 @@ export function authRoutes(db: Db, mailer: Mailer, singleAdmin = false): Router 
     const ok = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok || !user.is_active) {
       recordFailure(key);
+      await logActivity(db, null, "Wrong password at login", `User name ${name.slice(0, 60)}`);
       throw new HttpError(401, "Incorrect username or password");
     }
     if (singleAdmin && user.id !== (await soleAdminId(db))) throw new HttpError(403, "Only the administrator can log in to this software");
     failures.delete(key);
     const authUser: AuthUser = { id: user.id, username: user.username, full_name: user.full_name, role: user.role };
+    if (user.role === "admin") await atLogin(db, user.id, password);
+    await logActivity(db, authUser, "Logged in");
     res.json({ token: signToken(authUser), user: authUser });
   });
 
@@ -133,6 +139,7 @@ export function authRoutes(db: Db, mailer: Mailer, singleAdmin = false): Router 
         [req.user!.id, input.full_name, input.email ? input.email.toLowerCase() : null, hash],
       )
     ).rows[0];
+    if (input.new_password && user.role === "admin") await atLogin(db, user.id, input.new_password);
     // A new password ends every other session; this one carries on with a new token.
     res.json({ user, token: signToken(user) });
   });

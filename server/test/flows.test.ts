@@ -175,7 +175,7 @@ const newBill = (client_id: number, items: object[], extra: object = {}) => ok("
 
 describe("flow 0: every function answers sensibly to anyone, with anything", () => {
   const routes = allRoutes();
-  const PUBLIC = ["GET /api/health", "GET /api/app", "GET /api/app/mark", "POST /api/auth/login", "POST /api/auth/forgot", "POST /api/auth/reset"];
+  const PUBLIC = ["POST /api/computers/ask", "GET /api/health", "GET /api/app", "GET /api/app/mark", "POST /api/auth/login", "POST /api/auth/forgot", "POST /api/auth/reset"];
   const url = (p: string, id: string) => p.replace(/:month/g, "2026-05").replace(/:[a-zA-Z]+/g, id);
 
   it("lists every function in docs/api.md, and no function that is gone", () => {
@@ -198,7 +198,7 @@ describe("flow 0: every function answers sensibly to anyone, with anything", () 
     const standard = request(createApp(db, undefined, undefined, mailer, { ...options, singleAdmin: false }));
     const staff = (await standard.post("/api/auth/login").send({ username: "asha", password: "first-password" })).body.token;
     const closed = routes.filter((r) =>
-      /^\/api\/(settings\/mail|client-files|backup|setup|tally|payroll|users)/.test(r.path) || /^\/api\/reports\/fees/.test(r.path) ||
+      /^\/api\/(settings\/mail|client-files|backup|setup|tally|payroll|users|tds|ages)/.test(r.path) || /^\/api\/reports\/fees/.test(r.path) ||
       (r.method !== "GET" && /^\/api\/(settings|reminders\/settings)/.test(r.path)) || /(void|cancel|credit-notes)$/.test(r.path));
     expect(closed.length).toBeGreaterThan(50);
     for (const r of closed) {
@@ -302,7 +302,7 @@ describe("flow 1: a bill, in every state, with every action", () => {
   it("stays right through 400 random steps", async () => {
     let s = 20261230;
     const rnd = (n: number) => (s = (s * 1103515245 + 12345) & 0x7fffffff) % n;
-    const clients = [await newClient(), await newClient({ gstin: "27AAAAA0000A1Z5" }), await newClient({ name: "Client 1" }), await newClient({ name: "Cash" })];
+    const clients = [await newClient(), await newClient({ gstin: "27AAAAA0000A1Z5" }), await newClient({ name: "Client 1", same_ok: true }), await newClient({ name: "Cash" })];
     const ids: number[] = [];
     const count: Record<string, number> = {};
     for (let i = 0; i < 400; i++) {
@@ -387,7 +387,7 @@ describe("flow 4: a change in one place shows in every other", () => {
     const c = await newClient({ name: "Old Name Traders" });
     const b = await newBill(c.id, [fee(1000)]);
     const p = await ok("POST", `/api/bills/${b.id}/payments`, { amount_paise: 100 * RS, method: "upi" });
-    await ok("PUT", `/api/clients/${c.id}`, { name: "New Name & Sons", phone: "9825054321", email: "new@example.com", gstin: "27AAAAA0000A1Z5" });
+    await ok("PUT", `/api/clients/${c.id}`, { name: "New Name & Sons", phone: "9825054321", email: "new@example.com", gstin: "27AAAAA0000A1Z5", same_ok: true });
     expect((await get(`/api/bills/${b.id}`)).client_name).toBe("New Name & Sons");
     expect((await get("/api/bills?q=New+Name")).total).toBe(1);
     expect((await get("/api/bills?q=Old+Name")).total).toBe(0);

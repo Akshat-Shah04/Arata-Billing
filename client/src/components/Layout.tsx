@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useAuth, type AppInfo } from "../auth";
 import type { SetupState } from "../pages/Setup";
 import BrandMark from "./BrandMark";
+import ComputerAlert from "./ComputerAlert";
 import type { Dues } from "./DuesAlert";
 import Icon, { type IconName } from "./Icon";
 import Message from "./Message";
@@ -94,13 +95,17 @@ export default function Layout() {
   const { setup, setSetup } = useSetup(user?.role === "admin");
   const todo = setup?.items.filter((i) => i.required && (i.state === "missing" || i.state === "problem")) ?? [];
   const links: [string, string, IconName][] = [
+    ["/status", "Status", "status"],
     ["/bills", "Bills", "bills"],
     ["/clients", "Clients", "clients"],
+    ["/work", "Work", "work"],
+    ["/office", "Office", "office"],
     ["/reminders", "Reminders", "bell"],
     ["/services", "Services", "services"],
   ];
   if (user?.role === "admin") {
     if (app.payroll) links.push(["/payroll", "Payroll", "payroll"]);
+    links.push(["/accounts", "Accounts", "accounts"]);
     links.push(["/reports", "Reports", "report"]);
     if (!app.single_admin) links.push(["/staff", "Staff", "staff"]);
     links.push(["/settings", "Settings", "settings"]);
@@ -114,7 +119,7 @@ export default function Layout() {
           <BrandMark size={30} />
           <span>
             {app.name}
-            <small>{app.payroll ? "Billing and payroll" : "Bills, payments and clients"}</small>
+            <small>{app.payroll ? "Office, billing and payroll" : "Bills, payments and clients"}</small>
           </span>
         </NavLink>
 
@@ -162,7 +167,8 @@ export default function Layout() {
               to use the new version.
             </Message>
           )}
-          {todo.length > 0 && pathname !== "/setup" && (
+          {app.single_admin && user?.role === "admin" && <ComputerAlert />}
+          {todo.length > 0 && pathname !== "/setup" && (pathname !== "/status" || !!setup!.problems) && (
             <Message kind={setup!.problems ? "error" : "warn"}>
               <strong>{setup!.problems ? todo.find((i) => i.state === "problem")!.detail : "Setup is not finished."}</strong>{" "}
               {todo.length > (setup!.problems ? 1 : 0) && `Still needed: ${todo.filter((i) => i.state === "missing").map((i) => i.title.toLowerCase()).join(", ")}. `}
