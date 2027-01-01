@@ -58,14 +58,14 @@ describe("folderBase", () => {
 
 describe("client folders", () => {
   it("creates a folder named after the client with their details", async () => {
-    const c = await newClient({ name: "Rajesh Patel", phone: "9876543210", referred_by: "Mr. Desai", gstin: "24abcde1234f1z5" });
+    const c = await newClient({ name: "Rajesh Patel", phone: "9876543210", referred_by: "Mr. Desai", gstin: "24abcde1234f1z6" });
     expect(c.folder_name).toBe("Rajesh Patel");
     expect(has("Rajesh Patel", "client-details.txt")).toBe(true);
     const txt = read("Rajesh Patel", "client-details.txt");
     expect(txt).toContain("Rajesh Patel");
     expect(txt).toContain("9876543210");
     expect(txt).toContain("Referred by:  Mr. Desai");
-    expect(txt).toContain("24ABCDE1234F1Z5");
+    expect(txt).toContain("24ABCDE1234F1Z6");
     const json = JSON.parse(read("Rajesh Patel", "client-data.json"));
     expect(json.client.name).toBe("Rajesh Patel");
     expect(json.bills).toEqual([]);

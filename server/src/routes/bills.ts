@@ -5,7 +5,7 @@ import {
   BALANCE_SQL, BILL_ITEMS_SUMMARY, BILL_LIST_COLUMNS, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, billFilterSql, billSnapshot, FY_START_SQL, getBill, withSettlement,
 } from "../lib/billData.js";
 import { assertClientUsable, assertReasonableTotal, assertServicesExist, insertItems, itemSchema, lineYear } from "../lib/billInput.js";
-import { createBill } from "../lib/createBill.js";
+import { createBill, keepClient } from "../lib/createBill.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
 import { HttpError } from "../lib/errors.js";
 import { fyLabel, fyStartOf, todayISO } from "../lib/fy.js";
@@ -216,6 +216,7 @@ export function billRoutes(db: Db, files: ClientFiles): Router {
          WHERE id = $1`,
         [id, input.client_id, newDate, newDue ?? null, input.notes, totals.subtotal_paise, totals.gst_paise, totals.total_paise, req.user!.id, totals.reimbursement_paise],
       );
+      if (input.client_id !== row.client_id) await keepClient(q, id);
       await q.query("DELETE FROM bill_items WHERE bill_id = $1", [id]);
       await insertItems(q, id, input.items, row.fy_start);
       await addHistory(q, { billId: id, userId: req.user!.id, action: "edited", summary: changes.join("; "), before });
@@ -227,6 +228,25 @@ export function billRoutes(db: Db, files: ClientFiles): Router {
       // If the bill was moved to another client, the previous client's folder must drop its copy.
       if (result.oldClientId !== input.client_id) await files.syncClient(result.oldClientId);
     }
+    res.json(await getBill(db, id));
+  });
+
+  /** A bill keeps the client's details of the day it was made. This puts today's on it, for a wrong address or GSTIN. The change is in the history. */
+  router.post("/:id/client-details", async (req, res) => {
+    const id = Number(req.params.id);
+    await db.tx(async (q) => {
+      const b = (await q.query<{ status: string }>("SELECT status FROM bills WHERE id = $1 FOR UPDATE", [id])).rows[0];
+      if (!b) throw new HttpError(404, "Bill not found");
+      if (b.status !== "active") throw new HttpError(409, "This bill is cancelled");
+      const was = (await getBill(q, id))!;
+      if (!was.client_changed) throw new HttpError(409, "The bill already shows the client's present details");
+      await keepClient(q, id);
+      const now = (await getBill(q, id))!;
+      const parts = ([["Name", "bill_to"], ["Address", "client_address"], ["City", "client_city"], ["PAN", "client_pan"], ["GSTIN", "client_gstin"], ["File No.", "client_file_no"]] as const)
+        .filter(([, k]) => (was[k] ?? "") !== (now[k] ?? "")).map(([w, k]) => `${w}: ${k === "client_pan" ? "changed" : `${was[k] || "blank"} → ${now[k] || "blank"}`}`);
+      await addHistory(q, { billId: id, userId: req.user!.id, action: "edited", summary: `Client's details on the bill brought up to date. ${parts.join("; ")}`.slice(0, 900) });
+    });
+    await files.syncBill(id);
     res.json(await getBill(db, id));
   });
 

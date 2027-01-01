@@ -1,3 +1,4 @@
+import { finishUpdate } from "./lib/finishUpdate.js";
 import { config } from "./config.js"; // first: it loads .env before anything reads NODE_ENV
 import { createApp } from "./app.js";
 import { backupBeforeUpdate, createBackups } from "./lib/backups.js";
@@ -21,6 +22,7 @@ if (sealed) {
   console.log(`PAN, account numbers and mail password encrypted: ${sealed} values`);
   await wipeOldCopies(db);
 }
+await finishUpdate(db);
 const filled = await applyFirmDetails(db, config.brandDir);
 if (filled.length) console.log(`firm details filled in: ${filled.join(", ")}`);
 

@@ -1,3 +1,4 @@
+import { FORMAL_SQL } from "./clientName.js";
 import { logActivity } from "./activity.js";
 import type { Db, Queryable } from "../db/index.js";
 import type { ClientFiles } from "./clientFiles.js";
@@ -12,7 +13,7 @@ export interface RepeatBill {
   next_on: string; ends_on: string | null; automatic: boolean; active: boolean; last_error: string | null; created_by: number; bills: number; last_bill_no: string | null;
 }
 
-export const REPEAT_COLUMNS = `r.id, r.client_id, c.name AS client_name, c.is_deleted AS client_deleted, r.items, r.notes, r.every_months, r.on_day, r.next_on::text AS next_on,
+export const REPEAT_COLUMNS = `r.id, r.client_id, c.name AS client_name, (${FORMAL_SQL}) AS client_title, c.is_deleted AS client_deleted, r.items, r.notes, r.every_months, r.on_day, r.next_on::text AS next_on,
   r.ends_on::text AS ends_on, r.automatic, r.active, r.last_error, r.created_by,
   (SELECT COUNT(*) FROM bills b WHERE b.repeat_id = r.id)::int AS bills, (SELECT b.bill_no FROM bills b WHERE b.repeat_id = r.id ORDER BY b.id DESC LIMIT 1) AS last_bill_no`;
 

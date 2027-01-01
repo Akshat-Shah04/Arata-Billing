@@ -1,9 +1,11 @@
+import { FORMAL_SQL } from "../lib/clientName.js";
 import { Router } from "express";
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import { assertClientUsable } from "../lib/billInput.js";
 import { esc } from "../lib/documentHtml.js";
 import { HttpError } from "../lib/errors.js";
+import { greet, mainContacts } from "../lib/greet.js";
 import { addDays, fyLabel, todayISO } from "../lib/fy.js";
 import { loadMailSettings, mailConfigured, type Mailer } from "../lib/mailer.js";
 import { likePattern, optionalText } from "../lib/paging.js";
@@ -54,7 +56,12 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     const { rows } = await db.query(
       `SELECT DISTINCT ON (lower(t.title)) t.title, t.no_bill, (SELECT COALESCE(json_agg(td.doc_type_id ORDER BY td.doc_type_id), '[]'::json) FROM task_docs td JOIN doc_types d ON d.id = td.doc_type_id AND d.is_active WHERE td.task_id = t.id) AS docs
        FROM tasks t WHERE t.deleted_at IS NULL ORDER BY lower(t.title), t.id DESC LIMIT 200`);
-    res.json({ items: rows });
+    // A service with its own list of papers is always used as that list stands now.
+    const services = (await db.query<{ title: string; docs: number[] }>(
+      `SELECT s.name AS title, (SELECT COALESCE(json_agg(d.doc_type_id ORDER BY d.doc_type_id), '[]'::json) FROM service_docs d JOIN doc_types t ON t.id = d.doc_type_id AND t.is_active WHERE d.service_id = s.id) AS docs FROM services s WHERE s.is_active ORDER BY lower(s.name)`)).rows;
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const used = (rows as any[]).map((r) => { const s = services.find((x) => same(x.title, r.title)); return s?.docs.length ? { ...r, docs: s.docs } : r; });
+    res.json({ items: [...used, ...services.filter((s) => !used.some((u) => same(u.title, s.title))).map((s) => ({ ...s, no_bill: false }))] });
   });
 
   router.post("/work", async (req, res) => {
@@ -108,12 +115,12 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     const pending = t.docs.filter((d: any) => !d.received_on).map((d: any) => `- ${d.name}`);
     if (!pending.length) throw new HttpError(409, "All documents for this work have been received");
     const work = `${t.title}${t.fy_start ? ` (FY ${fyLabel(t.fy_start)})` : ""}`;
-    return { subject: `Documents needed: ${work}`, message: `Dear ${t.client_name},\n\nWe need the following for ${work}:\n\n${pending.join("\n")}\n\nPlease send them at the earliest so that the work can be completed on time.\n\nRegards,\n${org.org_name}` };
+    return { subject: `Documents needed: ${work}`, message: `Namaste ${greet((await mainContacts(db, [t.client_id])).get(t.client_id)!).name}.\n\nWe need the following for ${work}:\n\n${pending.join("\n")}\n\nPlease send them at the earliest so that the work can be completed on time.\n\nRegards,\n${org.org_name}` };
   };
   /** The message that asks for the documents still pending. */
   router.get("/work/:id/ask", async (req, res) => {
     const t = await oneTask(db, Number(req.params.id));
-    res.json({ ...(await askText(t)), phone: t.client_phone, email: t.client_email, mail_ready: mailConfigured(await loadMailSettings(db)) });
+    res.json({ ...(await askText(t)), phone: greet((await mainContacts(db, [t.client_id])).get(t.client_id)!).phone, email: t.client_email, mail_ready: mailConfigured(await loadMailSettings(db)) });
   });
   router.post("/work/:id/ask", async (req, res) => {
     const i = z.object({ channel: z.enum(["email", "whatsapp"]), message: z.string().trim().min(1).max(4000), to: z.email("Enter a valid email address").optional() }).parse(req.body);
@@ -162,7 +169,7 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
   });
 
   // ---- DSC register
-  const DSC = `SELECT d.id, d.client_id, c.name AS client_name, c.phone AS client_phone, d.holder, d.label, d.expires_on::text AS expires_on, d.held_by, d.kept_at, d.notes, d.is_active, (d.expires_on - $1::date) AS days_left,
+  const DSC = `SELECT d.id, d.client_id, c.name AS client_name, (${FORMAL_SQL}) AS client_title, c.phone AS client_phone, d.holder, d.label, d.expires_on::text AS expires_on, d.held_by, d.kept_at, d.notes, d.is_active, (d.expires_on - $1::date) AS days_left,
       (SELECT COALESCE(json_agg(json_build_object('on', m.moved_on, 'held_by', m.held_by, 'note', m.note) ORDER BY m.id DESC), '[]'::json) FROM dsc_moves m WHERE m.dsc_id = d.id) AS moves
     FROM dsc d JOIN clients c ON c.id = d.client_id`;
   const oneDsc = async (id: number) => {

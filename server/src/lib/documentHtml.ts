@@ -76,7 +76,7 @@ ${contact ? `<div class="contact">${contact}</div>` : ""}${org.org_registration 
 
 function party(d: any, title: string, rows: [string, string][], tag = ""): string {
   const ids = [d.client_pan && `PAN: ${esc(d.client_pan)}`, d.client_gstin && `GSTIN: ${esc(d.client_gstin)}`].filter(Boolean).join(" &nbsp;·&nbsp; ");
-  return `<div class="party"><div class="to"><div class="label">To</div><strong>${esc(d.client_name)}</strong>
+  return `<div class="party"><div class="to"><div class="label">To</div><strong>${esc(d.bill_to || d.client_name)}</strong>
 ${d.client_address ? `<div style="white-space:pre-line">${esc(d.client_address)}</div>` : ""}
 ${d.client_city ? `<div>${esc(d.client_city)}</div>` : ""}
 ${ids ? `<div><strong style="font-size:inherit">${ids}</strong></div>` : ""}
@@ -213,7 +213,7 @@ export function renderReceiptHtml(r: Receipt, org: Settings, logoUri: string | n
   const body = `${voided ? '<div class="stamp">VOID</div>' : ""}
 ${letterhead(org, logoUri)}
 ${party(r, "PAYMENT RECEIPT", rows, tag)}
-<p style="font-size:1.05rem">Received with thanks from <strong>${esc(r.client_name)}</strong> the sum of <strong>${money(r.amount_paise)}</strong>
+<p style="font-size:1.05rem">Received with thanks from <strong>${esc(r.bill_to || r.client_name)}</strong> the sum of <strong>${money(r.amount_paise)}</strong>
 (${esc(amountInWords(r.amount_paise))}) ${esc(how)} on ${prettyDate(r.paid_on)}, towards bill No. ${esc(r.bill_no)} dated ${prettyDate(r.bill_date)}.</p>
 <div class="t"><div><span>Bill ${esc(r.bill_no)}</span><span>${money(r.bill_total_paise)}</span></div>
 ${r.reduced_paise > 0 ? `<div><span>Credit notes / discount / TDS</span><span>− ${money(r.reduced_paise)}</span></div>` : ""}

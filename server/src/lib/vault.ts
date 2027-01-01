@@ -22,6 +22,7 @@ import { lockFile, openLocked, isLocked, type LockKey } from "./lockbox.js";
  */
 export const SEALED: { table: string; key: string; col: string; where?: string }[] = [
   { table: "clients", key: "id", col: "pan" },
+  { table: "bills", key: "id", col: "to_pan" },
   { table: "employees", key: "id", col: "pan" },
   { table: "employees", key: "id", col: "bank_account_number" },
   { table: "payroll_lines", key: "id", col: "pan" },

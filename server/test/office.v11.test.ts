@@ -80,7 +80,7 @@ describe("the quick status check", () => {
 
   it("the message for the client has the work and nothing about fees or the office", async () => {
     const m = (await ok("get", `/api/status/${mehta.id}/message`)).message;
-    expect(m).toMatch(/^Dear Ramesh Mehta,[\s\S]*Income tax return \(FY 2025-26\): We are waiting for: PAN card, Bank statement\.[\s\S]*Test Associates LLP$/);
+    expect(m).toMatch(/^Namaste Ramesh Mehta\.[\s\S]*Income tax return \(FY 2025-26\): We are waiting for: PAN card, Bank statement\.[\s\S]*Test Associates LLP$/);
     expect(m).not.toMatch(/₹|fee|Nidhi|Reminder/i);
     await no("get", `/api/status/${firm.id}/message`, {}, 409, /no work in hand/);
     expect(clientMessage("A", [{ title: "GST", fy_start: null, status: "done", done_on: "2026-12-28", ack_no: "AB1", docs: [] }], "F", "2026-12-31")).toContain("GST: Completed on 28 Dec 2026. Acknowledgement no. AB1.");
@@ -129,11 +129,11 @@ describe("a client is entered once", () => {
   it("asks before a PAN, GSTIN or name and mobile is used again, and lets a firm and its proprietor through", async () => {
     await no("post", "/api/clients", { name: "Mehta Stores", pan: "abcde1234f" }, 409, /Ramesh Mehta already has this PAN/);
     await no("post", "/api/clients", { name: "ramesh mehta", phone: "98250 11111" }, 409, /name and mobile/);
-    await no("post", "/api/clients", { name: "Wrong PAN", pan: "ABCDE1234K", gstin: "24ABCDE1234F1Z5" }, 409, /GSTIN contains the PAN ABCDE1234F/);
-    const shop = await ok("post", "/api/clients", { name: "Mehta Stores", pan: "ABCDE1234F", gstin: "24ABCDE1234F1Z5", same_ok: true });
-    await no("post", "/api/clients", { name: "Copy", gstin: "24abcde1234f1z5" }, 409, /this GSTIN/);
+    await no("post", "/api/clients", { name: "Wrong PAN", pan: "ABCDE1234K", gstin: "24ABCDE1234F1Z6" }, 409, /GSTIN contains the PAN ABCDE1234F/);
+    const shop = await ok("post", "/api/clients", { name: "Mehta Stores", pan: "ABCDE1234F", gstin: "24ABCDE1234F1Z6", same_ok: true });
+    await no("post", "/api/clients", { name: "Copy", gstin: "24abcde1234f1z6" }, 409, /this GSTIN/);
     // It can be edited later without being asked again.
-    expect((await ok("put", `/api/clients/${shop.id}`, { name: "Mehta General Stores", pan: "ABCDE1234F", gstin: "24ABCDE1234F1Z5" })).name).toBe("Mehta General Stores");
+    expect((await ok("put", `/api/clients/${shop.id}`, { name: "Mehta General Stores", pan: "ABCDE1234F", gstin: "24ABCDE1234F1Z6" })).name).toBe("Mehta General Stores");
   });
 
   it("the checks page finds what is double or missing, and forgets what was found right", async () => {
@@ -145,7 +145,7 @@ describe("a client is entered once", () => {
     const twin = await ok("post", "/api/clients", { name: "Mr. MEHTA, Ramesh" });
     expect((await check("name")).items.map((i: any) => i.client_ids.sort())).toEqual([[mehta.id, twin.id].sort()]);
     const split = await ok("post", "/api/clients", { name: "M/s Sam Ple Traders" });
-    expect((await check("name")).items.map((i: any) => i.text)).toContain("M/s Sam Ple Traders and Sample Traders");
+    expect((await check("name")).items.map((i: any) => i.text)).toContain("Sam Ple Traders and Sample Traders");
     await call("delete", `/api/clients/${split.id}`);
     expect((await check("no_phone")).items.map((i: any) => i.client_ids[0])).toContain(twin.id);
     await db.query("UPDATE clients SET gstin = '24ZZZZZ1234F1Z5' WHERE id = $1", [son.id]);
@@ -230,7 +230,7 @@ describe("the staff desk", () => {
     const r = await at("put", `/work/${made.id}/progress`, { status: "dept", next_step: "Look at the portal", next_on: addDays(today, 3) });
     expect([r.status, r.body.status]).toEqual([200, "dept"]);
     expect((await ok("get", `/api/work/${made.id}/log`)).items.map((l: any) => l.who)).toEqual(["Nidhi Test", "Nidhi Test"]);
-    expect((await ok("get", "/api/activity?q=staff%20desk")).items[0]).toMatchObject({ who: "Nidhi Test (staff desk)", what: "Work updated", detail: "Ramesh Mehta, PAN correction, Waiting for department" });
+    expect((await ok("get", "/api/activity?q=staff%20desk")).items[0]).toMatchObject({ who: "Nidhi Test (staff desk)", what: "Work updated", detail: "Ramesh Mehta, PAN correction, Waiting for tax department" });
     const n = (await at("post", "/notes", { text: "Client will come on Monday", client_id: mehta.id })).body;
     expect((await at("post", `/notes/${n.id}/done`, {})).body.done_by).toBe("Nidhi Test");
   });

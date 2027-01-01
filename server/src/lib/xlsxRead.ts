@@ -15,8 +15,8 @@ export function cellText(v: ExcelJS.CellValue): string {
   return String(v).replace(/\s+/g, " ").trim();
 }
 
-/** The first sheet of an .xlsx file as rows of text. */
-export async function readXlsx(data: Buffer, maxRows: number): Promise<string[][]> {
+/** Every sheet of an .xlsx file as rows of text. */
+export async function readSheets(data: Buffer, maxRows: number): Promise<{ name: string; rows: string[][] }[]> {
   // .xls (the format before 2007) starts with D0 CF; .xlsx is a zip file and starts with PK.
   if (data[0] === 0xd0 && data[1] === 0xcf) throw new HttpError(400, "That is an old .xls file, or one with a password. Open it in Excel, choose Save As, and pick “Excel Workbook (*.xlsx)”.");
   if (data[0] !== 0x50 || data[1] !== 0x4b) throw new HttpError(400, "That is not an Excel file (.xlsx)");
@@ -26,17 +26,20 @@ export async function readXlsx(data: Buffer, maxRows: number): Promise<string[][
   } catch {
     throw new HttpError(400, "Excel file could not be read. Open it, save it again as .xlsx and try once more.");
   }
-  const ws = wb.worksheets[0];
-  if (!ws) throw new HttpError(400, "The Excel file has no sheet");
-  if (ws.rowCount > maxRows) throw new HttpError(400, `The sheet has more than ${maxRows} rows. Split it into smaller files.`);
-  const rows: string[][] = [];
-  ws.eachRow({ includeEmpty: true }, (r, n) => {
-    const cells: string[] = [];
-    r.eachCell({ includeEmpty: true }, (c, i) => { cells[i - 1] = cellText(c.value); });
-    rows[n - 1] = Array.from(cells, (c) => c ?? "");
+  if (!wb.worksheets.length) throw new HttpError(400, "The Excel file has no sheet");
+  return wb.worksheets.map((ws) => {
+    if (ws.rowCount > maxRows) throw new HttpError(400, `The sheet has more than ${maxRows} rows. Split it into smaller files.`);
+    const rows: string[][] = [];
+    ws.eachRow({ includeEmpty: true }, (r, n) => {
+      const cells: string[] = [];
+      r.eachCell({ includeEmpty: true }, (c, i) => { cells[i - 1] = cellText(c.value); });
+      rows[n - 1] = Array.from(cells, (c) => c ?? "");
+    });
+    return { name: ws.name, rows: Array.from(rows, (r) => r ?? []) };
   });
-  return Array.from(rows, (r) => r ?? []);
 }
+/** The first sheet of an .xlsx file as rows of text. */
+export const readXlsx = async (data: Buffer, maxRows: number): Promise<string[][]> => (await readSheets(data, maxRows))[0].rows;
 
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 /** 31/03/2026, 31-3-26, 31-Mar-2026, 31 March 2026 or 2026-03-31 as YYYY-MM-DD. Day before month, as in India. null: not a date. */

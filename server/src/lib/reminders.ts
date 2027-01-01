@@ -1,3 +1,4 @@
+import { FORMAL_SQL } from "./clientName.js";
 import type { Db, Queryable } from "../db/index.js";
 import { loadLogo, loadSettings, type Settings } from "../routes/settings.js";
 import { BALANCE_SQL, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, UNUSED_ADVANCE_SQL, getBill } from "./billData.js";
@@ -5,7 +6,8 @@ import { logActivity } from "./activity.js";
 import { esc } from "./documentHtml.js";
 import { renderBillPdf } from "./documentPdf.js";
 import { HttpError } from "./errors.js";
-import { money, paymentLines, prettyDate, safeFileName } from "./format.js";
+import { greet, mainContacts } from "./greet.js";
+import { money, paymentLines, prettyDate } from "./format.js";
 import { todayISO } from "./fy.js";
 import { addHistory } from "./history.js";
 import { signed } from "./signature.js";
@@ -36,7 +38,18 @@ export interface ReminderSettings {
   text_overdue: string;
 }
 
-export const DEFAULT_TEXT_UNPAID = `Dear {client},
+export const DEFAULT_TEXT_UNPAID = `Namaste {client}.
+A reminder for your payment.
+
+{bills}
+
+{payment}
+
+{firm}`;
+export const DEFAULT_TEXT_OVERDUE = DEFAULT_TEXT_UNPAID;
+
+/** The wording up to version 1.1.0. Whoever never changed it gets the new one, which does not give the bill's number. */
+const OLD_TEXTS = [`Dear {client},
 
 This is a reminder that {amount} is payable towards our professional fees:
 
@@ -47,9 +60,7 @@ Kindly arrange the payment by the due date. If you have already paid, please sha
 {payment}
 
 Regards,
-{firm}`;
-
-export const DEFAULT_TEXT_OVERDUE = `Dear {client},
+{firm}`, `Dear {client},
 
 As per our records, {amount} is outstanding towards our professional fees:
 
@@ -60,7 +71,8 @@ Kindly arrange the payment at the earliest. If you have already paid, please sha
 {payment}
 
 Regards,
-{firm}`;
+{firm}`];
+const wording = (saved: string | undefined, standard: string) => (!saved || OLD_TEXTS.includes(saved.replace(/\r\n/g, "\n").trim()) ? standard : saved);
 
 export async function loadReminderSettings(q: Queryable): Promise<ReminderSettings> {
   const { rows } = await q.query<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key LIKE 'reminder\\_%'");
@@ -72,8 +84,8 @@ export async function loadReminderSettings(q: Queryable): Promise<ReminderSettin
     max_per_bill: Number(m.reminder_max_per_bill ?? 4),
     hour: Number(m.reminder_hour ?? 10),
     skip_sunday: m.reminder_skip_sunday !== "false",
-    text_unpaid: m.reminder_text_unpaid || DEFAULT_TEXT_UNPAID,
-    text_overdue: m.reminder_text_overdue || DEFAULT_TEXT_OVERDUE,
+    text_unpaid: wording(m.reminder_text_unpaid, DEFAULT_TEXT_UNPAID),
+    text_overdue: wording(m.reminder_text_overdue, DEFAULT_TEXT_OVERDUE),
   };
 }
 
@@ -97,6 +109,10 @@ export interface DueBill {
 export interface DueClient {
   client_id: number;
   client_name: string;
+  client_title: string | null;
+  /** "Mr. Nilesh Parikh, M/s. Sunrise Traders": how a message greets them, and whose mobile it goes to. */
+  greet_name: string;
+  to_phone: string | null;
   client_phone: string | null;
   client_email: string | null;
   group_name: string | null;
@@ -119,7 +135,7 @@ export const daysBetween = (from: string, to: string): number => Math.round((Dat
 export async function dueClients(q: Queryable, today: string = todayISO(), clientId: number | null = null): Promise<DueClient[]> {
   const { rows } = await q.query<any>(
     `SELECT b.id, b.bill_no, b.bill_date::text AS bill_date, b.due_date::text AS due_date, b.total_paise, ${BALANCE_SQL}::bigint AS balance_paise,
-            b.reminders_off, b.repeat_id, (${UNUSED_ADVANCE_SQL}) AS advance_paise, c.id AS client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email,
+            b.reminders_off, b.repeat_id, (${UNUSED_ADVANCE_SQL}) AS advance_paise, c.id AS client_id, c.name AS client_name, (${FORMAL_SQL}) AS client_title, c.phone AS client_phone, c.email AS client_email,
             c.reminders_off AS client_off, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name,
             (SELECT COUNT(*) FROM reminder_bills rb JOIN reminders r ON r.id = rb.reminder_id
               WHERE rb.bill_id = b.id AND r.automatic AND r.status = 'sent' AND NOT rb.overdue)::int AS auto_before,
@@ -149,7 +165,7 @@ export async function dueClients(q: Queryable, today: string = todayISO(), clien
     if (!c) {
       const l = last.get(r.client_id);
       c = {
-        client_id: r.client_id, client_name: r.client_name, client_phone: r.client_phone, client_email: r.client_email, group_name: r.group_name,
+        client_id: r.client_id, client_name: r.client_name, client_title: r.client_title, greet_name: r.client_name, to_phone: r.client_phone, client_phone: r.client_phone, client_email: r.client_email, group_name: r.group_name,
         reminders_off: r.client_off, bills: [], balance_paise: 0, overdue_paise: 0, days_overdue: 0, advance_paise: r.advance_paise,
         last_reminder_on: l?.sent_on ?? null, last_reminder_channel: l?.channel ?? null, reminders_sent: l?.n ?? 0,
       };
@@ -167,6 +183,7 @@ export async function dueClients(q: Queryable, today: string = todayISO(), clien
       c.days_overdue = Math.max(c.days_overdue, days);
     }
   }
+  for (const [id, a] of await mainContacts(q, [...clients.keys()])) { const g = greet(a); Object.assign(clients.get(id)!, { greet_name: g.name, to_phone: g.phone }); }
   return [...clients.values()].sort((a, b) => b.days_overdue - a.days_overdue || b.balance_paise - a.balance_paise || a.client_name.localeCompare(b.client_name));
 }
 
@@ -193,24 +210,29 @@ export function automaticStatus(c: DueClient, s: ReminderSettings, today: string
   return waiting ? "Later" : bills.some((b) => b.overdue) ? "Limit reached" : "Later";
 }
 
-function billLine(b: DueBill): string {
-  const part = b.balance_paise < b.total_paise ? ` (balance of ${money(b.total_paise)})` : "";
-  const due = !b.due_date
-    ? ""
-    : b.overdue
-      ? `, was due on ${prettyDate(b.due_date)} (${b.days_overdue} ${b.days_overdue === 1 ? "day" : "days"} overdue)`
-      : `, due on ${prettyDate(b.due_date)}`;
-  return `Bill ${b.bill_no} dated ${prettyDate(b.bill_date)}: ${money(b.balance_paise)}${part}${due}`;
+/** One bill: what is due, when it was issued and when it is due. Several: a line each, and the total. The bill's number is left out on purpose. */
+export function billLines(bills: DueBill[]): string {
+  if (bills.length === 1) {
+    const b = bills[0];
+    return [`Amount: ${money(b.balance_paise)}`, `Issued on: ${prettyDate(b.bill_date)}`, b.due_date && `Due date: ${prettyDate(b.due_date)}`].filter(Boolean).join("\n");
+  }
+  return [...bills.map((b, n) => `${n + 1}. ${money(b.balance_paise)}, issued on ${prettyDate(b.bill_date)}${b.due_date ? `, due date ${prettyDate(b.due_date)}` : ""}`), `Total: ${money(bills.reduce((t, b) => t + b.balance_paise, 0))}`].join("\n");
+}
+
+/** How to pay: what is filled in under Settings, or else the usual ways. */
+export function payText(org: Settings): string {
+  const bank = paymentLines(org).filter(([k]) => k !== "UPI ID");
+  const ways = [org.upi_id && `Pay by UPI: ${org.upi_id}`, bank.length > 1 && `${org.upi_id ? "Or by" : "Pay by"} bank transfer:\n${bank.map(([k, v]) => `${k}: ${v}`).join("\n")}`].filter(Boolean);
+  return [ways.length ? ways.join("\n") : "Pay by: UPI, bank transfer, cheque or cash", org.payment_instructions].filter(Boolean).join("\n");
 }
 
 /** The message for these bills, from the wording saved in the reminder settings. */
-export function reminderText(c: { client_name: string }, bills: DueBill[], s: ReminderSettings, org: Settings): string {
-  const pay = paymentLines(org);
+export function reminderText(c: { client_name: string; greet_name?: string }, bills: DueBill[], s: ReminderSettings, org: Settings): string {
   const values: Record<string, string> = {
-    client: c.client_name,
+    client: c.greet_name || c.client_name,
     amount: money(bills.reduce((t, b) => t + b.balance_paise, 0)),
-    bills: bills.map(billLine).join("\n"),
-    payment: [pay.length ? `Payment details:\n${pay.map(([k, v]) => `${k}: ${v}`).join("\n")}` : "", org.payment_instructions].filter(Boolean).join("\n"),
+    bills: billLines(bills),
+    payment: payText(org),
     firm: [org.org_name, org.org_mobile && `Mobile: ${org.org_mobile}`].filter(Boolean).join("\n"),
   };
   const template = bills.some((b) => b.overdue) ? s.text_overdue : s.text_unpaid;
@@ -219,7 +241,7 @@ export function reminderText(c: { client_name: string }, bills: DueBill[], s: Re
 }
 
 export const reminderSubject = (bills: DueBill[], org: Settings): string =>
-  `${bills.some((b) => b.overdue) ? "Payment overdue" : "Payment reminder"}: ${bills.length === 1 ? `bill ${bills[0].bill_no}` : `${bills.length} bills`}${org.org_name ? ` from ${org.org_name}` : ""}`;
+  `${bills.some((b) => b.overdue) ? "Payment overdue" : "Payment reminder"}${org.org_name ? ` from ${org.org_name}` : ""}`;
 
 /** The client's outstanding bills with these ids. Refuses anything already paid, cancelled or not theirs. */
 export async function pickBills(q: Queryable, clientId: number, billIds: number[]): Promise<{ client: DueClient; bills: DueBill[] }> {
@@ -266,10 +288,10 @@ export async function emailReminder(db: Db, mailer: Mailer, o: { client: DueClie
   const attachments: NonNullable<Mail["attachments"]> = [];
   for (const b of o.bills.slice(0, MAX_PDFS)) {
     const bill = await getBill(db, b.id);
-    if (bill) attachments.push({ filename: `Bill ${safeFileName(b.bill_no)}.pdf`, content: await renderBillPdf(bill, await signed(db, org, { kind: "bill", no: bill.bill_no, name: bill.client_name, on: bill.bill_date, paise: bill.total_paise }), logo), contentType: "application/pdf" });
+    if (bill) attachments.push({ filename: `Bill of ${prettyDate(b.bill_date)}${o.bills.filter((x) => x.bill_date === b.bill_date).length > 1 ? ` (${o.bills.indexOf(b) + 1})` : ""}.pdf`, content: await renderBillPdf(bill, await signed(db, org, { kind: "bill", no: bill.bill_no, name: bill.client_name, on: bill.bill_date, paise: bill.total_paise }), logo), contentType: "application/pdf" });
   }
   const due = o.bills.reduce((t, b) => t + b.balance_paise, 0);
-  const link = upiLink(org, due, o.bills.length === 1 ? `Bill ${o.bills[0].bill_no}` : `${o.bills.length} bills`);
+  const link = upiLink(org, due, "Professional fees");
   if (link) attachments.push({ filename: `Scan to pay ${money(due).replace(/[^\d.,]/g, "")}.png`, content: await qrPng(link), contentType: "image/png" });
   const record = { client: o.client, bills: o.bills, channel: "email" as const, automatic: o.automatic, sentTo: o.to, message: o.message, userId: o.userId };
   try {

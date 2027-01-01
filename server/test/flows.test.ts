@@ -302,7 +302,7 @@ describe("flow 1: a bill, in every state, with every action", () => {
   it("stays right through 400 random steps", async () => {
     let s = 20261230;
     const rnd = (n: number) => (s = (s * 1103515245 + 12345) & 0x7fffffff) % n;
-    const clients = [await newClient(), await newClient({ gstin: "27AAAAA0000A1Z5" }), await newClient({ name: "Client 1", same_ok: true }), await newClient({ name: "Cash" })];
+    const clients = [await newClient(), await newClient({ gstin: "27AAAAA0000A1Z2" }), await newClient({ name: "Client 1", same_ok: true }), await newClient({ name: "Cash" })];
     const ids: number[] = [];
     const count: Record<string, number> = {};
     for (let i = 0; i < 400; i++) {
@@ -387,7 +387,7 @@ describe("flow 4: a change in one place shows in every other", () => {
     const c = await newClient({ name: "Old Name Traders" });
     const b = await newBill(c.id, [fee(1000)]);
     const p = await ok("POST", `/api/bills/${b.id}/payments`, { amount_paise: 100 * RS, method: "upi" });
-    await ok("PUT", `/api/clients/${c.id}`, { name: "New Name & Sons", phone: "9825054321", email: "new@example.com", gstin: "27AAAAA0000A1Z5", same_ok: true });
+    await ok("PUT", `/api/clients/${c.id}`, { name: "New Name & Sons", phone: "9825054321", email: "new@example.com", gstin: "27AAAAA0000A1Z2", same_ok: true });
     expect((await get(`/api/bills/${b.id}`)).client_name).toBe("New Name & Sons");
     expect((await get("/api/bills?q=New+Name")).total).toBe(1);
     expect((await get("/api/bills?q=Old+Name")).total).toBe(0);

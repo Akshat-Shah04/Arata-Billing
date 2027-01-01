@@ -33,7 +33,7 @@ export async function attendanceXlsx(firm: string, month: string, a: Awaited<Ret
       if (d < e.from || d > e.to) return;
       if (e.marks[d]) c.value = e.marks[d];
       else if (closed.has(d)) c.value = "F";
-      else if (a.off(d)) c.value = "W";
+      else if (a.off(e.id, d)) c.value = "W";
       else if (unmarked > 0) { c.value = "-"; unmarked--; }
       const tint = { A: "FFFADBD8", H: "FFFDEBD0", L: "FFD6EAF8", W: "FFECECEC", F: "FFECECEC" }[String(c.value ?? "")];
       if (tint) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: tint } };

@@ -40,6 +40,7 @@ import { loadImage, settingsRoutes } from "./routes/settings.js";
 import { VERSION } from "./lib/version.js";
 import { setupRoutes } from "./routes/setup.js";
 import { tallyRoutes } from "./routes/tally.js";
+import { visitRoutes } from "./routes/visits.js";
 import { workRoutes } from "./routes/work.js";
 import { userRoutes } from "./routes/users.js";
 
@@ -101,6 +102,7 @@ export function createApp(
   api.use(workRoutes(db, mailer)); // work, documents to collect, DSC register
   api.use("/office/computers", requireAdmin, computerRoutes(db, options));
   api.use(officeRoutes(db, files)); // status check, notes to staff, checks, regular work
+  api.use("/visits", visitRoutes(db)); // clients who come in without an appointment
   api.use(receiptRoutes(db, mailer)); // /payments/:id/receipt, .pdf and /email
   api.use(creditNoteRoutes(db, files)); // /bills/:id/credit-notes and /credit-notes/:id
   api.use(documentRoutes(db)); // /bills/:id/pdf and /credit-notes/:id/pdf

@@ -1,3 +1,4 @@
+import { prettyDate } from "../src/lib/format.js";
 import bcrypt from "bcryptjs";
 import ExcelJS from "exceljs";
 import request from "supertest";
@@ -152,9 +153,11 @@ describe("payment reminders", () => {
     const a = await client();
     const [x, y] = [await bill(a.id, 5000, -10), await bill(a.id, 2500, 2)];
     const d = await post("/api/reminders/draft", { client_id: a.id, bill_ids: [x.id, y.id] });
-    for (const s of [a.name, "₹7,500.00", x.bill_no, "10 days overdue", y.bill_no, "UPI ID: arata@bank", "Arata Associates LLP"]) expect(d.message).toContain(s);
+    for (const s of [`Namaste ${a.name}.`, "1. ₹5,000.00, issued on ", "2. ₹2,500.00, issued on ", ", due date ", "Total: ₹7,500.00", "Pay by UPI: arata@bank", "Arata Associates LLP"]) expect(d.message).toContain(s);
+    // The bill's number is never given.
+    for (const s of [x.bill_no, y.bill_no]) expect(d.message + d.subject).not.toContain(s);
     expect(d.message).not.toMatch(/\{|\n\n\n/);
-    expect(d.subject).toBe("Payment overdue: 2 bills from Arata Associates LLP");
+    expect(d.subject).toBe("Payment overdue from Arata Associates LLP");
     // Someone else's bill, or one paid meanwhile, is refused.
     const b = await client();
     await post("/api/reminders/draft", { client_id: b.id, bill_ids: [x.id] }, 409);
@@ -165,7 +168,7 @@ describe("payment reminders", () => {
     const x = await bill(a.id, 5000, -10);
     await post("/api/reminders/email", { client_id: a.id, bill_ids: [x.id], to: "boss@client.in", message: "Please pay" });
     expect(sent[0]).toMatchObject({ to: "boss@client.in", text: "Please pay" });
-    expect(sent[0].attachments![0].filename).toBe(`Bill ${x.bill_no.replace("/", "-")}.pdf`);
+    expect(sent[0].attachments![0].filename).toBe(`Bill of ${prettyDate(x.bill_date)}.pdf`);
     expect(sent[0].attachments![0].content.subarray(0, 5).toString()).toBe("%PDF-");
     await post("/api/reminders/whatsapp", { client_id: a.id, bill_ids: [x.id], message: "Please pay" }, 201);
     expect(await find(a.id)).toMatchObject({ reminders_sent: 2, last_reminder_channel: "whatsapp", last_reminder_on: today });

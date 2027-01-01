@@ -1,10 +1,11 @@
+import { FORMAL_SQL, GSTIN_SHAPE, gstinCheckOk, isFirm, panDisagrees } from "./clientName.js";
 import type { Queryable } from "../db/index.js";
 import { BALANCE_SQL, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, UNUSED_ADVANCE_SQL } from "./billData.js";
 import { addDays, prettyDateOf, todayISO } from "./fy.js";
 import { likePattern } from "./paging.js";
 import { STALE_DAYS, TASKS, withDocs, workName } from "./workData.js";
 
-export const NOTES = `SELECT n.id, n.text, n.client_id, c.name AS client_name, c.phone AS client_phone, n.due_on::text AS due_on, n.made_by, n.created_at, n.done_at, n.done_by, n.answer
+export const NOTES = `SELECT n.id, n.text, n.client_id, c.name AS client_name, (${FORMAL_SQL}) AS client_title, c.phone AS client_phone, n.due_on::text AS due_on, n.made_by, n.created_at, n.done_at, n.done_by, n.answer
   FROM office_notes n LEFT JOIN clients c ON c.id = n.client_id`;
 
 /** The digits of a phone number as it is typed or pasted ("+91 98250 12345", "2345"), or null when the text is something else. */
@@ -42,20 +43,20 @@ export async function quickStatus(q: Queryable, find: { text?: string; clientId?
   }
   if (!ids.length) return { today, items: [], more };
   const [clients, tasks, money, last, notes, contacts] = [
-    (await q.query<any>(`SELECT c.id, c.name, c.phone, c.email, c.file_no, c.group_id, g.name AS group_name, c.is_deleted, (${UNUSED_ADVANCE_SQL}) AS advance_paise FROM clients c LEFT JOIN client_groups g ON g.id = c.group_id WHERE c.id = ANY($1::int[])`, [ids])).rows,
+    (await q.query<any>(`SELECT c.id, c.name, (${FORMAL_SQL}) AS formal_title, c.title, c.kind, c.pan, c.phone, c.email, c.file_no, c.group_id, g.name AS group_name, c.is_deleted, (${UNUSED_ADVANCE_SQL}) AS advance_paise FROM clients c LEFT JOIN client_groups g ON g.id = c.group_id WHERE c.id = ANY($1::int[])`, [ids])).rows,
     await withDocs(q, (await q.query(`${TASKS} AND t.client_id = ANY($1::int[]) AND (t.status <> 'done' OR t.done_on >= $2::date) ORDER BY t.status = 'done', t.due_on NULLS LAST, t.done_on DESC, t.id`, [ids, addDays(today, -120)])).rows),
     (await q.query<any>(`SELECT b.client_id, SUM(${BALANCE_SQL})::bigint AS due_paise, SUM(CASE WHEN b.due_date < $2::date THEN ${BALANCE_SQL} ELSE 0 END)::bigint AS overdue_paise, COUNT(*)::int AS bills
       FROM bills b ${PAID_JOIN} ${CREDITED_JOIN} ${DISCOUNT_JOIN} WHERE b.client_id = ANY($1::int[]) AND b.status = 'active' AND ${BALANCE_SQL} > 0 GROUP BY b.client_id`, [ids, today])).rows,
     (await q.query<any>("SELECT DISTINCT ON (b.client_id) b.client_id, p.paid_on::text AS paid_on, p.amount_paise FROM payments p JOIN bills b ON b.id = p.bill_id WHERE b.client_id = ANY($1::int[]) AND p.voided_at IS NULL AND p.method <> 'tds' ORDER BY b.client_id, p.paid_on DESC, p.id DESC", [ids])).rows,
     (await q.query<any>(`${NOTES} WHERE n.done_at IS NULL AND n.client_id = ANY($1::int[]) ORDER BY n.id DESC`, [ids])).rows,
-    (await q.query<any>("SELECT id, client_id, name, relation, phone, may_be_told FROM client_contacts WHERE client_id = ANY($1::int[]) ORDER BY id", [ids])).rows,
+    (await q.query<any>("SELECT id, client_id, name, title, relation, phone, may_be_told, is_main FROM client_contacts WHERE client_id = ANY($1::int[]) ORDER BY is_main DESC, id", [ids])).rows,
   ];
   const items = ids.map((id) => clients.find((c) => c.id === id)).filter(Boolean).map((c) => {
     const m = money.find((x) => x.client_id === c.id);
     const l = last.find((x) => x.client_id === c.id);
     const own = tasks.filter((t) => t.client_id === c.id);
     return {
-      ...c, work: own.filter((t) => t.status !== "done"), done: own.filter((t) => t.status === "done"),
+      ...c, pan: undefined, is_firm: isFirm(c), work: own.filter((t) => t.status !== "done"), done: own.filter((t) => t.status === "done"),
       fees: { due_paise: m?.due_paise ?? 0, overdue_paise: m?.overdue_paise ?? 0, bills: m?.bills ?? 0, last_paid_on: l?.paid_on ?? null, last_paid_paise: l?.amount_paise ?? 0 },
       notes: notes.filter((n) => n.client_id === c.id), contacts: contacts.filter((k) => k.client_id === c.id),
       /** The number that was typed belongs to this person, not to the client. */
@@ -66,14 +67,14 @@ export async function quickStatus(q: Queryable, find: { text?: string; clientId?
 }
 
 /** What a client is told about their work. Never fees, and nothing about the office's own arrangements. */
-export function clientMessage(name: string, work: any[], firm: string, today = todayISO()): string {
+export function clientMessage(to: string, work: any[], firm: string, today = todayISO()): string {
   const line = (t: any) => {
     const left = t.docs.filter((d: any) => !d.received_on).map((d: any) => d.name);
     if (t.status === "done") return `Completed on ${prettyDateOf(t.done_on)}.${t.ack_no ? ` Acknowledgement no. ${t.ack_no}.` : ""}`;
     if (left.length) return `We are waiting for: ${left.join(", ")}.`;
-    return { todo: "To be taken up.", client: "We are waiting for your reply.", doing: "In progress.", dept: "Waiting for the department." }[t.status as "todo"];
+    return { todo: "To be taken up.", client: "We are waiting for your reply.", doing: "In progress.", dept: "Waiting for the tax department." }[t.status as "todo"];
   };
-  return `Dear ${name},\n\nStatus of your work as on ${prettyDateOf(today)}:\n\n${work.map((t) => `${workName(t)}: ${line(t)}`).join("\n")}\n\nRegards,\n${firm}`;
+  return `Namaste ${to}.\n\nStatus of your work as on ${prettyDateOf(today)}:\n\n${work.map((t) => `${workName(t)}: ${line(t)}`).join("\n")}\n\nRegards,\n${firm}`;
 }
 
 const PAN = /^[A-Z]{5}\d{4}[A-Z]$/;
@@ -84,7 +85,7 @@ export interface Check { id: string; title: string; why: string; serious: boolea
 
 /** Looks for double, wrong and missing data. It changes nothing: a person decides. */
 export async function dataChecks(q: Queryable, today = todayISO()): Promise<Check[]> {
-  const clients = (await q.query<any>("SELECT id, name, phone, pan, gstin, group_id FROM clients WHERE NOT is_deleted ORDER BY lower(name), id")).rows;
+  const clients = (await q.query<any>("SELECT id, name, kind, title, phone, pan, gstin, group_id, EXISTS (SELECT 1 FROM client_contacts k WHERE k.client_id = clients.id) AS has_contact FROM clients WHERE NOT is_deleted ORDER BY lower(name), id")).rows;
   const ok = new Set((await q.query<{ key: string }>("SELECT key FROM checks_ok")).rows.map((r) => r.key));
   const work = await withDocs(q, (await q.query(`${TASKS} AND t.status <> 'done' ORDER BY lower(c.name), t.id`)).rows);
   const same = (id: string, of: (c: any) => string | null, skip: (l: any[]) => boolean = () => false): Finding[] => {
@@ -103,6 +104,9 @@ export async function dataChecks(q: Queryable, today = todayISO()): Promise<Chec
     { id: "phone", serious: false, title: "One mobile number on clients of different families", why: "Put them in one group if they belong together. Otherwise the number may be wrong.", items: same("phone", (c) => c.phone, (l) => l[0].group_id !== null && l.every((c) => c.group_id === l[0].group_id)) },
     { id: "stale", serious: true, title: `Work not touched for ${STALE_DAYS} days`, why: "Its status may no longer be true. Update it, even if nothing has changed.", items: each(work.filter((t) => t.stale), (t) => `${job(t)}, ${t.days_quiet} days`) },
     { id: "no_phone", serious: false, title: "Clients without a mobile number", why: "They can't be found from a call, or sent a message.", items: each(clients.filter((c) => !c.phone)) },
+    { id: "bad_gstin", serious: true, title: "GSTIN that can't be right", why: "The last character is worked out from the others, so one wrong letter shows.", items: each(clients.filter((c) => c.gstin && !(GSTIN_SHAPE.test(c.gstin.toUpperCase()) && gstinCheckOk(c.gstin.toUpperCase())))) },
+    { id: "kind_pan", serious: true, title: "PAN of another kind of client", why: "The fourth letter of a PAN says whether its holder is a person, a firm, a company or an HUF.", items: each(clients.filter((c) => panDisagrees(c.kind, c.pan)), (c) => `${c.name}: ${panDisagrees(c.kind, c.pan)}`) },
+    { id: "no_owner", serious: false, title: "Firms without an owner or contact", why: "Add whom to speak to, so that a caller is found and messages go to the right person.", items: each(clients.filter((c) => isFirm(c) && !c.has_contact)) },
     { id: "no_pan", serious: false, title: "Clients without a PAN", why: "Double entries can only be found by PAN when it is filled in.", items: each(clients.filter((c) => !c.pan)) },
   ];
   return checks.map((c) => ({ ...c, count: c.items.length, items: c.items.slice(0, 100) }));

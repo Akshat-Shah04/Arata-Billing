@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import type { Settings } from "../routes/settings.js";
 
-/** The address a UPI app opens: pays the firm this amount, with the bill number as the note. Null without a usable UPI ID. */
+/** The address a UPI app opens: pays the firm this amount, with a short note. Null without a usable UPI ID. */
 export function upiLink(org: Settings, paise: number, note: string): string | null {
   const id = org.upi_id.trim();
   if (!/^[\w.-]{2,}@[a-zA-Z][\w.-]+$/.test(id) || paise <= 0) return null;

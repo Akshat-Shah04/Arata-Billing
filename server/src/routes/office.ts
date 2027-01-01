@@ -3,7 +3,10 @@ import { z } from "zod";
 import type { Db } from "../db/index.js";
 import type { ClientFiles } from "../lib/clientFiles.js";
 import { logActivity } from "../lib/activity.js";
+import { TITLES, readTitle } from "../lib/clientName.js";
 import { HttpError } from "../lib/errors.js";
+import { greet, mainContacts } from "../lib/greet.js";
+import { visitHours } from "../lib/visits.js";
 import { addDays, prettyDateOf, todayISO } from "../lib/fy.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { allDeadlines, calendarFile, datesBetween, deadlineCalendar, movedDates, startsRight, usualDate } from "../lib/deadlines.js";
@@ -17,7 +20,7 @@ const id = z.number().int().positive();
 export const noteSchema = z.object({ text: z.string().trim().min(1, "Write the note").max(1000), client_id: id.nullish(), due_on: z.iso.date().nullish() });
 const clientSchema = z.object({
   service_ids: z.array(id).max(200).default([]),
-  contacts: z.array(z.object({ name: z.string().trim().min(1, "Write the name of each contact").max(150), relation: optionalText(100), phone: optionalMobile(), may_be_told: z.boolean().default(false) })).max(30).default([]),
+  contacts: z.array(z.object({ name: z.string().trim().min(1, "Write the name of each contact").max(150), title: z.enum(TITLES).nullish(), is_main: z.boolean().default(false), relation: optionalText(100), phone: optionalMobile(), may_be_told: z.boolean().default(false) })).max(30).default([]),
 });
 const regularSchema = z.object({
   title: z.string().trim().min(1, "Write what the work is").max(150), every_months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]), next_period: z.iso.date(), due_day: z.number().int().min(1).max(31),
@@ -71,7 +74,8 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
     // Work finished in the last two weeks is news to the client; older work is not.
     const work = [...s.work, ...s.done.filter((t: any) => t.done_on >= addDays(todayISO(), -14))];
     if (!work.length) throw new HttpError(409, "There is no work in hand for this client, and nothing finished in the last two weeks");
-    res.json({ message: clientMessage(s.name, work, (await loadSettings(db)).org_name), phone: s.phone });
+    const to = greet((await mainContacts(db, [s.id])).get(s.id)!);
+    res.json({ message: clientMessage(to.name, work, (await loadSettings(db)).org_name), phone: to.phone });
   });
   /** What a client comes for, and who may call for them. */
   router.put("/status/:id/client", async (req, res) => {
@@ -85,11 +89,23 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
       await q.query("DELETE FROM client_services WHERE client_id = $1", [c]);
       if (ids.length) await q.query("INSERT INTO client_services (client_id, service_id) SELECT $1, x FROM unnest($2::int[]) x", [c, ids]);
       await q.query("DELETE FROM client_contacts WHERE client_id = $1", [c]);
-      for (const k of i.contacts) await q.query("INSERT INTO client_contacts (client_id, name, relation, phone, may_be_told) VALUES ($1, $2, $3, $4, $5)", [c, k.name, k.relation, k.phone, k.may_be_told]);
+      const main = i.contacts.findIndex((k) => k.is_main);
+      for (const [n, k] of i.contacts.entries()) {
+        const said = readTitle(k.name);
+        await q.query("INSERT INTO client_contacts (client_id, name, title, relation, phone, may_be_told, is_main) VALUES ($1, $2, $3, $4, $5, $6, $7)", [c, said.name, k.title ?? said.title, k.relation, k.phone, k.may_be_told, n === main]);
+      }
       return r.rows[0].name;
     });
     await files.syncClient(c);
     res.json({ ok: true, name });
+  });
+
+  /** Open work whose last date is near or gone, for the Check list on Status. */
+  router.get("/office/check", async (_req, res) => {
+    const today = todayISO();
+    const { check_days } = await visitHours(db);
+    const rows = (await db.query(`${TASKS} AND t.status <> 'done' AND t.due_on <= $1::date ORDER BY t.due_on, lower(c.name), t.id LIMIT 200`, [addDays(today, check_days)])).rows;
+    res.json({ today, days: check_days, items: await withDocs(db, rows) });
   });
 
   // ---- Today

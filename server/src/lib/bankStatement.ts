@@ -87,7 +87,7 @@ export async function readStatement(file: Buffer): Promise<{ lines: StatementLin
   if (!lines.length) throw new HttpError(400, "No payments were found under the headings");
   return { lines, skipped };
 }
-function decode(b: Buffer): string {
+export function decode(b: Buffer): string {
   if (b[0] === 0xff && b[1] === 0xfe) return b.toString("utf16le");
   if (b.includes(0)) throw new HttpError(400, "That file can't be read. Download the statement from the bank as Excel (.xlsx) or CSV.");
   if (/^\s*<(html|!doctype|table)/i.test(b.toString("latin1", 0, 200))) throw new HttpError(400, "That is a web page saved with an Excel name. Open it in Excel, choose Save As, and pick “Excel Workbook (*.xlsx)”.");

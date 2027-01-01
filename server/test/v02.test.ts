@@ -515,7 +515,7 @@ describe("CSV exports for filing", () => {
   };
 
   it("exports the bills register in Excel-friendly form, honouring the filters", async () => {
-    const c = await newClient("Register Co", { gstin: "24AAAAA0000A1Z5" });
+    const c = await newClient("Register Co", { gstin: "24AAAAA0000A1Z8" });
     const bill = await newBill(c.id, { bill_date: "2180-05-01", due_date: "2180-05-10", items: [line(123_456, "Work", 2)] });
     await pay(bill.id, 100_000, { paid_on: "2026-01-15" });
     const text = await csv(`/api/exports/bills.csv?client_id=${c.id}&fy=2180`);
@@ -523,7 +523,7 @@ describe("CSV exports for filing", () => {
     const rows = text.slice(1).trim().split("\r\n");
     expect(rows[0]).toBe("Bill no.,Bill date,Financial year,Due date,Client,Client GSTIN,Status,Overdue,Fees,GST rate %,GST,Paid on behalf,Total,Credit notes,Paid,Last paid on,Discount,Balance due,Created by");
     expect(rows).toHaveLength(2);
-    expect(rows[1]).toBe(`${bill.bill_no},2180-05-01,2180-81,2180-05-10,Register Co,24AAAAA0000A1Z5,Part paid,No,2469.12,0,0.00,0.00,2469.12,0.00,1000.00,2026-01-15,0.00,1469.12,Asha Staff`);
+    expect(rows[1]).toBe(`${bill.bill_no},2180-05-01,2180-81,2180-05-10,Register Co,24AAAAA0000A1Z8,Part paid,No,2469.12,0,0.00,0.00,2469.12,0.00,1000.00,2026-01-15,0.00,1469.12,Asha Staff`);
     expect((await csv(`/api/exports/bills.csv?client_id=${c.id}&fy=2179`)).slice(1).trim().split("\r\n")).toHaveLength(1); // header only
     expect((await api.get("/api/exports/bills.csv?status=bogus").set(auth(staff))).status).toBe(400);
   });

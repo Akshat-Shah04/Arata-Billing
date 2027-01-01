@@ -1,3 +1,4 @@
+import { FORMAL_SQL } from "./clientName.js";
 import { z } from "zod";
 import type { Queryable } from "../db/index.js";
 import { assertClientUsable } from "./billInput.js";
@@ -9,7 +10,7 @@ import { daysBetween } from "./reminders.js";
 /** Work in hand: its states, how it is read, and every change to it. Used by the Work page, the status check and the staff desk. */
 export const STATUSES = ["todo", "client", "doing", "dept", "done"] as const;
 export type Status = (typeof STATUSES)[number];
-export const STATUS_WORDS: Record<Status, string> = { todo: "Not started", client: "Waiting for client", doing: "In progress", dept: "Waiting for department", done: "Done" };
+export const STATUS_WORDS: Record<Status, string> = { todo: "Not started", client: "Waiting for client", doing: "In progress", dept: "Waiting for tax department", done: "Done" };
 /** Open work that nobody has touched for this many days is shown in red: what it says may no longer be true. */
 export const STALE_DAYS = 7;
 
@@ -33,7 +34,7 @@ const DOCS = `SELECT td.task_id, d.id, d.name, d.shared, (CASE WHEN d.shared THE
   FROM task_docs td JOIN tasks t ON t.id = td.task_id JOIN doc_types d ON d.id = td.doc_type_id
   LEFT JOIN client_docs cd ON cd.client_id = t.client_id AND cd.doc_type_id = d.id`;
 /** A bill that was cancelled does not count, so the work goes back to waiting for a bill. */
-export const TASKS = `SELECT t.id, t.client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email, g.name AS group_name, t.title, t.fy_start, t.due_on::text AS due_on, t.status, t.done_on::text AS done_on, t.no_bill, t.notes,
+export const TASKS = `SELECT t.id, t.client_id, c.name AS client_name, (${FORMAL_SQL}) AS client_title, c.phone AS client_phone, c.email AS client_email, g.name AS group_name, t.title, t.fy_start, t.due_on::text AS due_on, t.status, t.done_on::text AS done_on, t.no_bill, t.notes,
     t.rev, t.asked_on::text AS asked_on, t.next_step, t.next_on::text AS next_on, t.ack_no, t.touched_on::text AS touched_on, t.regular_id,
     b.id AS bill_id, b.bill_no
   FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN client_groups g ON g.id = c.group_id LEFT JOIN bills b ON b.id = t.bill_id AND b.status = 'active' WHERE t.deleted_at IS NULL`;

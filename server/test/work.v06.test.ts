@@ -52,25 +52,25 @@ describe("clients from Excel", () => {
     const r = await api.get("/api/clients/import/sheet.xlsx").set(auth()).buffer(true).parse(binary);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(r.body);
-    expect((wb.worksheets[0].getRow(1).values as string[]).slice(1)).toEqual(HEAD);
+    expect((wb.worksheets[0].getRow(1).values as string[]).slice(1)).toEqual([...HEAD, "Owner or contact person", "Mobile of contact person"]);
     expect((await send(r.body)).body.error).toMatch(/no clients under the headings/);
   });
 
-  it("shows mistakes row by row and saves nothing until they are corrected", async () => {
-    const bad = await sheet([["Firm's own title"], HEAD, ["Good One", 9876543210, "", "", "", "", "", "", "", "", 5000, new Date(Date.UTC(2026, 2, 31))], ["", "98"], ["Bad PAN", "", "", "ABC"], ["Good one", "", "", "", "", "", "", "", "", "", "12 lakh"], ["Advance", "", "", "", "", "", "", "", "", "", -500], ["Total", "", "", "", "", "", "", "", "", "", 4500]]);
+  it("shows what is not clear row by row, and adds only the rows that are", async () => {
+    const bad = await sheet([["Firm's own title"], HEAD, ["Good One", 9876543210, "", "", "", "", "", "", "", "", 5000, new Date(Date.UTC(2026, 2, 31))], ["", "98"], ["Odd PAN", "", "", "ABC"], ["Good one", "", "", "", "", "", "", "", "", "", "12 lakh"], ["Advance", "", "", "", "", "", "", "", "", "", -500], ["Total", "", "", "", "", "", "", "", "", "", 4500]]);
     const p = (await send(bad)).body;
-    expect([p.saved, p.counts, p.opening_paise]).toEqual([false, { new: 1, opening: 0, same: 0, wrong: 4 }, 500000]);
-    expect(p.rows.map((r: any) => [r.row, r.state])).toEqual([[3, "new"], [4, "wrong"], [5, "wrong"], [6, "wrong"], [7, "wrong"]]);
-    const refused = await send(bad, true);
-    expect([refused.status, refused.body.error]).toEqual([400, expect.stringMatching(/4 rows need correcting/)]);
+    expect([p.saved, p.counts, p.opening_paise]).toEqual([false, { new: 2, opening: 0, fill: 0, same: 0, wrong: 3 }, 500000]);
+    expect(p.rows.map((r: any) => [r.row, r.state])).toEqual([[3, "new"], [4, "wrong"], [5, "new"], [6, "wrong"], [7, "wrong"]]);
+    expect(p.rows[2].message).toMatch(/PAN “ABC” is not right, so it is left blank/);
     expect((await ok("get", "/api/clients")).total).toBe(0);
-    expect((await send(Buffer.from("hello"))).body.error).toMatch(/not an Excel file/);
+    expect((await send(await sheet([HEAD, ["", "98"]]), true)).body.error).toMatch(/nothing to add/);
+    expect((await send(Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2d]))).body.error).toMatch(/not an Excel or CSV file/);
     expect((await send(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]))).body.error).toMatch(/old .xls/);
   });
 
   it("adds clients, their groups and what they owe, once, without counting it as fees", async () => {
     const good = await sheet([HEAD, ["Asha Patel", "+91 98765 43210", "asha@example.com", "abcde1234f", "", "F1", "Patel family", "", "Ahmedabad", "", "₹12,500.00", "31/03/2026"], ["Bina Patel", "", "", "", "", "", "patel FAMILY", "", "", "", "", ""]]);
-    expect((await send(good)).body.counts).toEqual({ new: 2, opening: 0, same: 0, wrong: 0 });
+    expect((await send(good)).body.counts).toEqual({ new: 2, opening: 0, fill: 0, same: 0, wrong: 0 });
     expect((await send(good, true)).body.saved).toBe(true);
     const clients = (await ok("get", "/api/clients")).items;
     expect(clients.map((c: any) => [c.name, c.phone, c.pan, c.group_name])).toEqual([["Asha Patel", "9876543210", "ABCDE1234F", "Patel family"], ["Bina Patel", null, null, "Patel family"]]);
@@ -82,7 +82,7 @@ describe("clients from Excel", () => {
     expect([fees.rows.length, fees.summary.outstanding_paise]).toEqual([0, 0]);
     expect((await ok("get", `/api/reports/ledger?client_id=${clients[0].id}&from=2026-04-01&to=${today}`)).opening_paise).toBe(1250000);
     // Importing the same sheet again adds nothing twice.
-    expect((await send(good)).body.counts).toEqual({ new: 0, opening: 0, same: 1, wrong: 1 });
+    expect((await send(good)).body.counts).toEqual({ new: 0, opening: 0, fill: 0, same: 1, wrong: 1 });
     // The next real bill still gets the first number of its own series.
     const real = await ok("post", "/api/bills", { client_id: clients[1].id, items: [{ description: "Fees", quantity: 1, unit_price_paise: 100000 }] });
     expect(real.bill_no).toMatch(/^\d{4}-\d{2}\/0001$/);

@@ -1,3 +1,4 @@
+import { FORMAL_SQL } from "../lib/clientName.js";
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db/index.js";
@@ -94,7 +95,7 @@ export function reminderRoutes(db: Db, mailer: Mailer): Router {
   router.post("/whatsapp", async (req, res) => {
     const input = whatsappSchema.parse(req.body);
     const { client, bills } = await pickBills(db, input.client_id, input.bill_ids);
-    await recordReminder(db, { client, bills, channel: "whatsapp", status: "opened", automatic: false, sentTo: client.client_phone, message: input.message, userId: req.user!.id });
+    await recordReminder(db, { client, bills, channel: "whatsapp", status: "opened", automatic: false, sentTo: client.to_phone, message: input.message, userId: req.user!.id });
     res.status(201).json({ ok: true });
   });
 
@@ -102,7 +103,7 @@ export function reminderRoutes(db: Db, mailer: Mailer): Router {
     const { page, limit, offset } = parsePaging(req.query);
     const total = (await db.query<{ n: number }>("SELECT COUNT(*) AS n FROM reminders")).rows[0].n;
     const { rows } = await db.query(
-      `SELECT r.id, r.channel, r.status, r.automatic, r.sent_to, r.message, r.error, r.total_paise, r.created_at, c.name AS client_name, u.full_name AS created_by_name,
+      `SELECT r.id, r.channel, r.status, r.automatic, r.sent_to, r.message, r.error, r.total_paise, r.created_at, c.name AS client_name, (${FORMAL_SQL}) AS client_title, u.full_name AS created_by_name,
               (SELECT string_agg(b.bill_no, ', ' ORDER BY b.id) FROM reminder_bills rb JOIN bills b ON b.id = rb.bill_id WHERE rb.reminder_id = r.id) AS bill_nos
        FROM reminders r JOIN clients c ON c.id = r.client_id LEFT JOIN users u ON u.id = r.created_by
        ORDER BY r.id DESC LIMIT $1 OFFSET $2`,

@@ -94,7 +94,7 @@ describe("encrypted values", () => {
 
   it("the payroll that is closed for a month keeps the PAN encrypted too", async () => {
     await first.ok("post", "/api/payroll/months/2026-04/finalise");
-    expect((await raw(first.db)).filter((v) => v.startsWith("raw enc:v1:"))).toHaveLength(7);
+    expect((await raw(first.db)).filter((v) => v.startsWith("raw enc:v1:"))).toHaveLength(8);
     expect((await first.db.query<any>("SELECT pan FROM payroll_lines")).rows[0].pan).toBe(PANS[1]);
   });
 
@@ -212,7 +212,7 @@ describe("a backup on another PC", () => {
       expect((await o.call("post", "/api/data-key/new", { password: "wrong", confirm: "EMPTY" })).status).toBe(403);
       expect((await o.call("post", "/api/data-key/new", { password: PASS, confirm: "yes" })).status).toBe(400);
       expect(vaultMissing()).toBe(true);
-      expect((await o.ok("post", "/api/data-key/new", { password: PASS, confirm: "EMPTY" })).emptied).toBe(7);
+      expect((await o.ok("post", "/api/data-key/new", { password: PASS, confirm: "EMPTY" })).emptied).toBe(8);
       expect((await o.ok("get", "/api/clients/1")).pan).toBeNull();
       await o.ok("put", "/api/clients/1", { name: "Asha Patel", pan: PANS[2] });
       expect((await o.ok("get", "/api/clients/1")).pan).toBe(PANS[2]);

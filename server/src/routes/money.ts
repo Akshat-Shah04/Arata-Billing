@@ -1,3 +1,4 @@
+import { FORMAL_SQL } from "../lib/clientName.js";
 import ExcelJS from "exceljs";
 import { Router, type Response } from "express";
 import { z } from "zod";
@@ -32,7 +33,7 @@ const repeatSchema = z.object({
   next_on: z.iso.date(), ends_on: z.iso.date().nullish(), automatic: z.boolean(), active: z.boolean().default(true),
 });
 
-const ADVANCES = `SELECT a.id, a.adv_no, a.client_id, c.name AS client_name, a.amount_paise, a.received_on::text AS received_on, a.method, a.reference, a.notes, a.voided_at, a.void_reason,
+const ADVANCES = `SELECT a.id, a.adv_no, a.client_id, c.name AS client_name, (${FORMAL_SQL}) AS client_title, a.amount_paise, a.received_on::text AS received_on, a.method, a.reference, a.notes, a.voided_at, a.void_reason,
     u.used_paise, (CASE WHEN a.voided_at IS NULL THEN a.amount_paise - u.used_paise ELSE 0 END)::bigint AS left_paise, u.bills
   FROM advances a JOIN clients c ON c.id = a.client_id
   CROSS JOIN LATERAL (SELECT COALESCE(SUM(p.amount_paise), 0)::bigint AS used_paise, string_agg(b.bill_no, ', ' ORDER BY p.id) AS bills
@@ -166,9 +167,12 @@ export function moneyRoutes(db: Db, files: ClientFiles): Router {
   };
   router.get("/repeat-bills", async (_req, res) => {
     const today = todayISO();
+    const fees = new Map((await db.query<{ id: number; price_paise: number; name: string }>("SELECT id, name, price_paise FROM services")).rows.map((s) => [s.id, s]));
     const items = (await repeats(db, "TRUE", [])).map((r) => {
       const next = itemsFor(r.items, r.next_on);
-      return { ...r, next_items: next, amount_paise: next.reduce((t, i) => t + i.quantity * i.unit_price_paise, 0), waiting: r.active && r.next_on <= today && (!r.automatic || r.last_error !== null) };
+      // The service's fee was changed since. The repeat bill keeps its own fee until someone says otherwise.
+      const other_fees = r.active ? r.items.flatMap((i) => { const s = i.service_id ? fees.get(i.service_id) : undefined; return s && i.kind !== "reimbursement" && s.price_paise !== i.unit_price_paise ? [{ service_id: s.id, name: s.name, here_paise: i.unit_price_paise, now_paise: s.price_paise }] : []; }) : [];
+      return { ...r, other_fees, next_items: next, amount_paise: next.reduce((t, i) => t + i.quantity * i.unit_price_paise, 0), waiting: r.active && r.next_on <= today && (!r.automatic || r.last_error !== null) };
     });
     res.json({ items, waiting: items.filter((r) => r.waiting).length });
   });

@@ -1,4 +1,5 @@
 import type { Queryable } from "../db/index.js";
+import { FORMAL_SQL } from "./clientName.js";
 import { todayISO } from "./fy.js";
 import type { BillSnapshot } from "./history.js";
 import { settle } from "./settlement.js";
@@ -66,7 +67,7 @@ export const BILL_LIST_COLUMNS = `
   b.status, b.subtotal_paise, b.gst_rate_percent, b.gst_paise, b.reimbursement_paise, b.total_paise,
   COALESCE(p.paid, 0)::bigint AS paid_paise, p.last_paid_on, COALESCE(cn.credited, 0)::bigint AS credited_paise,
   COALESCE(d.discounted, 0)::bigint AS discount_paise,
-  b.client_id, c.name AS client_name, c.phone AS client_phone, c.city AS client_city,
+  b.client_id, c.name AS client_name, c.phone AS client_phone, c.city AS client_city, (${FORMAL_SQL}) AS client_title,
   c.gstin AS client_gstin, c.is_deleted AS client_deleted, b.created_at, cu.full_name AS created_by_name,
   c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, b.repeat_id, b.is_opening`;
 
@@ -86,8 +87,9 @@ export async function getBill(q: Queryable, id: number) {
       `SELECT b.id, b.bill_no, b.bill_date::text AS bill_date, b.due_date::text AS due_date, ${FY_START_SQL} AS fy_start,
               b.notes, b.status, b.cancelled_at, b.cancel_reason, xu.full_name AS cancelled_by_name,
               b.subtotal_paise, b.gst_rate_percent, b.gst_paise, b.reimbursement_paise, b.total_paise,
-              b.client_id, c.name AS client_name, c.group_id, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, c.phone AS client_phone, c.city AS client_city,
-              c.address AS client_address, c.gstin AS client_gstin, c.pan AS client_pan, c.file_no AS client_file_no, c.email AS client_email,
+              b.client_id, c.name AS client_name, c.group_id, (${FORMAL_SQL}) AS client_title, (SELECT g.name FROM client_groups g WHERE g.id = c.group_id) AS group_name, c.phone AS client_phone, b.to_city AS client_city,
+              b.to_name AS bill_to, b.to_address AS client_address, b.to_gstin AS client_gstin, b.to_pan AS client_pan, b.to_file_no AS client_file_no, c.email AS client_email,
+              (b.to_address IS DISTINCT FROM c.address OR b.to_city IS DISTINCT FROM c.city OR b.to_gstin IS DISTINCT FROM c.gstin OR b.to_file_no IS DISTINCT FROM c.file_no OR b.to_name NOT IN (c.name, concat_ws(' ', ${FORMAL_SQL}, c.name))) AS client_changed,
               b.created_at, b.updated_at, b.repeat_id, b.is_opening, (${UNUSED_ADVANCE_SQL}) AS client_advance_paise,
               cu.full_name AS created_by_name, uu.full_name AS updated_by_name
        FROM bills b
@@ -189,8 +191,8 @@ export async function getCreditNote(q: Queryable, id: number) {
       `SELECT n.id, n.cn_no, n.cn_date::text AS cn_date, n.reason, n.subtotal_paise, n.gst_rate_percent, n.gst_paise,
               n.total_paise, n.created_at, u.full_name AS created_by_name,
               b.id AS bill_id, b.bill_no, b.bill_date::text AS bill_date,
-              c.id AS client_id, c.name AS client_name, c.phone AS client_phone, c.city AS client_city,
-              c.address AS client_address, c.gstin AS client_gstin, c.pan AS client_pan, c.file_no AS client_file_no
+              c.id AS client_id, c.name AS client_name, c.phone AS client_phone, b.to_city AS client_city,
+              b.to_name AS bill_to, b.to_address AS client_address, b.to_gstin AS client_gstin, b.to_pan AS client_pan, b.to_file_no AS client_file_no
        FROM credit_notes n
        JOIN bills b ON b.id = n.bill_id
        JOIN clients c ON c.id = b.client_id

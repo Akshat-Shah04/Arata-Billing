@@ -318,7 +318,7 @@ function partyAndTitle(
   // Left: the client.
   pen.draw("TO", PAGE.margin, pen.y, { size: 7.5, bold: true, color: MUTED });
   pen.y += 12;
-  pen.paragraph(d.client_name, PAGE.margin, leftW, { size: 12, bold: true, gap: 1 });
+  pen.paragraph(d.bill_to || d.client_name, PAGE.margin, leftW, { size: 12, bold: true, gap: 1 });
   if (d.client_address) pen.paragraph(d.client_address, PAGE.margin, leftW, { size: 9 });
   if (d.client_city) pen.paragraph(d.client_city, PAGE.margin, leftW, { size: 9 });
   const ids = [d.client_pan && `PAN: ${d.client_pan}`, d.client_gstin && `GSTIN: ${d.client_gstin}`].filter(Boolean).join("     ");
@@ -669,7 +669,7 @@ export function renderReceiptPdf(r: Receipt, org: Settings, logo: Logo | null): 
 
     const how = receivedHow(r.method, METHOD_LABELS[r.method as PaymentMethod] ?? r.method, r.reference);
     pen.paragraph(
-      `Received with thanks from ${r.client_name} the sum of ${money(r.amount_paise)} (${amountInWords(r.amount_paise)}) ${how} on ${prettyDate(r.paid_on)}, towards bill No. ${r.bill_no} dated ${prettyDate(r.bill_date)}.`,
+      `Received with thanks from ${r.bill_to || r.client_name} the sum of ${money(r.amount_paise)} (${amountInWords(r.amount_paise)}) ${how} on ${prettyDate(r.paid_on)}, towards bill No. ${r.bill_no} dated ${prettyDate(r.bill_date)}.`,
       PAGE.margin, CONTENT_WIDTH, { size: 11, gap: 14 },
     );
 
@@ -949,7 +949,7 @@ export function renderFeesReportPdf(r: FeesReport, org: Settings, logo: Logo | n
 }
 
 /** One employee's payslip for a finalised month: days, earnings beside deductions, and the net in words. */
-export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_account_number: string | null; joined_on: string }, org: Settings, logo: Logo | null, password: string | null = null): Promise<Buffer> {
+export function renderPayslipPdf(l: PayLine & { month: string; employee_code: string | null; bank_last4: string | null; joined_on: string }, org: Settings, logo: Logo | null, password: string | null = null): Promise<Buffer> {
   return build(`Payslip ${monthLabel(l.month)} ${l.employee_name}`, org, (pen) => {
     letterhead(pen, org, logo);
     titleBlock(pen, "PAYSLIP", [`For the month of ${monthLabel(l.month)}`]);
@@ -960,7 +960,7 @@ export function renderPayslipPdf(l: PayLine & { month: string; employee_code: st
       ["Employee code", l.employee_code || "-"],
       ["PAN", l.pan || "-"],
       ["Date of joining", prettyDate(l.joined_on)],
-      ["Bank account", l.bank_account_number ? `Ending ${l.bank_account_number.slice(-4)}` : "-"],
+      ["Bank account", l.bank_last4 ? `Ending ${l.bank_last4}` : "-"],
       ["Days in month", days(l.days_in_month)],
       ["Paid days", days(l.paid_days)],
       ["Absent / paid leave (days)", `${days(l.unpaid_days)} / ${days(l.leave_days)}`],

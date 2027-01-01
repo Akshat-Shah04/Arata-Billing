@@ -77,6 +77,8 @@ export interface FeesReport {
    * received_paise: received so far on the bills dated in that month. collected_paise: receipts dated in that month
    * (money that came in that month, on any bill).
    */
+  /** Fees by service, the largest first. Typed lines go together under their own words. */
+  services: { name: string; bills: number; fees_paise: number }[];
   months: { month: string; bills: number; fees_paise: number; gst_paise: number; reimbursement_paise: number; received_paise: number; collected_paise: number }[];
 }
 
@@ -151,6 +153,11 @@ export async function buildFeesReport(q: Queryable, o: { from: string; to: strin
     return row;
   });
 
+  const services = (await q.query<FeesReport["services"][number]>(
+    `SELECT min(COALESCE(s.name, i.description)) AS name, COUNT(DISTINCT b.id)::int AS bills, SUM(i.quantity * i.unit_price_paise)::bigint AS fees_paise
+     FROM bill_items i JOIN bills b ON b.id = i.bill_id JOIN clients c ON c.id = b.client_id LEFT JOIN services s ON s.id = i.service_id
+     WHERE b.status = 'active' AND NOT b.is_opening AND i.kind = 'fee' AND b.bill_date BETWEEN $1::date AND $2::date AND ($3::int IS NULL OR c.group_id = $3::int)
+     GROUP BY COALESCE(s.id::text, lower(i.description)) ORDER BY 3 DESC, 1`, [o.from, o.to, o.groupId ?? null])).rows;
   const receipts = (
     await q.query<FeesReportReceipt>(
       `SELECT p.receipt_no, p.paid_on::text AS paid_on, c.name AS client_name,
@@ -172,5 +179,5 @@ export async function buildFeesReport(q: Queryable, o: { from: string; to: strin
     summary.receipts++;
     monthOf(r.paid_on).collected_paise += r.amount_paise;
   }
-  return { from: o.from, to: o.to, group_name: groupName, rows: out, receipts, summary, months: [...months.keys()].sort().map((k) => months.get(k)!) };
+  return { from: o.from, to: o.to, group_name: groupName, rows: out, receipts, summary, services, months: [...months.keys()].sort().map((k) => months.get(k)!) };
 }
