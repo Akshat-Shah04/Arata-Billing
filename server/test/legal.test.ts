@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { billTitle, gstFacts, gstLines } from "../src/lib/gst.js";
 
@@ -20,9 +21,9 @@ describe("licences and terms", () => {
   it("has the same version everywhere, and texts for the installer without an open placeholder", () => {
     const v = JSON.parse(read("server/package.json")).version;
     expect(JSON.parse(read("client/package.json")).version).toBe(v);
-    const out = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "texts-"));
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "texts-"));
     for (const e of ["Standard", "Arata"]) {
-      execSync(`node installer/texts.mjs ${e} ${JSON.stringify(out)}`, { cwd: repo });
+      execFileSync(process.execPath, ["installer/texts.mjs", e, out], { cwd: repo });
       for (const f of ["terms.rtf", "info-before.rtf", "info-after.rtf", "legal/Terms of use.txt"]) {
         const t = fs.readFileSync(path.join(out, f), "utf8");
         expect(t).not.toContain("{{");

@@ -54,6 +54,9 @@ jobs:
 
       - name: Run the server tests
         working-directory: server
+        env:
+          # The tests of v1.1.1 write to this folder; Windows has no /tmp.
+          TMPDIR: ${{ runner.temp }}
         run: |
           npm ci
           npm test
