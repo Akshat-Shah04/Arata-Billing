@@ -30,7 +30,7 @@ export default function Connect() {
         {app.asked && !again ? (
           <>
             <div className="connect-code" aria-label="Code">{app.asked.code}</div>
-            <p>On the main computer, the administrator opens <strong>Office, Computers</strong> and allows <strong>{app.asked.name}</strong> with this code.</p>
+            <p>A message with this code comes up on the main computer. Ask for <strong>{app.asked.name}</strong> to be allowed there.</p>
             <p className="muted small">This page then opens by itself.</p>
             <button className="link" onClick={() => { setName(app.asked!.name); setAgain(true); }}>Change the name</button>
           </>

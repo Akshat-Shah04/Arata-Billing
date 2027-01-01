@@ -62,7 +62,7 @@ export async function askToConnect(db: Db, name: string, oldKey: string): Promis
     await q.query("LOCK TABLE computer_requests IN EXCLUSIVE MODE");
     await q.query("DELETE FROM computer_requests WHERE asked_at < now() - interval '1 day' OR key_hash = $1", [hashKey(oldKey)]);
     const codes = (await q.query<{ code: string }>("SELECT code FROM computer_requests")).rows.map((r) => r.code);
-    if (codes.length >= WAITING_MOST) throw new HttpError(429, "Too many computers are waiting. Ask the administrator to look at them first.");
+    if (codes.length >= WAITING_MOST) throw new HttpError(429, "Too many computers are waiting. Look at them on the main computer first.");
     let code: string;
     do code = String(crypto.randomInt(1000, 10_000)); while (codes.includes(code));
     const key = crypto.randomBytes(32).toString("base64url");

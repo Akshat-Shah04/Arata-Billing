@@ -29,7 +29,7 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/security.v06.test.ts`](../server/test/security.v06.test.ts) | v0.6: signature, locked backups, restore, activity log, new version | 9 | 9 passed |
 | [`server/test/attendance.v06.test.ts`](../server/test/attendance.v06.test.ts) | v0.6: attendance register, holidays, staff page | 8 | 8 passed |
 | [`server/test/vault.v06.test.ts`](../server/test/vault.v06.test.ts) | v0.6: PAN, account numbers and mail password encrypted, moving to another PC | 10 | 10 passed |
-| [`server/test/office.v11.test.ts`](../server/test/office.v11.test.ts) | v1.1: status check, client page, double data, notes, regular work, weekly check, staff desk | 19 | 19 passed |
+| [`server/test/office.v11.test.ts`](../server/test/office.v11.test.ts) | v1.1: status check, client page, double data, notes, regular work, staff desk | 19 | 19 passed |
 | [`server/test/deadlines.v11.test.ts`](../server/test/deadlines.v11.test.ts) | v1.1: every legal date of 2027, extensions, work that follows them, calendar file | 9 | 9 passed |
 | [`server/test/computers.v11.test.ts`](../server/test/computers.v11.test.ts) | v1.1: several computers, billing closed to staff computers (every function tried one by one), two people changing the same work | 12 | 12 passed |
 | **Total** | | **308** | **308 passed** |
@@ -312,7 +312,7 @@ Done in a throwaway preview copy (its own database, sample clients and bills), n
 | Statement of account (v0.3) | Group statement PDF follows the firm's format: STATEMENT OF ACCOUNT AS ON date, To: group (members), Date / Particulars / Bill-Ref / Debit / Credit / Balance with wrapped particulars, Total, OUTSTANDING BALANCE, bills pending with receipts applied oldest first, closing request with bank details, E. & O.E. |
 | Fees report (v0.3) | Reports page shows summary tiles and month by month; landscape PDF fits all columns; Excel has Summary, Month by month and Bills sheets. |
 | Forgot password (v0.3) | Login page has the Forgot password link; the request page shows; reset emails are covered by automated tests with a stand-in mailer (no real email was sent). |
-| Status, client page, office and staff desk (v1.1) | Walked through in a running copy with sample data, on a computer and a phone size, light and dark: search, notes, message for WhatsApp, progress, double PAN, regular work, weekly check, PIN and desk, printed list. The sample data was made in 0.6.0 and updated to 1.1.0; bills, work and PANs came through. |
+| Status, client page, office and staff desk (v1.1) | Walked through in a running copy with sample data, on a computer and a phone size, light and dark: search, notes, message for WhatsApp, progress, double PAN, regular work, PIN and desk, printed list. The sample data was made in 0.6.0 and updated to 1.1.0; bills, work and PANs came through. |
 | Several computers (v1.1) | Three browsers over three separate connections to one server with data updated from 0.6.0: main computer, staff computer, second computer of the administrator. Asking, code, allowing, PIN, addresses of billing pages typed on the staff computer, the same work open on two, taking billing back, removing. Real computers on a real office network were not tried. |
 | Installer artwork | Icon frames (16 to 256 px) read back correctly; wizard picture checked visually. |
 

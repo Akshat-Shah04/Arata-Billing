@@ -170,11 +170,12 @@ PGlite (Postgres in WebAssembly) with no database to install, while production u
 - Migrations live in `server/migrations/` and run in order at startup.
 - An ORM can be introduced later without changing how the app is structured.
 
-## 13. Staff work with a PIN, not an account (v1.1)
+## 13. Staff press their name, without an account (v1.1)
 
-**Decision.** The Arata edition keeps its one administrator. Staff open a separate desk with the PIN they already use for attendance, on a connected computer.
+**Decision.** The Arata edition keeps its one administrator. Staff open a separate desk on a connected computer by pressing their name. A PIN is asked only from a person who has been given one.
 
-**Why.** Work is only true if the people doing it keep it up to date, and each change must carry a name. Accounts with passwords were not wanted.
+**Why.** Work is only true if the people doing it keep it up to date, and each change must carry a name. Accounts with passwords were not wanted. In an office
+of two to four people who sit together, a PIN for everyone, a desk that locks itself and a weekly check of finished work were more than it needs, and were taken out.
 
 **Consequences.**
 - The desk has its own pass, signed with its own secret. It opens no other function, and an administrator's login does not open the desk.

@@ -16,7 +16,7 @@ export default function WorkAlert() {
     r.waiting > 0 && <><strong>{some(r.waiting, "repeat bill is", "repeat bills are")} waiting for your approval.</strong> <Link to="/repeat-bills">Look at {r.waiting === 1 ? "it" : "them"}</Link></>,
     a.late + a.soon > 0 && <><strong>{[a.late && some(a.late, "piece of work is late", "pieces of work are late"), a.soon && `${a.soon} due within 7 days`].filter(Boolean).join(", ")}.</strong> <Link to="/work">Open the list</Link></>,
     a.stale > 0 && <><strong>{some(a.stale, "piece of work has", "pieces of work have")} not been touched for a week.</strong> <Link to="/office?tab=checks">Look at {a.stale === 1 ? "it" : "them"}</Link></>,
-    a.notes_open > 0 && <><strong>{some(a.notes_open, "note to staff is", "notes to staff are")} open{a.notes_late ? `, ${a.notes_late} past the day` : ""}.</strong> <Link to="/office?tab=notes">Open the notes</Link></>,
+    a.notes_open > 0 && <><strong>{some(a.notes_open, "note to staff is", "notes to staff are")} open{a.notes_late ? `, ${a.notes_late} past the day` : ""}.</strong> <Link to="/office">Open the notes</Link></>,
     a.to_bill > 0 && <><strong>{some(a.to_bill, "piece of finished work has", "pieces of finished work have")} no bill yet.</strong> <Link to="/work?show=to_bill">Make the {a.to_bill === 1 ? "bill" : "bills"}</Link></>,
     a.dsc.length > 0 && <><strong>DSC to renew:</strong> {a.dsc.slice(0, 3).map((d) => `${d.holder} (${d.expired ? "expired" : "expires"} ${formatDate(d.expires_on)})`).join(", ")}{a.dsc.length > 3 ? ` and ${a.dsc.length - 3} more` : ""}. <Link to="/work/dsc">DSC register</Link></>,
   ].filter(Boolean);

@@ -76,14 +76,14 @@ export default function Computers() {
       </section>
       {s && (
         <section className="card"><h2>What staff can do</h2>
-          <label className="check"><input type="checkbox" checked={s.desk_on} onChange={(e) => rules({ desk_on: e.target.checked })} /> Staff desk: keep work up to date with a PIN</label>
+          <label className="check"><input type="checkbox" checked={s.desk_on} onChange={(e) => rules({ desk_on: e.target.checked })} /> Staff desk: staff press their name and keep work up to date</label>
           <p className="hint">They see clients&apos; names, mobile numbers and work. They see no fees, bills, PAN or salaries.</p>
-          <label className="check"><input type="checkbox" checked={s.self_on} onChange={(e) => rules({ self_on: e.target.checked })} /> Attendance: mark themselves present with the same PIN</label>
+          <label className="check"><input type="checkbox" checked={s.self_on} onChange={(e) => rules({ self_on: e.target.checked })} /> Attendance: staff mark themselves present, with a PIN</label>
           {(s.self_on || s.desk_on) && (
             <table style={{ marginTop: "0.8rem" }}>
-              <thead><tr><th>Employee</th><th>PIN (4 to 6 digits)</th><th /></tr></thead>
+              <thead><tr><th>Employee</th><th>PIN, 4 to 6 digits (optional)</th><th /></tr></thead>
               <tbody>{s.people.map((p) => (
-                <tr key={p.id}><td style={{ verticalAlign: "middle" }}>{p.name}{!p.has_pin && <div className="tiny" style={{ color: "var(--warn)" }}>No PIN yet</div>}</td>
+                <tr key={p.id}><td style={{ verticalAlign: "middle" }}>{p.name}{!p.has_pin && <div className="tiny muted">{s.self_on ? "Needs a PIN for attendance" : "Opens by pressing the name"}</div>}</td>
                   <td><input aria-label={`New PIN for ${p.name}`} type="password" autoComplete="new-password" inputMode="numeric" maxLength={6} style={{ maxWidth: "8rem" }} placeholder={p.has_pin ? "Set" : ""} value={pins[p.id] ?? ""} onChange={(e) => setPins({ ...pins, [p.id]: e.target.value.replace(/\D/g, "") })} /></td>
                   <td className="right"><button disabled={(pins[p.id] ?? "").length < 4} onClick={() => void act(`/payroll/attendance/pin/${p.id}`, "PUT", { pin: pins[p.id] }, `PIN saved for ${p.name}. Tell it only to them.`).then((x) => x && setPins({ ...pins, [p.id]: "" }))}>{p.has_pin ? "Change" : "Save"}</button></td></tr>
               ))}{!s.people.length && <tr><td colSpan={3} className="empty-cell">No employees yet. Add them under Payroll.</td></tr>}</tbody>

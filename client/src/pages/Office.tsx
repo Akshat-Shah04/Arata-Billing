@@ -14,7 +14,7 @@ import Computers from "./Computers";
 import Deadlines, { NextDates } from "./Deadlines";
 import { workName, type Note, type Task } from "../work";
 
-const TABS = [["today", "Today"], ["deadlines", "Deadlines"], ["notes", "Notes"], ["checks", "Checks"], ["regular", "Regular work"], ["computers", "Computers"]] as const;
+const TABS = [["today", "Today"], ["deadlines", "Deadlines"], ["checks", "Checks"], ["regular", "Regular work"], ["computers", "Computers"]] as const;
 /** Running the office: what is open today, legal dates, notes to staff, wrong and double data, and work that comes back. */
 export default function Office() {
   const [params] = useSearchParams();
@@ -24,7 +24,7 @@ export default function Office() {
     <>
       <PageHeader title="Office" subtitle="What is open, what is due, and whether the data is right." />
       <nav className="report-tabs no-print" aria-label="Office">{TABS.filter(([k]) => k !== "computers" || admin).map(([k, l]) => <Link key={k} to={k === "today" ? "/office" : `/office?tab=${k}`} className={tab === k ? "active" : ""} aria-current={tab === k ? "page" : undefined}>{l}</Link>)}</nav>
-      {tab === "deadlines" ? <Deadlines /> : tab === "notes" ? <Notes /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : tab === "computers" && admin ? <Computers /> : <Today />}
+      {tab === "deadlines" ? <Deadlines /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : tab === "computers" && admin ? <Computers /> : <Today />}
     </>
   );
 }
@@ -53,6 +53,7 @@ function Today() {
   return (
     <>
       {notice && <Message kind="notice">{notice}</Message>}
+      <Notes />
       <div className="tiles no-print">
         {VIEWS.map(([k, l, f]) => {
           const n = data.items.filter((t) => f(t, data.today)).length;
@@ -82,7 +83,7 @@ function Today() {
   );
 }
 
-// ---- Notes
+// ---- Notes, at the top of Today
 function Notes() {
   const [show, setShow] = useState<"open" | "done">("open");
   const { data, error, reload } = useLoad(() => api<{ items: Note[] }>(`/office/notes${show === "done" ? "?show=done" : ""}`), `notes|${show}`, true);
@@ -93,8 +94,8 @@ function Notes() {
     <>
       {(error || problem) && <Message kind="error">{error || problem}</Message>}
       {notice && <Message kind="notice">{notice}</Message>}
-      <div className="card">
-        <div className="row between" style={{ marginBottom: "0.5rem" }}><Segmented label="Show" value={show} onChange={setShow} options={[{ value: "open", label: "To do" }, { value: "done", label: "Done" }]} /><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" />Note to staff</button></div>
+      <div className="card no-print">
+        <div className="row between" style={{ marginBottom: "0.5rem" }}><h2 style={{ margin: 0 }}>Notes</h2><span style={{ flex: 1 }} /><Segmented label="Show" value={show} onChange={setShow} options={[{ value: "open", label: "To do" }, { value: "done", label: "Done" }]} /><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" />Note to staff</button></div>
         {data && <NoteList notes={data.items} showClient onDone={(n) => api(`/office/notes/${n.id}/done`, { method: "POST", body: {} }).then(() => { setNotice("Note done."); reload(); }).catch((e: Error) => setProblem(e.message))} />}
         {data && !data.items.length && <p className="muted" style={{ margin: "0.8rem 0 0" }}>{show === "open" ? "No open notes. To write one about a client, find the client under Status." : "Nothing done yet."}</p>}
       </div>
@@ -107,21 +108,13 @@ function Notes() {
 interface Check { id: string; title: string; why: string; serious: boolean; count: number; items: { key: string | null; client_ids: number[]; text: string }[] }
 function Checks() {
   const checks = useLoad(() => api<{ items: Check[] }>("/office/checks"), "checks");
-  const proof = useLoad(() => api<{ items: Task[] }>("/office/proof"), "proof");
   const [error, setError] = useState("");
-  const act = (p: Promise<unknown>) => { setError(""); p.then(() => { checks.reload(); proof.reload(); }).catch((e: Error) => setError(e.message)); };
+  const act = (p: Promise<unknown>) => { setError(""); p.then(() => { checks.reload(); }).catch((e: Error) => setError(e.message)); };
   const found = checks.data?.items.filter((c) => c.count > 0) ?? [];
   const clean = checks.data?.items.filter((c) => c.count === 0) ?? [];
   return (
     <>
-      {(error || checks.error || proof.error) && <Message kind="error">{error || checks.error || proof.error}</Message>}
-      <section className="card">
-        <h2>Five to check this week</h2><p className="muted small">Finished work of the last 30 days, picked by chance. Ask to see the acknowledgement or the client&apos;s paper for each.</p>
-        <ul className="list">{proof.data?.items.map((t) => (
-          <li key={t.id}><div className="grow"><div className="title">{t.client_name}: {workName(t)}</div><div className="meta">{t.line}</div></div>
-            {t.checked_on ? <span className="badge ok">Proof seen</span> : <span className="nowrap"><button onClick={() => act(api(`/office/proof/${t.id}`, { method: "POST", body: { right: true } }))}>Proof seen</button> <button className="danger" onClick={() => window.confirm(`No proof for ${t.client_name}, ${workName(t)}?\n\nThe work is opened again.`) && act(api(`/office/proof/${t.id}`, { method: "POST", body: { right: false } }))}>No proof</button></span>}</li>
-        ))}{proof.data && !proof.data.items.length && <li className="muted">Nothing was finished in the last 30 days.</li>}</ul>
-      </section>
+      {(error || checks.error) && <Message kind="error">{error || checks.error}</Message>}
       {found.map((c) => (
         <details key={c.id} className="card check-card" open={c.serious && c.count <= 10}>
           <summary><span className="grow"><strong>{c.title}</strong><span className="muted small">{c.why}</span></span><span className={`badge ${c.serious ? "danger" : "warn"}`}>{c.count}</span></summary>

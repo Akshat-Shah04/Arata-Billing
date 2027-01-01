@@ -102,7 +102,7 @@ A billing software for an accountancy firm to manage clients, services and bills
 - **Client's page**: work, notes, fees, services, contacts, family, papers and history together; the same client is not entered twice by mistake
 - **Office**: all open work with a printed morning list, notes to staff, checks for double and wrong data and regular work
 - **Deadlines**: GST, income tax, TDS, PF/ESI and LLP due dates, who is still open on each, extensions in one step, and a file for the phone's calendar
-- **Staff desk**: staff keep work up to date with a PIN, under their own name, without seeing fees, bills or PAN
+- **Staff desk**: staff press their name and keep work up to date, without seeing fees, bills or PAN
 - **Several computers** on the office network: each is allowed once by the administrator, and billing never opens on a staff computer
 
 Side by side with 0.6.0: [What changed in 1.1](docs/changes-v1.1.md).

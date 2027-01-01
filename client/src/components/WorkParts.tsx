@@ -66,7 +66,7 @@ export function NoteSheet({ open, client, save, onClose, onDone }: { open: boole
     setError("");
     try {
       await save({ text: f.text, client_id: client?.id ?? null, due_on: f.due || null });
-      onDone("Note saved. It is under Office, Notes, and on the staff desk.");
+      onDone("Note saved. Everyone sees it on the staff desk.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return (

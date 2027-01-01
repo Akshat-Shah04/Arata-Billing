@@ -6,7 +6,7 @@ import { createApp } from "../src/app.js";
 import { config } from "../src/config.js";
 import { connect, migrate, type Db } from "../src/db/index.js";
 import { addDays, fyStartOf, prettyDateOf, todayISO } from "../src/lib/fy.js";
-import { clientMessage, phoneDigits, weekStart } from "../src/lib/office.js";
+import { clientMessage, phoneDigits } from "../src/lib/office.js";
 import { dueFor, periodName, runRegularWork } from "../src/lib/regularWork.js";
 import { addMonths } from "../src/lib/repeats.js";
 
@@ -190,20 +190,6 @@ describe("regular work", () => {
   });
 });
 
-describe("the weekly check of proof", () => {
-  it("shows the same five all week, and opens again what has no proof", async () => {
-    expect([weekStart("2026-12-31"), weekStart("2026-12-28"), weekStart("2027-01-03")]).toEqual(["2026-12-28", "2026-12-28", "2026-12-28"]);
-    for (let n = 0; n < 7; n++) await ok("put", `/api/work/${(await add(firm, `Job ${n}`)).id}/status`, { status: "done" });
-    const five = (await ok("get", "/api/office/proof")).items.map((t: any) => t.id);
-    expect(five.length).toBe(5);
-    await ok("post", `/api/office/proof/${five[0]}`, { right: true });
-    expect((await ok("get", "/api/office/proof")).items.map((t: any) => t.id)).toEqual(five);
-    const bad = await ok("post", `/api/office/proof/${five[1]}`, { right: false });
-    expect([bad.status, bad.next_step, bad.done_on]).toEqual(["doing", "Show the proof", null]);
-    await no("post", `/api/office/proof/${five[1]}`, { right: true }, 409, /not finished/);
-  });
-});
-
 describe("the staff desk", () => {
   let key = "", pass = "";
   const at = (m: M, url = "", body?: object, h: object = {}) => api[m](`/api/desk${url}`).set({ "X-Device": key, "X-Desk": pass, ...h }).send(body);
@@ -220,6 +206,14 @@ describe("the staff desk", () => {
     expect((await at("get", "/work")).status).toBe(401);
     pass = (await at("post", "/open", { employee_id: nidhi, pin: "2580" })).body.pass;
     expect((await at("get", "/work")).body.me.name).toBe("Nidhi Test");
+  });
+
+  it("opens by pressing the name for who has no PIN, until one is set", async () => {
+    const free = (await at("post", "/open", { employee_id: hiren })).body.pass;
+    expect((await at("get", "/work", undefined, { "X-Desk": free })).body.me.name).toBe("Hiren Test");
+    expect((await at("post", "/open", { employee_id: nidhi })).status).toBe(403); // she has one, so it is asked for
+    await ok("put", `/api/payroll/attendance/pin/${hiren}`, { pin: "9631" });
+    expect((await at("get", "/work", undefined, { "X-Desk": free })).status).toBe(401);
   });
 
   it("its pass opens nothing else, and an administrator's login does not open it", async () => {

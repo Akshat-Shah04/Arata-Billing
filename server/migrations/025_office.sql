@@ -49,8 +49,6 @@ ALTER TABLE tasks
   ADD COLUMN next_on    DATE,
   ADD COLUMN ack_no     TEXT,
   ADD COLUMN touched_on DATE,
-  -- The proof was seen in the weekly check.
-  ADD COLUMN checked_on DATE,
   ADD COLUMN regular_id INTEGER REFERENCES regular_work (id),
   ADD COLUMN period     DATE;
 UPDATE tasks SET touched_on = COALESCE(done_on, created_at::date);

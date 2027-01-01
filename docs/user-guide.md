@@ -456,25 +456,25 @@ right, as for a proprietor and the firm.
 
 ## 33. Office
 
-- **Today** shows all open work by client. The boxes above it pick out what is late, due for its next step today, waiting for the client or the
+- **Today** shows the notes to staff, and below them all open work by client. The boxes above it pick out what is late, due for its next step today, waiting for the client or the
   department, or not touched for a week. **Print the list** prints what is shown, with room for remarks.
 - **Deadlines** shows the legal due dates of GST, income tax, TDS, PF and ESI, and LLPs, and how many clients are still open on each.
   - **Add clients** beside a date, and their work is added for every period from then on, with the right date.
   - **Move the date** when an extension is notified. All open work for that date moves with it, and the notification number is kept.
   - **Edit the dates** switches off what the office does not need, corrects a date after a change of law, and adds one of your own.
   - **For the phone's calendar** gives a file with the next 12 months. Open it on the phone, or import it in Google Calendar. It works outside the office too.
-- **Notes** are the notes to staff.
 - **Checks** lists the same client entered twice, a PAN and GSTIN that don't agree, and work that has gone quiet. *This is
-  right* takes a finding off the list. **Five to check this week** picks finished work: ask to see the proof. *No proof* opens the work again.
+  right* takes a finding off the list.
 - **Regular work** is work that comes back, such as a monthly return. Choose the clients, the first month and the day it is due. It is added when
   each period has ended, also for months missed while the computer was off, and never twice.
 
 ## 34. Staff desk
 
-For staff, without a login. Under **Office → Computers**, give each person a PIN and connect the computer they use ([35](#35-several-computers)).
+For staff, without a login. Connect the computer they use ([35](#35-several-computers)).
 
-Staff press their name and type their PIN. They see all open work, can update it, tick documents, add work and write notes, all under their own name.
-They see no fees, bills, PAN, GSTIN or salaries. The desk closes after 10 quiet minutes. Five wrong PINs close a name for 15 minutes.
+Staff press their name and start. They see all open work, can update it, tick documents, add work and write notes, all under their own name.
+They see no fees, bills, PAN, GSTIN or salaries. The desk stays open until they press **Change person** or close the browser. Whoever wants a PIN
+can be given one under **Office → Computers**, and is then asked for it. Marking attendance always needs a PIN.
 
 ## 35. Several computers
 
@@ -484,7 +484,7 @@ works on the same data, and what one person changes shows on the other screens w
 | Computer | What opens |
 |---|---|
 | The main computer | Everything, after you log in |
-| A staff computer | The staff desk and attendance, with a PIN. Billing never opens, even with your password |
+| A staff computer | The staff desk and attendance. Billing never opens, even with your password |
 | Your own second computer, allowed for *billing too* | Everything, after you log in |
 | Any other | Nothing. It can only ask to be connected |
 

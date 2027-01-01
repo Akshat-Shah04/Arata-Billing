@@ -19,7 +19,7 @@ export function attendRoutes(db: Db, checkPin: PinCheck = createPinCheck(db)): R
   router.use(async (req, _res, next) => {
     const key = req.get("x-device") ?? "";
     const known = key && (await db.query("SELECT 1 FROM attendance_devices WHERE key_hash = $1", [hashKey(key)])).rowCount;
-    if (!known) throw new HttpError(401, "This computer is not connected. The administrator can allow it under Office, Computers.");
+    if (!known) throw new HttpError(401, "This computer is not connected. It can be allowed on the main computer, under Office, Computers.");
     if (!(await attendanceRules(db)).self_on) throw new HttpError(403, "Marking by staff is switched off");
     next();
   });
@@ -43,7 +43,7 @@ export function attendRoutes(db: Db, checkPin: PinCheck = createPinCheck(db)): R
     const r = await db.query("INSERT INTO attendance (employee_id, day, status, by_self) VALUES ($1, $2::date, 'P', TRUE) ON CONFLICT (employee_id, day) DO NOTHING", [p.id, today]);
     if (!r.rowCount) {
       const now = (await db.query<{ status: keyof typeof WORDS }>("SELECT status FROM attendance WHERE employee_id = $1 AND day = $2::date", [p.id, today])).rows[0]?.status ?? "P";
-      if (now !== "P") throw new HttpError(409, `The administrator has marked you ${WORDS[now]} today. Ask the administrator to change it.`);
+      if (now !== "P") throw new HttpError(409, `You are marked ${WORDS[now]} today. Ask for it to be changed.`);
       return void res.json({ ok: true, name: p.name, already: true });
     }
     await logActivity(db, null, "Present, marked on the staff page", p.name);

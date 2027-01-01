@@ -23,14 +23,14 @@ const short = (s: string) => hashKey(s).slice(0, 16);
 
 /**
  * Mounted at /api/desk, without an account: the staff desk. On a computer the administrator has approved (X-Device), a member of
- * staff opens it with their PIN and keeps work and notes up to date under their own name. The pass (X-Desk) lasts two hours, and
+ * staff opens it by pressing their name (and their PIN, if they have one) and keeps work and notes up to date under their own name. The pass (X-Desk) lasts the day, and
  * ends at once when the PIN changes, the person leaves, the computer is removed or the desk is switched off.
  *
  * It shows clients' names and mobile numbers and their work. Never bills, fees, PAN, salaries or settings.
  */
 export function deskRoutes(db: Db, checkPin: PinCheck): Router {
   const router = Router();
-  const device = async (key: string) => { if (!key || !(await db.query("SELECT 1 FROM attendance_devices WHERE key_hash = $1", [hashKey(key)])).rowCount) throw new HttpError(401, "This computer is not connected. The administrator can allow it under Office, Computers."); };
+  const device = async (key: string) => { if (!key || !(await db.query("SELECT 1 FROM attendance_devices WHERE key_hash = $1", [hashKey(key)])).rowCount) throw new HttpError(401, "This computer is not connected. It can be allowed on the main computer, under Office, Computers."); };
   const staff = async () => (await db.query<{ id: number; name: string; pin_hash: string | null }>("SELECT id, name, pin_hash FROM employees WHERE left_on IS NULL OR left_on >= $1::date ORDER BY lower(name), id", [todayISO()])).rows;
   router.use(async (req, _res, next) => {
     await device(req.get("x-device") ?? "");
@@ -40,19 +40,20 @@ export function deskRoutes(db: Db, checkPin: PinCheck): Router {
   });
   router.get("/", async (_req, res) => { res.json({ today: todayISO(), attend: (await attendanceRules(db)).self_on, people: (await staff()).map((p) => ({ id: p.id, name: p.name, has_pin: p.pin_hash !== null })) }); });
   router.post("/open", async (req, res) => {
-    const i = z.object({ employee_id: z.number().int().positive().max(2_000_000_000), pin: z.string().max(10) }).parse(req.body);
+    const i = z.object({ employee_id: z.number().int().positive().max(2_000_000_000), pin: z.string().max(10).default("") }).parse(req.body);
     const p = (await staff()).find((x) => x.id === i.employee_id);
     if (!p) throw new HttpError(404, "That name is not on the list");
-    const hash = await checkPin(i.employee_id, i.pin);
-    res.json({ pass: jwt.sign({ sub: String(i.employee_id), pin: short(hash), pc: short(req.get("x-device")!) }, SECRET, { expiresIn: "2h" }), name: p.name });
+    // In a small office pressing the name is enough. Who wants a PIN is given one, and is then asked for it.
+    const hash = p.pin_hash ? await checkPin(i.employee_id, i.pin) : "";
+    res.json({ pass: jwt.sign({ sub: String(i.employee_id), pin: short(hash), pc: short(req.get("x-device")!) }, SECRET, { expiresIn: "14h" }), name: p.name });
   });
 
   // From here on a pass is needed.
   router.use(async (req, _res, next) => {
     let c: jwt.JwtPayload;
-    try { c = jwt.verify(req.get("x-desk") ?? "", SECRET) as jwt.JwtPayload; } catch { throw new HttpError(401, "Type your PIN again"); }
+    try { c = jwt.verify(req.get("x-desk") ?? "", SECRET) as jwt.JwtPayload; } catch { throw new HttpError(401, "Press your name again"); }
     const p = (await staff()).find((x) => x.id === Number(c.sub));
-    if (!p?.pin_hash || c.pin !== short(p.pin_hash) || c.pc !== short(req.get("x-device") ?? "")) throw new HttpError(401, "Type your PIN again");
+    if (!p || c.pin !== short(p.pin_hash ?? "") || c.pc !== short(req.get("x-device") ?? "")) throw new HttpError(401, "Press your name again");
     req.desk = { name: p.name };
     next();
   });

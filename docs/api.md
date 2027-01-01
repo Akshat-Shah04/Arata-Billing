@@ -434,8 +434,6 @@ GSTIN differs from the PAN. Send `same_ok: true` when that was looked at and is 
 | `POST /api/office/notes/:id/done` | `{ answer? }` |
 | `GET /api/office/checks` | Double, wrong and missing data. Changes nothing. |
 | `POST /api/office/checks/ok` | `{ key }`: looked at and right, don't show it again. |
-| `GET /api/office/proof` | Five pieces of work finished in the last 30 days, the same five all week. |
-| `POST /api/office/proof/:id` | `{ right, note? }`. `right: false` opens the work again. |
 | `GET /api/office/regular` | Work that comes back by itself. |
 | `POST /api/office/regular` | `{ title, every_months: 1, 3, 6 or 12, next_period, due_day, due_after, docs, no_bill, is_active, client_ids }`. Work is made when a period has ended. |
 | `PUT /api/office/regular/:id` | Change it. |
@@ -467,13 +465,13 @@ Each piece of work carries `rev`, which goes up with every change. Send it back 
 ## Staff desk (v1.1)
 
 No login. Every request needs `X-Device`, the key of a connected computer, and the desk must be switched on under Office, Computers.
-All but the first two also need `X-Desk`, the pass from `open`. It lasts two hours and ends when the PIN changes or the person leaves.
+All but the first two also need `X-Desk`, the pass from `open`. It lasts the day and ends when the PIN changes or the person leaves.
 Nothing here returns fees, bills, PAN, GSTIN or salaries.
 
 | Method and path | Description |
 |---|---|
 | `GET /api/desk` | Names of the staff, and whether attendance can be marked too. |
-| `POST /api/desk/open` | `{ employee_id, pin }` gives `{ pass, name }`. Five wrong PINs, counted together with the attendance page, stop it for 15 minutes. |
+| `POST /api/desk/open` | `{ employee_id, pin? }` gives `{ pass, name }`. The PIN is needed only from a person who has one. Five wrong PINs, counted together with the attendance page, stop it for 15 minutes. |
 | `GET /api/desk/work` | Open work and notes. `?q=` |
 | `GET /api/desk/lists` | Documents and clients' names, for the forms. |
 | `POST /api/desk/work` | As `POST /api/work` |

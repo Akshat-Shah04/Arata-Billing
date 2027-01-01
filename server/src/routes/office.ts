@@ -7,7 +7,7 @@ import { HttpError } from "../lib/errors.js";
 import { addDays, prettyDateOf, todayISO } from "../lib/fy.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { allDeadlines, calendarFile, datesBetween, deadlineCalendar, movedDates, startsRight, usualDate } from "../lib/deadlines.js";
-import { NOTES, clientMessage, dataChecks, officeCounts, proofSample, quickStatus } from "../lib/office.js";
+import { NOTES, clientMessage, dataChecks, officeCounts, quickStatus } from "../lib/office.js";
 import { optionalText } from "../lib/paging.js";
 import { regularList, runRegularWork } from "../lib/regularWork.js";
 import { TASKS, logTask, moveTask, oneTask, withDocs } from "../lib/workData.js";
@@ -129,21 +129,6 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
     await db.query("INSERT INTO checks_ok (key, who) VALUES ($1, $2) ON CONFLICT DO NOTHING", [key, req.user!.full_name]);
     const names = (await db.query<{ name: string }>("SELECT name FROM clients WHERE id = ANY($1::int[]) ORDER BY id", [key.split(":")[1].split(",").map(Number)])).rows.map((r) => r.name).join(" and ");
     res.json({ ok: true, log_detail: names });
-  });
-  router.get("/office/proof", async (_req, res) => { res.json({ items: await proofSample(db) }); });
-  router.post("/office/proof/:id", async (req, res) => {
-    const i = z.object({ right: z.boolean(), note: optionalText(300).default(null) }).parse(req.body);
-    const t = Number(req.params.id);
-    const old = await oneTask(db, t);
-    if (old.status !== "done") throw new HttpError(409, "That work is not finished");
-    const who = req.user!.full_name;
-    await db.tx(async (q) => {
-      if (i.right) {
-        await q.query("UPDATE tasks SET checked_on = $2::date WHERE id = $1", [t, todayISO()]);
-        await logTask(q, t, who, "Proof seen");
-      } else await moveTask(q, t, { status: "doing", next_step: "Show the proof", next_on: todayISO(), note: i.note ?? "Marked done, but there was no proof" }, who);
-    });
-    res.json(await oneTask(db, t));
   });
 
   // ---- Regular work

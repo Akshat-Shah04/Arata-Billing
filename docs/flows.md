@@ -281,9 +281,6 @@ flowchart TD
   D --> E[Waiting for department] --> F[Done, with acknowledgement number]
   D --> F
   C & D & E -- 7 days untouched --> G[Red, and under Checks] --> D
-  F -- picked for the weekly check --> H{Proof?}
-  H -- yes --> I[Proof seen]
-  H -- no --> D
 ```
 
 ## 19. A computer on the office network
@@ -293,7 +290,7 @@ flowchart TD
   A[A browser opens the address] --> B{Which computer?}
   B -- the main one --> C[Login page, then everything]
   B -- allowed for billing --> C
-  B -- allowed for the staff desk --> D[Staff desk with a PIN. Billing is refused by the server]
+  B -- allowed for the staff desk --> D[Staff desk. Billing is refused by the server]
   B -- not known --> E[Type a name and ask] --> F[Code on both screens]
   F --> G{The administrator}
   G -- staff desk only --> D

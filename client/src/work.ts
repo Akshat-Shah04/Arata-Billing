@@ -13,7 +13,7 @@ export interface DeskTask {
   /** How it stands, in words that can be read out on the phone. */
   line: string;
 }
-export interface Task extends DeskTask { client_email: string | null; no_bill: boolean; asked_on: string | null; checked_on: string | null; regular_id: number | null; bill_id: number | null; bill_no: string | null; to_bill: boolean }
+export interface Task extends DeskTask { client_email: string | null; no_bill: boolean; asked_on: string | null; regular_id: number | null; bill_id: number | null; bill_no: string | null; to_bill: boolean }
 export interface Note { id: number; text: string; client_id: number | null; client_name: string | null; client_phone: string | null; due_on: string | null; made_by: string; created_at: string; done_at: string | null; done_by: string | null; answer: string | null }
 export interface Contact { id: number; name: string; relation: string | null; phone: string | null; may_be_told: boolean }
 export interface ClientStatus {

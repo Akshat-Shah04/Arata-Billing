@@ -22,7 +22,7 @@ office network, with **billing closed to the staff**.
 | An extension | Each client's date by hand | **Move the date** once; all open work for it moves too |
 | Dates on the phone | None | A calendar file for the next 12 months, with a reminder two days before each |
 | Telling staff | By word of mouth | **Note to staff**, from the status check or the client's page |
-| Staff | Could mark attendance only | **Staff desk**: with their PIN they keep work up to date under their own name. They see no fees, bills, PAN or salaries |
+| Staff | Could mark attendance only | **Staff desk**: they press their name and keep work up to date. A PIN is only for those who want one. They see no fees, bills, PAN or salaries |
 | Other computers | Any computer on the network showed the login page | Nothing opens until you allow the computer under **Office → Computers** |
 | Billing on a staff computer | Opened with the password | Never opens, even with the right password. Only the staff desk does |
 | Connecting a staff computer | Log in there once as the administrator | It asks by itself and shows a code; you allow it from your own computer |
@@ -31,7 +31,6 @@ office network, with **billing closed to the staff**.
 | The firm's letterhead | Header and footer lines stopped at the margins | Placed as on the printed letterhead: logo, contact details, lines across the sheet, mark and registration line |
 | LLPIN and limited liability | Only in the *letterhead* style | In every style, as section 21 of the LLP Act, 2008 asks for on invoices |
 | Old information | Not noticed | Work nobody has touched for 7 days turns red |
-| Checking what staff mark as done | Not possible | Five finished pieces of work a week, picked by chance, to ask the proof for |
 | Telling clients | Only asking for documents | **Tell the client** writes a WhatsApp message with the state of all their work, without fees |
 
 ## What moves by itself

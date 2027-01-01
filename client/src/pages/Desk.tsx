@@ -16,22 +16,23 @@ interface Who { id: number; name: string; has_pin: boolean }
 interface Lists { docs: { id: number; name: string; shared: boolean }[]; clients: { id: number; name: string; group_name: string | null }[] }
 interface Board { today: string; items: DeskTask[]; notes: Note[] }
 class DeskError extends Error { constructor(public status: number, message: string) { super(message); } }
-/** Closed after ten quiet minutes, so the next person never works under someone else's name. */
-const QUIET_MS = 10 * 60_000;
+/** Whose desk this is, kept until the browser is closed, so that reloading the page does not ask again. */
+const KEPT = "billing_desk";
+const kept = (): { pass: string; name: string } | null => { try { return JSON.parse(sessionStorage.getItem(KEPT) ?? "null"); } catch { return null; } };
+const keep = (v: { pass: string; name: string } | null) => { try { if (v) sessionStorage.setItem(KEPT, JSON.stringify(v)); else sessionStorage.removeItem(KEPT); } catch { /* asked again after a reload */ } };
 
-/** The staff desk: choose your name, type your PIN, and keep the office's work up to date. No fees, no bills, no login. */
+/** The staff desk: press your name (and type your PIN, if you have one), and keep the office's work up to date. No fees, no bills, no login. */
 export default function Desk() {
   const { app, recheck } = useAuth();
-  // Kept in memory only: closing or reloading the page ends it.
-  const pass = useRef("");
-  const [me, setMe] = useState("");
+  const pass = useRef(kept()?.pass ?? "");
+  const [me, setMe] = useState(kept()?.name ?? "");
   const [list, setList] = useState<Who[] | null>(null);
   const [attend, setAttend] = useState(false);
   const [who, setWho] = useState<Who | null>(null);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const close = useCallback((why = "") => { pass.current = ""; setMe(""); setWho(null); setPin(""); setError(why); }, []);
+  const close = useCallback((why = "") => { pass.current = ""; keep(null); setMe(""); setWho(null); setPin(""); setError(why); }, []);
   const call = useCallback(async <T,>(path: string, method = "GET", body?: unknown): Promise<T> => {
     const res = await ask(`/desk${path}`, { method, headers: { ...(pass.current ? { "X-Desk": pass.current } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => null);
@@ -42,30 +43,22 @@ export default function Desk() {
   useEffect(() => { if (!me) void load(); }, [me, load]);
   // Left open for days: a new PIN, a new name, or a computer that was removed shows here without anyone reloading the page.
   useLive(() => { void recheck(); void load().then((ok) => ok && !list && setError("")); }, !me);
-  useEffect(() => {
-    if (!me) return;
-    let t = setTimeout(() => close("Closed after 10 quiet minutes."), QUIET_MS);
-    const again = () => { clearTimeout(t); t = setTimeout(() => close("Closed after 10 quiet minutes."), QUIET_MS); };
-    for (const e of ["keydown", "pointerdown"]) window.addEventListener(e, again);
-    return () => { clearTimeout(t); for (const e of ["keydown", "pointerdown"]) window.removeEventListener(e, again); };
-  }, [me, close]);
-  async function open(e: FormEvent) {
-    e.preventDefault();
+  async function open(p: Who, typed = "") {
     setBusy(true); setError("");
-    try { const r = await call<{ pass: string; name: string }>("/open", "POST", { employee_id: who!.id, pin }); pass.current = r.pass; setMe(r.name); setWho(null); } catch (x) { setError((x as Error).message); } finally { setPin(""); setBusy(false); }
+    try { const r = await call<{ pass: string; name: string }>("/open", "POST", { employee_id: p.id, pin: typed }); pass.current = r.pass; keep(r); setMe(r.name); setWho(null); } catch (x) { setError((x as Error).message); } finally { setPin(""); setBusy(false); }
   }
   if (me) return <Board me={me} call={call} onClose={() => close()} />;
   return (
     <div className="login-wrap">
       <div className="card attend-card">
-        <BrandMark size={56} /><h1>Staff desk</h1><p className="lede">{app.name}</p>
+        <BrandMark size={56} /><h1>Who is working?</h1><p className="lede">{app.name}</p>
         {error && <Message kind="error">{error}</Message>}
         {who ? (
-          <form onSubmit={open}>
+          <form onSubmit={(e: FormEvent) => { e.preventDefault(); void open(who, pin); }}>
             <div className="field"><label htmlFor="d-pin">{who.name}, type your PIN</label><input id="d-pin" className="pin" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} /></div>
-            <div className="row" style={{ marginTop: "1rem", gap: "0.6rem" }}><button type="button" onClick={() => { setWho(null); setPin(""); setError(""); }}>Back</button><button className="primary" style={{ flex: 1 }} disabled={busy || pin.length < 4}>Open the desk</button></div>
+            <div className="row" style={{ marginTop: "1rem", gap: "0.6rem" }}><button type="button" onClick={() => { setWho(null); setPin(""); setError(""); }}>Back</button><button className="primary" style={{ flex: 1 }} disabled={busy || pin.length < 4}>Open</button></div>
           </form>
-        ) : list && <div className="attend-names">{list.map((p) => <button key={p.id} disabled={!p.has_pin} onClick={() => { setError(""); setWho(p); }}>{p.name}{!p.has_pin && <span className="badge neutral">No PIN</span>}</button>)}{!list.length && <p className="muted">No employees yet.</p>}</div>}
+        ) : list && <div className="attend-names">{list.map((p) => <button key={p.id} disabled={busy} onClick={() => { setError(""); if (p.has_pin) setWho(p); else void open(p); }}>{p.name}</button>)}{!list.length && <p className="muted">No employees yet.</p>}</div>}
         {attend && !who && <p style={{ margin: "1rem auto 0" }}><Link to="/attend">Mark attendance</Link></p>}
         {app.version !== __APP_VERSION__ && <p style={{ margin: "1rem auto 0" }}>The software has been updated. <button className="link" onClick={() => location.reload()}>Reload this page</button></p>}
       </div>
@@ -122,7 +115,7 @@ function Board({ me, call, onClose }: { me: string; call: <T>(path: string, meth
   );
 }
 function PageHead({ me, onAdd, onNote, onClose }: { me: string; onAdd: () => void; onNote: () => void; onClose: () => void }) {
-  return <div className="page-head"><h1>{me}</h1><div className="toolbar"><button onClick={onNote}><Icon name="message" />Note</button><button onClick={onAdd}><Icon name="plus" />Add work</button><button onClick={onClose}><Icon name="logout" />Close</button></div></div>;
+  return <div className="page-head"><h1>{me}</h1><div className="toolbar"><button onClick={onNote}><Icon name="message" />Note</button><button onClick={onAdd}><Icon name="plus" />Add work</button><button onClick={onClose}><Icon name="logout" />Change person</button></div></div>;
 }
 function AddSheet({ open, lists, save, onClose, onDone }: { open: boolean; lists: Lists; save: (body: object) => Promise<unknown>; onClose: () => void; onDone: (m: string) => void }) {
   const [f, setF] = useState({ client: "", title: "", due: "" });
@@ -133,7 +126,7 @@ function AddSheet({ open, lists, save, onClose, onDone }: { open: boolean; lists
   const label = (c: Lists["clients"][number]) => (lists.clients.filter((x) => x.name === c.name).length > 1 ? `${c.name} (${c.group_name ?? `no. ${c.id}`})` : c.name);
   const client = lists.clients.find((c) => label(c).toLowerCase() === f.client.trim().toLowerCase());
   async function submit() {
-    if (!client) return setError("Choose the client from the list. A new client is added by the administrator.");
+    if (!client) return setError("Choose the client from the list. If it is a new client, write a note.");
     setBusy(true); setError("");
     try { await save({ client_ids: [client.id], title: f.title, due_on: f.due || null, docs: need }); onDone(`${f.title.trim()} added for ${client.name}.`); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }

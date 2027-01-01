@@ -2,7 +2,6 @@ import type { Queryable } from "../db/index.js";
 import { BALANCE_SQL, CREDITED_JOIN, DISCOUNT_JOIN, PAID_JOIN, UNUSED_ADVANCE_SQL } from "./billData.js";
 import { addDays, prettyDateOf, todayISO } from "./fy.js";
 import { likePattern } from "./paging.js";
-import { weekday } from "./attendance.js";
 import { STALE_DAYS, TASKS, withDocs, workName } from "./workData.js";
 
 export const NOTES = `SELECT n.id, n.text, n.client_id, c.name AS client_name, c.phone AS client_phone, n.due_on::text AS due_on, n.made_by, n.created_at, n.done_at, n.done_by, n.answer
@@ -77,15 +76,6 @@ export function clientMessage(name: string, work: any[], firm: string, today = t
   return `Dear ${name},\n\nStatus of your work as on ${prettyDateOf(today)}:\n\n${work.map((t) => `${workName(t)}: ${line(t)}`).join("\n")}\n\nRegards,\n${firm}`;
 }
 
-/** The Monday of the week a day is in. */
-export const weekStart = (iso: string) => addDays(iso, -((weekday(iso) + 6) % 7));
-/** Five pieces of finished work whose proof is looked at this week. The same five all week, whoever opens the page. */
-export async function proofSample(q: Queryable, today = todayISO()) {
-  const monday = weekStart(today);
-  const { rows } = await q.query(`${TASKS} AND t.status = 'done' AND t.done_on >= $1::date AND (t.checked_on IS NULL OR t.checked_on >= $2::date) ORDER BY md5(t.id::text || $2::text) LIMIT 5`, [addDays(today, -30), monday]);
-  return withDocs(q, rows);
-}
-
 const PAN = /^[A-Z]{5}\d{4}[A-Z]$/;
 /** The letters of a name in alphabetical order, so "Sun Rise Traders", "M/s Sunrise Traders" and "Traders, Sunrise" are the same. */
 const plain = (name: string) => name.toLowerCase().replace(/\b(m\/s|mr|mrs|ms|dr|shri|smt|prop)\b\.?/g, " ").replace(/[^\p{L}\p{N}]+/gu, "").split("").sort().join("");
@@ -112,7 +102,6 @@ export async function dataChecks(q: Queryable, today = todayISO()): Promise<Chec
     { id: "bad_pan", serious: true, title: "PAN that can't be right", why: "A PAN is five letters, four digits and a letter.", items: each(clients.filter((c) => c.pan && !PAN.test(c.pan.toUpperCase()))) },
     { id: "phone", serious: false, title: "One mobile number on clients of different families", why: "Put them in one group if they belong together. Otherwise the number may be wrong.", items: same("phone", (c) => c.phone, (l) => l[0].group_id !== null && l.every((c) => c.group_id === l[0].group_id)) },
     { id: "stale", serious: true, title: `Work not touched for ${STALE_DAYS} days`, why: "Its status may no longer be true. Update it, even if nothing has changed.", items: each(work.filter((t) => t.stale), (t) => `${job(t)}, ${t.days_quiet} days`) },
-    { id: "no_next", serious: false, title: "Work without a next step", why: "Write what happens next, and on which day.", items: each(work.filter((t) => !t.next_step && !t.next_on), job) },
     { id: "no_phone", serious: false, title: "Clients without a mobile number", why: "They can't be found from a call, or sent a message.", items: each(clients.filter((c) => !c.phone)) },
     { id: "no_pan", serious: false, title: "Clients without a PAN", why: "Double entries can only be found by PAN when it is filled in.", items: each(clients.filter((c) => !c.pan)) },
   ];

@@ -33,7 +33,7 @@ export const LABELS: Record<string, string> = {
   "POST /api/work": "Work added", "PUT /api/work/:id": "Work changed", "PUT /api/work/:id/status": "Work status changed", "PUT /api/work/:id/progress": "Work updated", "PUT /api/work/:id/docs/:doc": "Document ticked", "DELETE /api/work/:id": "Work removed", "POST /api/work/:id/ask": "Documents asked for",
   "POST /api/doc-types": "Document added to the list", "PUT /api/doc-types/:id": "Document on the list changed", "POST /api/dsc": "DSC added", "PUT /api/dsc/:id": "DSC changed", "POST /api/dsc/:id/move": "DSC given out or returned",
   "PUT /api/status/:id/client": "Client's services and contacts changed",
-  "POST /api/office/notes": "Note written", "PUT /api/office/notes/:id": "Note changed", "POST /api/office/notes/:id/done": "Note done", "POST /api/office/checks/ok": "Same details looked at and right", "POST /api/office/proof/:id": "Proof of finished work checked",
+  "POST /api/office/notes": "Note written", "PUT /api/office/notes/:id": "Note changed", "POST /api/office/notes/:id/done": "Note done", "POST /api/office/checks/ok": "Same details looked at and right",
   "POST /api/office/computers/waiting/:id/allow": "Computer connected", "DELETE /api/office/computers/waiting/:id": "Computer refused", "PUT /api/office/computers/:id": "Computer changed", "DELETE /api/office/computers/:id": "Computer removed",
   "POST /api/office/regular": "Regular work set up", "PUT /api/office/regular/:id": "Regular work changed",
   "POST /api/office/deadlines": "Deadline added", "PUT /api/office/deadlines/:id": "Deadline changed", "PUT /api/office/deadlines/:id/date": "Due date moved", "POST /api/office/deadlines/checked": "Legal due dates checked",

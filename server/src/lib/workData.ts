@@ -34,7 +34,7 @@ const DOCS = `SELECT td.task_id, d.id, d.name, d.shared, (CASE WHEN d.shared THE
   LEFT JOIN client_docs cd ON cd.client_id = t.client_id AND cd.doc_type_id = d.id`;
 /** A bill that was cancelled does not count, so the work goes back to waiting for a bill. */
 export const TASKS = `SELECT t.id, t.client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email, g.name AS group_name, t.title, t.fy_start, t.due_on::text AS due_on, t.status, t.done_on::text AS done_on, t.no_bill, t.notes,
-    t.rev, t.asked_on::text AS asked_on, t.next_step, t.next_on::text AS next_on, t.ack_no, t.touched_on::text AS touched_on, t.checked_on::text AS checked_on, t.regular_id,
+    t.rev, t.asked_on::text AS asked_on, t.next_step, t.next_on::text AS next_on, t.ack_no, t.touched_on::text AS touched_on, t.regular_id,
     b.id AS bill_id, b.bill_no
   FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN client_groups g ON g.id = c.group_id LEFT JOIN bills b ON b.id = t.bill_id AND b.status = 'active' WHERE t.deleted_at IS NULL`;
 
@@ -103,10 +103,10 @@ export async function moveTask(q: Queryable, id: number, i: Progress, who: strin
   assertSame(old.rev, i.rev);
   const status: Status = i.status ?? old.status;
   const done = status === "done";
-  // Finished work has no next step; opening it again forgets the day it was finished and the check of its proof.
+  // Finished work has no next step; opening it again forgets the day it was finished.
   const now = { status, next_step: done ? null : i.next_step === undefined ? old.next_step : i.next_step, next_on: done ? null : i.next_on === undefined ? old.next_on : i.next_on,
     ack_no: i.ack_no === undefined ? old.ack_no : i.ack_no, done_on: done ? (old.done_on ?? todayISO()) : null };
-  await q.query("UPDATE tasks SET rev = rev + 1, status = $2, next_step = $3, next_on = $4::date, ack_no = $5, done_on = $6::date, touched_on = $7::date, checked_on = CASE WHEN $2 = 'done' THEN checked_on END WHERE id = $1",
+  await q.query("UPDATE tasks SET rev = rev + 1, status = $2, next_step = $3, next_on = $4::date, ack_no = $5, done_on = $6::date, touched_on = $7::date WHERE id = $1",
     [id, now.status, now.next_step, now.next_on, now.ack_no, now.done_on, todayISO()]);
   const words: string[] = [];
   if (now.status !== old.status) words.push(`${STATUS_WORDS[old.status as Status]} → ${STATUS_WORDS[now.status]}`);
