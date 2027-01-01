@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { ask } from "../api";
 import { useAuth } from "../auth";
 import BrandMark from "../components/BrandMark";
 import Message from "../components/Message";
 import { formatDate } from "../money";
 
-/** The key of this computer, kept in its browser once the administrator has approved it. */
-export const DEVICE_KEY = "billing_attendance_device";
 interface Person { id: number; name: string; has_pin: boolean; marked: boolean }
 
 async function call<T>(body?: object): Promise<T> {
-  let key = "";
-  try { key = localStorage.getItem(DEVICE_KEY) ?? ""; } catch { /* treated as not approved */ }
-  const res = await fetch("/api/attend", { method: body ? "POST" : "GET", headers: { "X-Device": key, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const res = await ask("/attend", { method: body ? "POST" : "GET", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error ?? "The software could not be reached. Try again.");
   return data as T;
@@ -71,7 +69,7 @@ export default function Attend() {
             {!list.people.length && <p className="muted">No employees yet.</p>}
           </div>
         )}
-        {list?.desk && !who && <p style={{ margin: "1rem auto 0" }}><a href="/desk">Open the staff desk</a></p>}
+        {list?.desk && !who && <p style={{ margin: "1rem auto 0" }}><Link to="/desk">Open the staff desk</Link></p>}
       </div>
     </div>
   );

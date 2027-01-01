@@ -22,7 +22,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "2-di
 /** Everything about one client in one place. */
 export default function ClientPage() {
   const { id } = useParams();
-  const { data: c, error, reload } = useLoad(() => api<Full>(`/status/${id}`), `client|${id}`);
+  const { data: c, error, reload } = useLoad(() => api<Full>(`/status/${id}`), `client|${id}`, true);
   const [work, setWork] = useState<Task | null>(null);
   const [note, setNote] = useState(false);
   const [tell, setTell] = useState<Full | null>(null);

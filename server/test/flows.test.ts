@@ -175,7 +175,7 @@ const newBill = (client_id: number, items: object[], extra: object = {}) => ok("
 
 describe("flow 0: every function answers sensibly to anyone, with anything", () => {
   const routes = allRoutes();
-  const PUBLIC = ["GET /api/health", "GET /api/app", "GET /api/app/mark", "POST /api/auth/login", "POST /api/auth/forgot", "POST /api/auth/reset"];
+  const PUBLIC = ["POST /api/computers/ask", "GET /api/health", "GET /api/app", "GET /api/app/mark", "POST /api/auth/login", "POST /api/auth/forgot", "POST /api/auth/reset"];
   const url = (p: string, id: string) => p.replace(/:month/g, "2026-05").replace(/:[a-zA-Z]+/g, id);
 
   it("lists every function in docs/api.md, and no function that is gone", () => {

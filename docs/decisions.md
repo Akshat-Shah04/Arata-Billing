@@ -172,7 +172,7 @@ PGlite (Postgres in WebAssembly) with no database to install, while production u
 
 ## 13. Staff work with a PIN, not an account (v1.1)
 
-**Decision.** The Arata edition keeps its one administrator. Staff open a separate desk with the PIN they already use for attendance, on an approved computer.
+**Decision.** The Arata edition keeps its one administrator. Staff open a separate desk with the PIN they already use for attendance, on a connected computer.
 
 **Why.** Work is only true if the people doing it keep it up to date, and each change must carry a name. Accounts with passwords were not wanted.
 
@@ -186,3 +186,15 @@ PGlite (Postgres in WebAssembly) with no database to install, while production u
 **Decision.** Checks list what looks double or wrong. Nothing is merged or corrected by itself.
 
 **Why.** A proprietor and the firm rightly share a PAN. A wrong merge of two clients' bills would be worse than the double entry.
+
+## 15. Billing is tied to the computer, not only to the password (v1.1)
+
+**Decision.** In the edition with one administrator, the server answers billing requests only from the main computer and from computers allowed for billing. A staff
+computer gets the staff desk, whatever address or password is typed.
+
+**Why.** Staff must not open billing. Hiding menus would not stop anyone who has seen the password being typed.
+
+**Consequences.**
+- The main computer is recognised by its connection, so the administrator can never lock himself out there.
+- Another computer is recognised by a key in its browser. Clearing the browser means connecting it again.
+- The key travels over plain HTTP like everything else, so the office network itself has to be trusted.

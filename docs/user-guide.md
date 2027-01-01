@@ -38,6 +38,7 @@ How to use Billing Software day to day. Anything marked **(admin)** is only avai
 32. [A client's page](#32-a-clients-page)
 33. [Office](#33-office)
 34. [Staff desk](#34-staff-desk)
+35. [Several computers](#35-several-computers)
 
 ## 1. Logging in
 
@@ -207,7 +208,7 @@ browser. Bills always stay white, because they print on white.
 
 | Problem | What to try |
 |---|---|
-| Another computer cannot open the address | Check both are on the same network; the host PC is on and not asleep; try its IP address (`ipconfig` on the host) instead of its name; set the host's network to **Private** in Windows settings. |
+| Another computer cannot open the address, or says the main computer is not answering | Check both are on the same network; the host PC is on and not asleep; try its IP address (`ipconfig` on the host) instead of its name; set the host's network to **Private** in Windows settings. |
 | "Too many failed attempts" | Wait about 15 minutes, or ask an administrator to reset your password. |
 | "Phone is too long (at most 20 characters)" or similar | The message names the field and its limit; shorten it. |
 | "The bill total is too large" | Check the quantities and prices; a bill's items may add up to at most ₹100 crore. |
@@ -424,12 +425,12 @@ or save it for Excel. It can't be edited in the software.
   is away, mark them first and then press **The rest are present**. Pressing a mark again removes it. Leave can be marked ahead of time.
 - **Month**: the whole month on one sheet. Press a day to change it. **Mark the rest present** fills the working days that have no mark.
 - **Excel** gives the month's register, with the totals counted by formula.
-- **Holidays and staff page** sets the weekly off (Sunday at first) and the holidays. They are left out when everyone is marked present.
+- **Holidays** sets the weekly off (Sunday at first) and the holidays. They are left out when everyone is marked present.
 
 A day without a mark is shown as *not marked*. It is never taken as an absence. Finalising a month's salaries locks its attendance.
 
-**Staff marking themselves.** This is off at first. Under **Holidays and staff page**, switch it on, give each person a PIN of 4 to 6 digits, type a
-name for the computer, and press **Approve this computer**. Staff then open the staff page there, press their name, type their PIN and press
+**Staff marking themselves.** This is off at first. Under **Office → Computers**, tick *Attendance*, give each person a PIN of 4 to 6 digits, and connect
+the computer they use ([35](#35-several-computers)). There they press **Mark attendance**, press their name, type their PIN and press
 **I am present**. They have no login and see nothing else. Only today can be marked, and a mark you made yourself can't be changed by them. After five
 wrong PINs that name is closed for 15 minutes. A forgotten PIN can't be looked up; set a new one.
 
@@ -470,8 +471,36 @@ right, as for a proprietor and the firm.
 
 ## 34. Staff desk
 
-For staff, without a login. Under **Payroll → Attendance → Holidays and staff page**, tick *Let staff keep work up to date*, give each person a PIN, and
-approve the computer. Then open `/desk` on it.
+For staff, without a login. Under **Office → Computers**, give each person a PIN and connect the computer they use ([35](#35-several-computers)).
 
 Staff press their name and type their PIN. They see all open work, can update it, tick documents, add work and write notes, all under their own name.
 They see no fees, bills, PAN, GSTIN or salaries. The desk closes after 10 quiet minutes. Five wrong PINs close a name for 15 minutes.
+
+## 35. Several computers
+
+The software runs on one **main computer**, and the others open it in their browser over the office network. Nothing is installed on them. Everyone
+works on the same data, and what one person changes shows on the other screens within 20 seconds.
+
+| Computer | What opens |
+|---|---|
+| The main computer | Everything, after you log in |
+| A staff computer | The staff desk and attendance, with a PIN. Billing never opens, even with your password |
+| Your own second computer, allowed for *billing too* | Everything, after you log in |
+| Any other | Nothing. It can only ask to be connected |
+
+**To connect a computer**
+
+1. On that computer, open the browser and type the address shown under **Office → Computers**, such as `http://OFFICE-PC:4000`. Save it as a bookmark.
+2. Type a name for it and press **Ask to connect**. It shows a code of four digits.
+3. On your computer a line at the top says who is asking. Check that the code is the same and press **Staff desk only**.
+
+It opens by itself from then on. **Billing too** is only for a computer that staff do not use. **Remove** closes a computer at once. Each browser counts
+as a computer of its own: if the staff change from Chrome to Edge, or clear the browser's data, it has to be connected again.
+
+If two people have the same work open, the one who saves second is told that it was changed. Nothing is overwritten; close it and open it again.
+
+**Keep in mind**
+
+- Log out, or lock Windows, when you leave the main computer. Whoever sits there while you are logged in sees everything.
+- The client folders on the main computer hold copies of the bills. Do not share them on the network.
+- The main computer must be on and not asleep. In Windows, set *Sleep* to *Never* while it is plugged in.

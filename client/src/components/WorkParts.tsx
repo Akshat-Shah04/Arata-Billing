@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { useLoad } from "../hooks";
+import { tellChanged, useLoad } from "../hooks";
 import { formatDate } from "../money";
 import { whatsappNumber } from "../pages/BillView";
 import type { Settings } from "../types";
@@ -17,7 +17,7 @@ export function WorkBadges({ t }: { t: DeskTask }) {
     </span>
   );
 }
-export interface ProgressBody { status: Status; next_step: string; next_on: string | null; ack_no: string; note: string }
+export interface ProgressBody { status: Status; next_step: string; next_on: string | null; ack_no: string; note: string; rev?: number }
 
 /** Where a piece of work stands now, and what happens next. The one form for it, in the office and on the staff desk. */
 export function ProgressSheet<T extends DeskTask>({ task, start, save, onClose, onDone }: { task: T | null; start?: Status; save: (id: number, body: ProgressBody) => Promise<unknown>; onClose: () => void; onDone: (message: string) => void }) {
@@ -33,7 +33,7 @@ export function ProgressSheet<T extends DeskTask>({ task, start, save, onClose, 
   async function submit() {
     setBusy(true);
     setError("");
-    try { await save(task!.id, f); onDone(`${task!.client_name}: ${workName(task!)} is saved.`); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try { await save(task!.id, { ...f, rev: task!.rev }); onDone(`${task!.client_name}: ${workName(task!)} is saved.`); } catch (e) { setError((e as Error).message); tellChanged(); } finally { setBusy(false); }
   }
   return (
     <Sheet open={task !== null} title={task ? workName(task) : ""} subtitle={task?.client_name} onClose={onClose} onSubmit={submit} busy={busy}>

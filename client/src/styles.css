@@ -978,3 +978,11 @@ main.desk { max-width: 860px; }
   .print-list a { color: inherit; }
   .app:has(.print-list) .page-head, .app:has(.print-list) .warn-box, .app:has(.print-list) .notice, .app:has(.print-list) .error { display: none; }
 }
+
+/* A computer asking to be connected, and the list of computers (pages/Connect.tsx, pages/Computers.tsx) */
+.connect-code { font-size: 2.6rem; font-weight: 700; letter-spacing: 0.22em; text-indent: 0.22em; font-variant-numeric: tabular-nums; margin: 0.4rem 0 0.8rem; }
+.connect-code.small { font-size: 1.25rem; letter-spacing: 0.1em; text-indent: 0; margin: 0; }
+.waiting-card { border: 2px solid var(--accent); }
+.connect-steps { margin: 0.4rem 0 0.8rem; padding-left: 1.3rem; line-height: 1.9; }
+.computers li { flex-wrap: wrap; }
+.computers li .grow { flex: 1 1 14rem; }

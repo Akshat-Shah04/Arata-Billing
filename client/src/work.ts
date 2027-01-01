@@ -6,7 +6,9 @@ export const STATUS_WORDS: Record<Status, string> = { todo: "Not started", clien
 export const STATUS_KIND: Record<Status, string> = { todo: "neutral", client: "warn", doing: "info", dept: "info", done: "ok" };
 export interface Doc { id: number; name: string; shared: boolean; received_on: string | null; also_on: string | null }
 export interface DeskTask {
-  id: number; client_id: number; client_name: string; client_phone: string | null; group_name: string | null; title: string; fy_start: number | null; due_on: string | null; status: Status; done_on: string | null; notes: string | null;
+  id: number;
+  /** Goes up with every change. Sent back with one, so that the server notices if somebody else was quicker. */
+  rev: number; client_id: number; client_name: string; client_phone: string | null; group_name: string | null; title: string; fy_start: number | null; due_on: string | null; status: Status; done_on: string | null; notes: string | null;
   next_step: string | null; next_on: string | null; ack_no: string | null; docs: Doc[]; docs_pending: number; late: boolean; stale: boolean; days_quiet: number;
   /** How it stands, in words that can be read out on the phone. */
   line: string;

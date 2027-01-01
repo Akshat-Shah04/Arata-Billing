@@ -9,6 +9,8 @@ used from scripts.
 - **Authentication:** every route except `GET /api/health` and `POST /api/auth/login` needs
   `Authorization: Bearer <token>`. Tokens come from login and last 8 hours.
   The user is looked up on every request, so a deactivated user is locked out at once.
+- **Computer:** in an edition with one administrator, every route except `/api/app`, `/api/health`, `/api/computers/ask`, `/api/desk` and `/api/attend` answers
+  `403` with `"computer": true` unless the request comes from the main computer, or carries in `X-Device` the key of a computer allowed for billing. The login is included.
 - **Roles:** `admin` and `staff`. Routes marked *admin* return `403` to staff.
 - **Money** is always **integer paise** (1 rupee = 100 paise), in fields ending `_paise`.
   Example: ₹2,500.50 is `250050`.
@@ -23,7 +25,7 @@ used from scripts.
 | 401 | Not logged in, token expired, or account deactivated |
 | 403 | Admin access required |
 | 404 | Not found |
-| 409 | A unique value already exists (for example a username) |
+| 409 | A unique value already exists (for example a username), or the work was changed by someone else since it was read |
 | 413 | Upload too large (logo over 1 MB) |
 | 415 | Wrong file type for an upload |
 | 429 | Too many failed logins (10 per username and address per 15 minutes) |
@@ -375,14 +377,14 @@ The tables below complete the list. A test (`flows.test.ts`) fails when a functi
 | `GET /api/payroll/attendance.xlsx` | The month's register in Excel. `?month=` |
 | `PUT /api/payroll/attendance` | `{ employee_id, day, status }`: `"P"` present, `"A"` absent, `"H"` half day, `"L"` paid leave, `null` no mark. |
 | `POST /api/payroll/attendance/fill` | `{ from, to }`: everyone without a mark is present on the working days. |
-| `GET /api/payroll/attendance/rules` | Weekly offs, holidays, approved computers, who has a PIN. |
+| `GET /api/payroll/attendance/rules` | Weekly offs, holidays, connected computers, who has a PIN. |
 | `PUT /api/payroll/attendance/rules` | `{ week_off: [0], self_on }` (0 is Sunday) |
 | `PUT /api/payroll/attendance/pin/:employeeId` | `{ pin }`: 4 to 6 digits, or `null` |
-| `POST /api/payroll/attendance/devices` | `{ name }` (201): approve this computer. The key is given once. |
+| `POST /api/payroll/attendance/devices` | `{ name }` (201): the staff desk on the computer the administrator is sitting at. The key is given once. |
 | `DELETE /api/payroll/attendance/devices/:id` | Take the approval back. |
 | `POST /api/payroll/holidays` | `{ day, name }` (201) |
 | `DELETE /api/payroll/holidays/:day` | Remove a holiday. |
-| `GET /api/attend` | Staff page: names, and who is done today. Needs the `X-Device` key of an approved computer, no login. |
+| `GET /api/attend` | Staff page: names, and who is done today. Needs the `X-Device` key of a connected computer, no login. |
 | `POST /api/attend` | `{ employee_id, pin }`: present today. Same key. |
 | `GET /api/payroll/leave` | Paid leave allowed, used and left. `?fy=` |
 | `PUT /api/payroll/leave/:employeeId` | `{ fy, quota_days, carry_days, brought_days }` |
@@ -444,15 +446,33 @@ GSTIN differs from the PAN. Send `same_ok: true` when that was looked at and is 
 | `POST /api/office/deadlines/checked` | The dates were compared with the portals today. |
 | `GET /api/office/deadlines.ics` | The next 12 months as a calendar file. |
 
+## Computers (v1.1)
+
+The main computer is recognised by the connection itself: both ends are the same address. Don't put a proxy on that computer in front of the software,
+or everyone would seem to sit there; one that sends `X-Forwarded-For` is taken as another computer.
+
+| Method and path | Description |
+|---|---|
+| `GET /api/app` | Also `place`: `main`, `billing`, `staff` or `new`, and `asked` while this computer waits. |
+| `POST /api/computers/ask` | `{ name }` (201), no login: asks to be connected. Gives `{ key, code }`. The key opens nothing yet. At most 10 can wait, each for a day. |
+| `GET /api/office/computers` | Addresses to type, computers waiting, and those connected. |
+| `GET /api/office/computers/waiting` | Only those waiting. |
+| `POST /api/office/computers/waiting/:id/allow` | `{ billing }`: `false` for the staff desk only, which also switches the desk on. |
+| `DELETE /api/office/computers/waiting/:id` | Refuse it. |
+| `PUT /api/office/computers/:id` | `{ name, billing }` |
+| `DELETE /api/office/computers/:id` | It opens nothing from that moment. |
+
+Each piece of work carries `rev`, which goes up with every change. Send it back with `progress` or the whole form; if someone else was quicker the answer is `409`.
+
 ## Staff desk (v1.1)
 
-No login. Every request needs `X-Device`, the key of an approved computer, and the desk must be switched on under Payroll, Attendance.
+No login. Every request needs `X-Device`, the key of a connected computer, and the desk must be switched on under Office, Computers.
 All but the first two also need `X-Desk`, the pass from `open`. It lasts two hours and ends when the PIN changes or the person leaves.
 Nothing here returns fees, bills, PAN, GSTIN or salaries.
 
 | Method and path | Description |
 |---|---|
-| `GET /api/desk` | Names of the staff. |
+| `GET /api/desk` | Names of the staff, and whether attendance can be marked too. |
 | `POST /api/desk/open` | `{ employee_id, pin }` gives `{ pass, name }`. Five wrong PINs, counted together with the attendance page, stop it for 15 minutes. |
 | `GET /api/desk/work` | Open work and notes. `?q=` |
 | `GET /api/desk/lists` | Documents and clients' names, for the forms. |

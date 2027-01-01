@@ -34,7 +34,7 @@ export default function Work() {
   const status = params.get("status") ?? "";
   const [text, setText] = useState("");
   const q = useDebounced(text);
-  const list = useLoad(() => api<{ items: Task[] }>(`/work${qs({ show, client_id: clientId, q, status })}`), `${show}|${clientId}|${q}|${status}`);
+  const list = useLoad(() => api<{ items: Task[] }>(`/work${qs({ show, client_id: clientId, q, status })}`), `${show}|${clientId}|${q}|${status}`, true);
   const docs = useLoad(() => api<{ items: DocType[] }>("/doc-types"), "docs");
   const [editing, setEditing] = useState<Task | "new" | null>(null);
   const [moving, setMoving] = useState<{ t: Task; to?: Status } | null>(null);
@@ -148,7 +148,7 @@ function TaskSheet({ task, docs, onClose, onDone, onDocs }: { task: Task | "new"
     setError("");
     const body = { title: form.title, fy_start: form.fy ? Number(form.fy) : null, due_on: form.due || null, notes: form.notes, no_bill: form.no_bill, docs: chosen };
     try {
-      if (old) await api(`/work/${old.id}`, { method: "PUT", body: { ...body, status: old.status } });
+      if (old) await api(`/work/${old.id}`, { method: "PUT", body: { ...body, status: old.status, rev: old.rev } });
       else await api("/work", { method: "POST", body: { ...body, client_ids: clients.map((c) => c.id) } });
       onDone(old ? "Saved." : `${form.title.trim()} added for ${clients.length === 1 ? clients[0].name : `${clients.length} clients`}.`);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }

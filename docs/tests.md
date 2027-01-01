@@ -5,8 +5,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 
 ## Latest run
 
-- **Date:** 31 Dec 2026
-- **Result:** 296 of 296 tests passed, 0 failed
+- **Date:** 1 Jan 2027
+- **Result:** 308 of 308 tests passed, 0 failed
 - **Command:** `cd server && npm test` (Vitest + Supertest). Each test file starts its own in-memory PostgreSQL
   (PGlite), so no database setup is needed and tests never touch real data.
 - **Also checked:** `npm run typecheck` in `server/` and `npm run build` in `client/` (TypeScript and production build) both pass.
@@ -31,7 +31,8 @@ checks that were done by hand in a running copy of the app, and what has **not**
 | [`server/test/vault.v06.test.ts`](../server/test/vault.v06.test.ts) | v0.6: PAN, account numbers and mail password encrypted, moving to another PC | 10 | 10 passed |
 | [`server/test/office.v11.test.ts`](../server/test/office.v11.test.ts) | v1.1: status check, client page, double data, notes, regular work, weekly check, staff desk | 19 | 19 passed |
 | [`server/test/deadlines.v11.test.ts`](../server/test/deadlines.v11.test.ts) | v1.1: every legal date of 2027, extensions, work that follows them, calendar file | 9 | 9 passed |
-| **Total** | | **296** | **296 passed** |
+| [`server/test/computers.v11.test.ts`](../server/test/computers.v11.test.ts) | v1.1: several computers, billing closed to staff computers (every function tried one by one), two people changing the same work | 12 | 12 passed |
+| **Total** | | **308** | **308 passed** |
 
 The lists below describe the tests up to v0.3 one by one. For later versions, the test files themselves are written to be read.
 
@@ -312,6 +313,7 @@ Done in a throwaway preview copy (its own database, sample clients and bills), n
 | Fees report (v0.3) | Reports page shows summary tiles and month by month; landscape PDF fits all columns; Excel has Summary, Month by month and Bills sheets. |
 | Forgot password (v0.3) | Login page has the Forgot password link; the request page shows; reset emails are covered by automated tests with a stand-in mailer (no real email was sent). |
 | Status, client page, office and staff desk (v1.1) | Walked through in a running copy with sample data, on a computer and a phone size, light and dark: search, notes, message for WhatsApp, progress, double PAN, regular work, weekly check, PIN and desk, printed list. The sample data was made in 0.6.0 and updated to 1.1.0; bills, work and PANs came through. |
+| Several computers (v1.1) | Three browsers over three separate connections to one server with data updated from 0.6.0: main computer, staff computer, second computer of the administrator. Asking, code, allowing, PIN, addresses of billing pages typed on the staff computer, the same work open on two, taking billing back, removing. Real computers on a real office network were not tried. |
 | Installer artwork | Icon frames (16 to 256 px) read back correctly; wizard picture checked visually. |
 
 ## Not tested yet

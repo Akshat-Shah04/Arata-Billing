@@ -8,10 +8,10 @@ import { addDays, fyLabel, todayISO } from "../lib/fy.js";
 import { loadMailSettings, mailConfigured, type Mailer } from "../lib/mailer.js";
 import { likePattern, optionalText } from "../lib/paging.js";
 import { officeCounts } from "../lib/office.js";
-import { STATUSES, TASKS, createTasks, logTask, moveTask, newTask, oneTask, progress, setDocs, taskFields, tickDoc, withDocs } from "../lib/workData.js";
+import { STATUSES, TASKS, assertSame, createTasks, logTask, moveTask, newTask, oneTask, progress, setDocs, taskFields, tickDoc, withDocs } from "../lib/workData.js";
 import { loadSettings } from "./settings.js";
 
-const editTask = z.object({ ...taskFields, status: z.enum(STATUSES) });
+const editTask = z.object({ ...taskFields, status: z.enum(STATUSES), rev: progress.shape.rev });
 const docSchema = z.object({ name: z.string().trim().min(1, "is required").max(120), shared: z.boolean() });
 const dscSchema = z.object({ client_id: z.number().int().positive(), holder: z.string().trim().min(1, "is required").max(150), label: optionalText(100), expires_on: z.iso.date(), kept_at: optionalText(150), notes: optionalText(300) });
 
@@ -67,6 +67,8 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     const i = editTask.parse(req.body);
     const who = req.user!.full_name;
     await db.tx(async (q) => {
+      const old = (await q.query<{ rev: number }>("SELECT rev FROM tasks WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", [id])).rows[0];
+      if (old) assertSame(old.rev, i.rev);
       const r = await q.query("UPDATE tasks SET title = $2, fy_start = $3, due_on = $4::date, notes = $5, no_bill = $6 WHERE id = $1 AND deleted_at IS NULL", [id, i.title, i.fy_start ?? null, i.due_on ?? null, i.notes, i.no_bill]);
       if (!r.rowCount) throw new HttpError(404, "That work was not found");
       await setDocs(q, id, i.docs);

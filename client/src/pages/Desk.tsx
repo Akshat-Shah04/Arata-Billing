@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { ask } from "../api";
 import { useAuth } from "../auth";
 import BrandMark from "../components/BrandMark";
 import Icon from "../components/Icon";
@@ -6,10 +8,9 @@ import Message from "../components/Message";
 import Segmented from "../components/Segmented";
 import Sheet from "../components/Sheet";
 import { NoteList, NoteSheet, ProgressSheet, WorkBadges } from "../components/WorkParts";
-import { useDebounced } from "../hooks";
+import { useDebounced, useLive } from "../hooks";
 import { formatDate } from "../money";
 import { workName, type DeskTask, type Note } from "../work";
-import { DEVICE_KEY } from "./Attend";
 
 interface Who { id: number; name: string; has_pin: boolean }
 interface Lists { docs: { id: number; name: string; shared: boolean }[]; clients: { id: number; name: string; group_name: string | null }[] }
@@ -20,25 +21,27 @@ const QUIET_MS = 10 * 60_000;
 
 /** The staff desk: choose your name, type your PIN, and keep the office's work up to date. No fees, no bills, no login. */
 export default function Desk() {
-  const { app } = useAuth();
+  const { app, recheck } = useAuth();
   // Kept in memory only: closing or reloading the page ends it.
   const pass = useRef("");
   const [me, setMe] = useState("");
   const [list, setList] = useState<Who[] | null>(null);
+  const [attend, setAttend] = useState(false);
   const [who, setWho] = useState<Who | null>(null);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const close = useCallback((why = "") => { pass.current = ""; setMe(""); setWho(null); setPin(""); setError(why); }, []);
   const call = useCallback(async <T,>(path: string, method = "GET", body?: unknown): Promise<T> => {
-    let key = "";
-    try { key = localStorage.getItem(DEVICE_KEY) ?? ""; } catch { /* treated as not approved */ }
-    const res = await fetch(`/api/desk${path}`, { method, headers: { "X-Device": key, ...(pass.current ? { "X-Desk": pass.current } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const res = await ask(`/desk${path}`, { method, headers: { ...(pass.current ? { "X-Desk": pass.current } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => null);
-    if (!res.ok) { const e = new DeskError(res.status, data?.error ?? "The software could not be reached. Try again."); if (res.status === 401 && pass.current) close(e.message); throw e; }
+    if (!res.ok) { const e = new DeskError(res.status, data?.error ?? "The software could not be reached. Try again."); if (res.status === 401) { if (pass.current) close(e.message); void recheck(); } throw e; }
     return data as T;
-  }, [close]);
-  useEffect(() => { if (!me) call<{ people: Who[] }>("").then((r) => setList(r.people)).catch((e: Error) => { setList(null); setError(e.message); }); }, [me, call]);
+  }, [close, recheck]);
+  const load = useCallback(() => call<{ people: Who[]; attend: boolean }>("").then((r) => { setList(r.people); setAttend(r.attend); return true; }).catch((e: Error) => { setList(null); setError(e.message); return false; }), [call]);
+  useEffect(() => { if (!me) void load(); }, [me, load]);
+  // Left open for days: a new PIN, a new name, or a computer that was removed shows here without anyone reloading the page.
+  useLive(() => { void recheck(); void load().then((ok) => ok && !list && setError("")); }, !me);
   useEffect(() => {
     if (!me) return;
     let t = setTimeout(() => close("Closed after 10 quiet minutes."), QUIET_MS);
@@ -63,6 +66,8 @@ export default function Desk() {
             <div className="row" style={{ marginTop: "1rem", gap: "0.6rem" }}><button type="button" onClick={() => { setWho(null); setPin(""); setError(""); }}>Back</button><button className="primary" style={{ flex: 1 }} disabled={busy || pin.length < 4}>Open the desk</button></div>
           </form>
         ) : list && <div className="attend-names">{list.map((p) => <button key={p.id} disabled={!p.has_pin} onClick={() => { setError(""); setWho(p); }}>{p.name}{!p.has_pin && <span className="badge neutral">No PIN</span>}</button>)}{!list.length && <p className="muted">No employees yet.</p>}</div>}
+        {attend && !who && <p style={{ margin: "1rem auto 0" }}><Link to="/attend">Mark attendance</Link></p>}
+        {app.version !== __APP_VERSION__ && <p style={{ margin: "1rem auto 0" }}>The software has been updated. <button className="link" onClick={() => location.reload()}>Reload this page</button></p>}
       </div>
     </div>
   );
@@ -80,7 +85,8 @@ function Board({ me, call, onClose }: { me: string; call: <T>(path: string, meth
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = useCallback(() => call<Board>(`/work?q=${encodeURIComponent(q)}`).then((d) => { setData(d); setError(""); }).catch((e: Error) => setError(e.message)), [call, q]);
-  useEffect(() => { void load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { void load(); }, [load]);
+  useLive(() => void load());
   useEffect(() => { call<Lists>("/lists").then(setLists).catch(() => {}); }, [call]);
   const saved = (m: string) => { setNotice(m); setWork(null); setAdding(false); setNote(null); void load(); };
   const act = (p: Promise<unknown>, m: string) => p.then(() => saved(m)).catch((e: Error) => setError(e.message));

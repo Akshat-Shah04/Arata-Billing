@@ -236,7 +236,7 @@ flowchart TD
 flowchart TD
   A[A working day] --> B{Who marks it?}
   B -- administrator --> C[Present, absent, half day or paid leave]
-  B -- staff, if switched on --> D{Approved computer and right PIN?}
+  B -- staff, if switched on --> D{Connected computer and right PIN?}
   D -- yes --> E[Present today]
   D -- no --> F[Refused; five wrong PINs close the name for 15 minutes]
   C --> G[Month's sheet and Excel register]
@@ -284,4 +284,19 @@ flowchart TD
   F -- picked for the weekly check --> H{Proof?}
   H -- yes --> I[Proof seen]
   H -- no --> D
+```
+
+## 19. A computer on the office network
+
+```mermaid
+flowchart TD
+  A[A browser opens the address] --> B{Which computer?}
+  B -- the main one --> C[Login page, then everything]
+  B -- allowed for billing --> C
+  B -- allowed for the staff desk --> D[Staff desk with a PIN. Billing is refused by the server]
+  B -- not known --> E[Type a name and ask] --> F[Code on both screens]
+  F --> G{The administrator}
+  G -- staff desk only --> D
+  G -- billing too --> C
+  G -- refuse --> E
 ```

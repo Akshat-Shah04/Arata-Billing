@@ -42,7 +42,8 @@ afterAll(async () => { await db.close(); });
 
 describe("one administrator, no staff accounts", () => {
   it("says what this copy is before logging in, and nothing private", async () => {
-    expect((await api.get("/api/app")).body).toEqual({ version: VERSION, name: "Arata Associates LLP", single_admin: true, payroll: true, mark_version: 0 });
+    expect((await api.get("/api/app")).body).toEqual({ version: VERSION, name: "Arata Associates LLP", single_admin: true, payroll: true, mark_version: 0,
+      place: "main", asked: null, desk_on: false, attend_on: false });
   });
 
   it("refuses to list, add or change accounts", async () => {

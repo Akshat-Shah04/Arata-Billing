@@ -27,7 +27,7 @@ export default function StatusPage() {
   const [text, setText] = useState(params.get("q") ?? "");
   const q = useDebounced(text.trim(), 200);
   const box = useRef<HTMLInputElement>(null);
-  const found = useLoad(() => (q.length < 2 ? Promise.resolve(null) : api<{ items: ClientStatus[]; more: boolean }>(`/status${qs({ q })}`)), q);
+  const found = useLoad(() => (q.length < 2 ? Promise.resolve(null) : api<{ items: ClientStatus[]; more: boolean }>(`/status${qs({ q })}`)), q, true);
   const [note, setNote] = useState<ClientStatus | "any" | null>(null);
   const [tell, setTell] = useState<ClientStatus | null>(null);
   const [work, setWork] = useState<Task | null>(null);

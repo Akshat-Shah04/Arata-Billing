@@ -12,6 +12,7 @@ import { Bank, Expenses, ProfitSummary } from "./pages/Accounts";
 import Attend from "./pages/Attend";
 import Activity from "./pages/Activity";
 import ClientPage from "./pages/ClientPage";
+import Connect from "./pages/Connect";
 import Desk from "./pages/Desk";
 import Office from "./pages/Office";
 import StatusPage from "./pages/Status";
@@ -32,7 +33,10 @@ export default function App() {
   const { app, user, loading } = useAuth();
   const { pathname } = useLocation();
   if (loading) return <p className="muted" style={{ padding: "2rem" }}>Loading…</p>;
-  // The staff pages need no login; the computer they are on has to be approved (pages/Attend.tsx, pages/Desk.tsx).
+  if (app.place === "new") return <Connect />;
+  // A staff computer shows the staff pages whatever address is typed. The server refuses it everything else as well.
+  if (app.place === "staff") return pathname === "/attend" || (!app.desk_on && app.attend_on) ? <Attend /> : <Desk />;
+  // The staff pages need no login; the computer they are on has to be connected (pages/Attend.tsx, pages/Desk.tsx).
   if (app.payroll && pathname === "/attend") return <Attend />;
   if (app.payroll && pathname === "/desk") return <Desk />;
   if (!user) {

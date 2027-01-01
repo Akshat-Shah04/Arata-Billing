@@ -19,7 +19,7 @@ export function attendRoutes(db: Db, checkPin: PinCheck = createPinCheck(db)): R
   router.use(async (req, _res, next) => {
     const key = req.get("x-device") ?? "";
     const known = key && (await db.query("SELECT 1 FROM attendance_devices WHERE key_hash = $1", [hashKey(key)])).rowCount;
-    if (!known) throw new HttpError(401, "This computer is not approved for staff attendance. The administrator can approve it under Payroll, Attendance.");
+    if (!known) throw new HttpError(401, "This computer is not connected. The administrator can allow it under Office, Computers.");
     if (!(await attendanceRules(db)).self_on) throw new HttpError(403, "Marking by staff is switched off");
     next();
   });

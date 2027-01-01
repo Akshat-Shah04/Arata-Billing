@@ -5,6 +5,7 @@ import { z } from "zod";
 import { config } from "../config.js";
 import type { Db } from "../db/index.js";
 import { attendanceRules, hashKey } from "../lib/attendance.js";
+import { seen } from "../lib/computers.js";
 import { HttpError } from "../lib/errors.js";
 import { todayISO } from "../lib/fy.js";
 import { NOTES } from "../lib/office.js";
@@ -29,14 +30,15 @@ const short = (s: string) => hashKey(s).slice(0, 16);
  */
 export function deskRoutes(db: Db, checkPin: PinCheck): Router {
   const router = Router();
-  const device = async (key: string) => { if (!key || !(await db.query("SELECT 1 FROM attendance_devices WHERE key_hash = $1", [hashKey(key)])).rowCount) throw new HttpError(401, "This computer is not approved. The administrator can approve it under Payroll, Attendance, Holidays and staff page."); };
+  const device = async (key: string) => { if (!key || !(await db.query("SELECT 1 FROM attendance_devices WHERE key_hash = $1", [hashKey(key)])).rowCount) throw new HttpError(401, "This computer is not connected. The administrator can allow it under Office, Computers."); };
   const staff = async () => (await db.query<{ id: number; name: string; pin_hash: string | null }>("SELECT id, name, pin_hash FROM employees WHERE left_on IS NULL OR left_on >= $1::date ORDER BY lower(name), id", [todayISO()])).rows;
   router.use(async (req, _res, next) => {
     await device(req.get("x-device") ?? "");
+    await seen(db, req.get("x-device")!);
     if (!(await attendanceRules(db)).desk_on) throw new HttpError(403, "The staff desk is switched off");
     next();
   });
-  router.get("/", async (_req, res) => { res.json({ today: todayISO(), people: (await staff()).map((p) => ({ id: p.id, name: p.name, has_pin: p.pin_hash !== null })) }); });
+  router.get("/", async (_req, res) => { res.json({ today: todayISO(), attend: (await attendanceRules(db)).self_on, people: (await staff()).map((p) => ({ id: p.id, name: p.name, has_pin: p.pin_hash !== null })) }); });
   router.post("/open", async (req, res) => {
     const i = z.object({ employee_id: z.number().int().positive().max(2_000_000_000), pin: z.string().max(10) }).parse(req.body);
     const p = (await staff()).find((x) => x.id === i.employee_id);
@@ -55,7 +57,7 @@ export function deskRoutes(db: Db, checkPin: PinCheck): Router {
     next();
   });
   /** Only what staff need. Named one by one, so that a new column can never slip through. */
-  const show = (t: any) => ({ id: t.id, client_id: t.client_id, client_name: t.client_name, client_phone: t.client_phone, group_name: t.group_name, title: t.title, fy_start: t.fy_start, due_on: t.due_on, status: t.status, done_on: t.done_on, notes: t.notes,
+  const show = (t: any) => ({ id: t.id, rev: t.rev, client_id: t.client_id, client_name: t.client_name, client_phone: t.client_phone, group_name: t.group_name, title: t.title, fy_start: t.fy_start, due_on: t.due_on, status: t.status, done_on: t.done_on, notes: t.notes,
     next_step: t.next_step, next_on: t.next_on, ack_no: t.ack_no, docs: t.docs, docs_pending: t.docs_pending, late: t.late, stale: t.stale, days_quiet: t.days_quiet, line: t.line });
 
   // ?q=

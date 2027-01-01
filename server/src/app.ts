@@ -8,6 +8,7 @@ import { recordActivity } from "./lib/activity.js";
 import type { Db } from "./db/index.js";
 import { createBackups, type Backups } from "./lib/backups.js";
 import { createClientFiles, type ClientFiles } from "./lib/clientFiles.js";
+import { billingComputersOnly, thisComputer } from "./lib/computers.js";
 import { createSmtpMailer, type Mailer } from "./lib/mailer.js";
 import { createPinCheck } from "./lib/pin.js";
 import { HttpError, errorHandler } from "./lib/errors.js";
@@ -19,6 +20,7 @@ import { billRoutes } from "./routes/bills.js";
 import { clientFilesRoutes } from "./routes/clientFiles.js";
 import { clientGroupRoutes } from "./routes/clientGroups.js";
 import { clientRoutes } from "./routes/clients.js";
+import { askHandler, computerRoutes } from "./routes/computers.js";
 import { bookRoutes } from "./routes/books.js";
 import { creditNoteRoutes } from "./routes/creditNotes.js";
 import { deskRoutes } from "./routes/desk.js";
@@ -62,18 +64,21 @@ export function createApp(
     res.json({ ok: true });
   });
   // What this copy is called and which parts it has: needed before logging in, so it holds nothing private.
-  app.get("/api/app", async (_req, res) => {
+  app.get("/api/app", async (req, res) => {
     const mark = await loadImage(db, "mark");
-    res.json({ version: VERSION, name: options.name, single_admin: options.singleAdmin, payroll: options.payroll, mark_version: mark ? mark.updatedAt.getTime() : 0 });
+    res.json({ version: VERSION, name: options.name, single_admin: options.singleAdmin, payroll: options.payroll, mark_version: mark ? mark.updatedAt.getTime() : 0, ...(await thisComputer(db, req, options)) });
   });
   app.get("/api/app/mark", async (_req, res) => {
     const mark = await loadImage(db, "mark");
     if (!mark) throw new HttpError(404, "No mark has been uploaded");
     res.set("Content-Type", mark.contentType).set("Cache-Control", "no-cache").send(mark.data);
   });
-  app.use("/api/auth", authRoutes(db, mailer, options.singleAdmin));
+  // Everything else, the login included, opens only on the main computer and on those the administrator allowed for billing.
+  const billingOnly = billingComputersOnly(db, options);
+  app.post("/api/computers/ask", askHandler(db, options));
+  app.use("/api/auth", billingOnly, authRoutes(db, mailer, options.singleAdmin));
 
-  // For staff: an approved computer and a PIN, no login. Wrong PINs are counted together for both.
+  // For staff: a connected computer and a PIN, no login. Wrong PINs are counted together for both.
   if (options.payroll) {
     const checkPin = createPinCheck(db);
     app.use("/api/attend", attendRoutes(db, checkPin));
@@ -82,6 +87,7 @@ export function createApp(
 
   // Everything below needs a login (checked once, here, for all of it).
   const api = express.Router();
+  api.use(billingOnly);
   api.use(requireAuth(db, options.singleAdmin));
   api.use(recordActivity(db)); // who changed what
   api.use("/clients", clientRoutes(db, files));
@@ -93,6 +99,7 @@ export function createApp(
   api.use(paymentRoutes(db, files)); // /bills/:id/payments and /payments/:id/void
   api.use(moneyRoutes(db, files)); // advances, repeat bills, TDS deducted by clients, dues by age
   api.use(workRoutes(db, mailer)); // work, documents to collect, DSC register
+  api.use("/office/computers", requireAdmin, computerRoutes(db, options));
   api.use(officeRoutes(db, files)); // status check, notes to staff, checks, regular work
   api.use(receiptRoutes(db, mailer)); // /payments/:id/receipt, .pdf and /email
   api.use(creditNoteRoutes(db, files)); // /bills/:id/credit-notes and /credit-notes/:id

@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useAuth, type AppInfo } from "../auth";
 import type { SetupState } from "../pages/Setup";
 import BrandMark from "./BrandMark";
+import ComputerAlert from "./ComputerAlert";
 import type { Dues } from "./DuesAlert";
 import Icon, { type IconName } from "./Icon";
 import Message from "./Message";
@@ -166,6 +167,7 @@ export default function Layout() {
               to use the new version.
             </Message>
           )}
+          {app.single_admin && user?.role === "admin" && <ComputerAlert />}
           {todo.length > 0 && pathname !== "/setup" && (pathname !== "/status" || !!setup!.problems) && (
             <Message kind={setup!.problems ? "error" : "warn"}>
               <strong>{setup!.problems ? todo.find((i) => i.state === "problem")!.detail : "Setup is not finished."}</strong>{" "}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
@@ -9,19 +10,21 @@ import Sheet from "../components/Sheet";
 import { NoteList, NoteSheet, ProgressSheet, WorkBadges } from "../components/WorkParts";
 import { useLoad } from "../hooks";
 import { formatDate } from "../money";
+import Computers from "./Computers";
 import Deadlines, { NextDates } from "./Deadlines";
 import { workName, type Note, type Task } from "../work";
 
-const TABS = [["today", "Today"], ["deadlines", "Deadlines"], ["notes", "Notes"], ["checks", "Checks"], ["regular", "Regular work"]] as const;
+const TABS = [["today", "Today"], ["deadlines", "Deadlines"], ["notes", "Notes"], ["checks", "Checks"], ["regular", "Regular work"], ["computers", "Computers"]] as const;
 /** Running the office: what is open today, legal dates, notes to staff, wrong and double data, and work that comes back. */
 export default function Office() {
   const [params] = useSearchParams();
+  const admin = useAuth().user?.role === "admin";
   const tab = params.get("tab") ?? "today";
   return (
     <>
       <PageHeader title="Office" subtitle="What is open, what is due, and whether the data is right." />
-      <nav className="report-tabs no-print" aria-label="Office">{TABS.map(([k, l]) => <Link key={k} to={k === "today" ? "/office" : `/office?tab=${k}`} className={tab === k ? "active" : ""} aria-current={tab === k ? "page" : undefined}>{l}</Link>)}</nav>
-      {tab === "deadlines" ? <Deadlines /> : tab === "notes" ? <Notes /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : <Today />}
+      <nav className="report-tabs no-print" aria-label="Office">{TABS.filter(([k]) => k !== "computers" || admin).map(([k, l]) => <Link key={k} to={k === "today" ? "/office" : `/office?tab=${k}`} className={tab === k ? "active" : ""} aria-current={tab === k ? "page" : undefined}>{l}</Link>)}</nav>
+      {tab === "deadlines" ? <Deadlines /> : tab === "notes" ? <Notes /> : tab === "checks" ? <Checks /> : tab === "regular" ? <RegularWork /> : tab === "computers" && admin ? <Computers /> : <Today />}
     </>
   );
 }
@@ -38,7 +41,7 @@ const VIEWS: [string, string, (t: Task, today: string) => boolean][] = [
   ["stale", "Not touched for a week", (t) => t.stale],
 ];
 function Today() {
-  const { data, error, reload } = useLoad(() => api<{ today: string; items: Task[] }>("/office/today"), "today");
+  const { data, error, reload } = useLoad(() => api<{ today: string; items: Task[] }>("/office/today"), "today", true);
   const [view, setView] = useState("all");
   const [work, setWork] = useState<Task | null>(null);
   const [notice, setNotice] = useState("");
@@ -82,7 +85,7 @@ function Today() {
 // ---- Notes
 function Notes() {
   const [show, setShow] = useState<"open" | "done">("open");
-  const { data, error, reload } = useLoad(() => api<{ items: Note[] }>(`/office/notes${show === "done" ? "?show=done" : ""}`), `notes|${show}`);
+  const { data, error, reload } = useLoad(() => api<{ items: Note[] }>(`/office/notes${show === "done" ? "?show=done" : ""}`), `notes|${show}`, true);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState("");
   const [problem, setProblem] = useState("");

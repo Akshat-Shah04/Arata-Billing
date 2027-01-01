@@ -3,7 +3,8 @@
 Version 1.1.0 is a separate version. An installed 0.6.0 stays as it is until the 1.1.0 setup file is run on it. Then bills, clients, work and
 payroll are kept, and a copy of the data is made first. An older program can't open the data after that.
 
-It adds three things: a **quick status check** for when a client calls, **client management**, and **office management**.
+It adds a **quick status check** for when a client calls, **client management** and **office management**, and it is used on several computers over the
+office network, with **billing closed to the staff**.
 
 ## Side by side
 
@@ -22,6 +23,10 @@ It adds three things: a **quick status check** for when a client calls, **client
 | Dates on the phone | None | A calendar file for the next 12 months, with a reminder two days before each |
 | Telling staff | By word of mouth | **Note to staff**, from the status check or the client's page |
 | Staff | Could mark attendance only | **Staff desk**: with their PIN they keep work up to date under their own name. They see no fees, bills, PAN or salaries |
+| Other computers | Any computer on the network showed the login page | Nothing opens until you allow the computer under **Office → Computers** |
+| Billing on a staff computer | Opened with the password | Never opens, even with the right password. Only the staff desk does |
+| Connecting a staff computer | Log in there once as the administrator | It asks by itself and shows a code; you allow it from your own computer |
+| Several people at work | Changes of others showed after reloading the page | They show by themselves within 20 seconds, and nobody can overwrite a change they have not seen |
 | Morning list | None | **Office → Today → Print the list**, by client, with a column for remarks |
 | Old information | Not noticed | Work nobody has touched for 7 days turns red |
 | Checking what staff mark as done | Not possible | Five finished pieces of work a week, picked by chance, to ask the proof for |
@@ -39,9 +44,13 @@ It adds three things: a **quick status check** for when a client calls, **client
 - **Not in the list:** the quarterly TCS statement (sources disagree on its date), professional tax, and company forms. Add those you need under *Edit the dates*. A date that falls on a Sunday is not shifted.
 - **The calendar file** does not update itself. After an extension, load it again; it changes the same entries.
 - **Two entries of one client are not joined** by the software. Decide which to keep, make its details complete, and delete the other. Its old bills stay.
-- **Staff see every client's name, mobile number and work** on the staff desk, so that anyone can answer. It is off until you switch it on.
+- **Staff see every client's name, mobile number and work** on the staff desk, so that anyone can answer. Allowing the first staff computer switches the desk on.
+- **If you now use the software on a second computer**, allow it once after the update: open the software there, ask to connect, and press *Billing too* on the main computer. Computers that were approved for attendance stay connected, for the staff pages only.
+- **Client folders hold copies of the bills.** They are ordinary folders on the main computer, which the software cannot guard. Do not share them on the network, and do not let staff work on the main computer under your Windows login.
+- **The main computer must stay on and awake.** When it is off or asleep, the other computers say that it is not answering, and carry on when it is back.
 
 ## Not tried yet
 
-These need a real computer: installing 1.1.0 on Windows, updating an installed 0.6.0 there, and printing on your own printer. The update itself was tried
+These need a real computer: installing 1.1.0 on Windows, updating an installed 0.6.0 there, printing on your own printer, and real computers on your office
+network. Several computers were tried here as separate connections to one server. The update itself was tried
 with sample data made in 0.6.0.

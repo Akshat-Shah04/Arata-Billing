@@ -643,14 +643,14 @@ begin
       WizardForm.FinishedLabel.Caption :=
         '{#AppName} is updated to version {#AppVersion} and running. Everything you had is still there.' + #13#10 + #13#10 +
         'Press Finish and log in as before. The version is shown under the menu.' + #13#10 + #13#10 +
-        'Other computers need nothing: an open page asks to be reloaded.'
+        'Other computers have to be allowed once, under Office, Computers. Billing no longer opens on staff computers.'
     else
     WizardForm.FinishedLabel.Caption :=
       '{#AppName} is installed and running.' + #13#10 + #13#10 +
       'Press Finish. Your browser opens: log in with the username and password you chose. The software then takes you ' +
       'through the few things it still needs, one at a time.' + #13#10 + #13#10 +
       'Next time, use the {#AppName} icon on the desktop.' + #13#10 + #13#10 +
-      'From another computer in the office, open:' + #13#10 +
+      'On the staff''s computers, open this address and press "Ask to connect". Then allow them here, under Office, Computers:' + #13#10 +
       '    http://' + GetComputerNameString + ':' + GetPort('');
   end;
 #else
