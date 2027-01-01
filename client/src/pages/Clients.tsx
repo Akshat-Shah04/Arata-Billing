@@ -219,7 +219,7 @@ export default function Clients() {
                         </button>
                       </div>
                     )}
-                    {(c.file_no || c.email || c.person_name) && <div className="muted tiny">{[c.file_no && `File ${c.file_no}`, c.email, c.person_name && `Handled by ${c.person_name}`].filter(Boolean).join(" · ")}</div>}
+                    {(c.file_no || c.email) && <div className="muted tiny">{[c.file_no && `File ${c.file_no}`, c.email].filter(Boolean).join(" · ")}</div>}
                   </td>
                   <td className="nowrap">{c.phone}</td>
                   <td>{c.city}</td>

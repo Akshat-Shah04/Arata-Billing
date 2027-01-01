@@ -16,14 +16,12 @@ export const STALE_DAYS = 7;
 export const taskFields = {
   title: z.string().trim().min(1, "Write what the work is").max(200), fy_start: z.number().int().min(1990).max(2200).nullish(), due_on: z.iso.date().nullish(),
   notes: optionalText(1000), no_bill: z.boolean().default(false), docs: z.array(z.number().int().positive()).max(60).default([]),
-  /** Who does it. Empty: whoever handles the client. Left out: not changed. */
-  person_id: z.number().int().positive().nullish(),
 };
 export const newTask = z.object({ ...taskFields, client_ids: z.array(z.number().int().positive()).min(1, "Choose at least one client").max(500) });
 /** Progress on a piece of work. What is left out stays as it is. */
 export const progress = z.object({
   status: z.enum(STATUSES).optional(), next_step: optionalText(200).optional(), next_on: z.iso.date().nullable().optional(), ack_no: optionalText(100).optional(),
-  person_id: z.number().int().positive().nullable().optional(), note: optionalText(500).optional(),
+  note: optionalText(500).optional(),
 });
 export type Progress = z.infer<typeof progress>;
 
@@ -35,10 +33,9 @@ const DOCS = `SELECT td.task_id, d.id, d.name, d.shared, (CASE WHEN d.shared THE
   LEFT JOIN client_docs cd ON cd.client_id = t.client_id AND cd.doc_type_id = d.id`;
 /** A bill that was cancelled does not count, so the work goes back to waiting for a bill. */
 export const TASKS = `SELECT t.id, t.client_id, c.name AS client_name, c.phone AS client_phone, c.email AS client_email, g.name AS group_name, t.title, t.fy_start, t.due_on::text AS due_on, t.status, t.done_on::text AS done_on, t.no_bill, t.notes,
-    t.asked_on::text AS asked_on, t.person_id, COALESCE(t.person_id, c.person_id) AS doer_id, COALESCE(pe.name, pp.name) AS doer_name, t.next_step, t.next_on::text AS next_on, t.ack_no, t.touched_on::text AS touched_on, t.checked_on::text AS checked_on, t.regular_id,
+    t.asked_on::text AS asked_on, t.next_step, t.next_on::text AS next_on, t.ack_no, t.touched_on::text AS touched_on, t.checked_on::text AS checked_on, t.regular_id,
     b.id AS bill_id, b.bill_no
-  FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN client_groups g ON g.id = c.group_id LEFT JOIN bills b ON b.id = t.bill_id AND b.status = 'active'
-  LEFT JOIN office_people pp ON pp.id = COALESCE(t.person_id, c.person_id) LEFT JOIN employees pe ON pe.id = pp.employee_id WHERE t.deleted_at IS NULL`;
+  FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN client_groups g ON g.id = c.group_id LEFT JOIN bills b ON b.id = t.bill_id AND b.status = 'active' WHERE t.deleted_at IS NULL`;
 
 export const workName = (t: { title: string; fy_start: number | null }) => `${t.title}${t.fy_start ? ` (FY ${fyLabel(t.fy_start)})` : ""}`;
 
@@ -71,10 +68,6 @@ export async function oneTask(q: Queryable, id: number) {
 
 export const logTask = (q: Queryable, id: number, who: string, what: string) => q.query("INSERT INTO task_log (task_id, who, what) VALUES ($1, $2, $3)", [id, who, what.slice(0, 700)]);
 
-export async function assertPerson(q: Queryable, id: number | null | undefined) {
-  if (id != null && !(await q.query("SELECT 1 FROM office_people WHERE id = $1", [id])).rowCount) throw new HttpError(400, "That person is not on the office list");
-}
-
 export async function setDocs(q: Queryable, taskId: number, docs: number[]) {
   const ids = [...new Set(docs)];
   const known = (await q.query<{ id: number }>("SELECT id FROM doc_types WHERE id = ANY($1::int[])", [ids])).rows.length;
@@ -86,12 +79,11 @@ export async function setDocs(q: Queryable, taskId: number, docs: number[]) {
 
 /** The same work for one client or several. */
 export async function createTasks(q: Queryable, i: z.infer<typeof newTask>, userId: number, who: string): Promise<number[]> {
-  await assertPerson(q, i.person_id);
   const made: number[] = [];
   for (const c of [...new Set(i.client_ids)]) {
     await assertClientUsable(q, c);
-    const id = (await q.query<{ id: number }>("INSERT INTO tasks (client_id, title, fy_start, due_on, notes, no_bill, created_by, person_id, touched_on) VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9::date) RETURNING id",
-      [c, i.title, i.fy_start ?? null, i.due_on ?? null, i.notes, i.no_bill, userId, i.person_id ?? null, todayISO()])).rows[0].id;
+    const id = (await q.query<{ id: number }>("INSERT INTO tasks (client_id, title, fy_start, due_on, notes, no_bill, created_by, touched_on) VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8::date) RETURNING id",
+      [c, i.title, i.fy_start ?? null, i.due_on ?? null, i.notes, i.no_bill, userId, todayISO()])).rows[0].id;
     await setDocs(q, id, i.docs);
     await logTask(q, id, who, "Added");
     made.push(id);
@@ -101,24 +93,19 @@ export async function createTasks(q: Queryable, i: z.infer<typeof newTask>, user
 
 /** Moves work on. Every change is kept in the work's own history with the name of who made it. */
 export async function moveTask(q: Queryable, id: number, i: Progress, who: string): Promise<void> {
-  const old = (await q.query<any>("SELECT status, next_step, next_on::text AS next_on, ack_no, person_id, done_on::text AS done_on FROM tasks WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", [id])).rows[0];
+  const old = (await q.query<any>("SELECT status, next_step, next_on::text AS next_on, ack_no, done_on::text AS done_on FROM tasks WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", [id])).rows[0];
   if (!old) throw new HttpError(404, "That work was not found");
-  await assertPerson(q, i.person_id);
   const status: Status = i.status ?? old.status;
   const done = status === "done";
   // Finished work has no next step; opening it again forgets the day it was finished and the check of its proof.
   const now = { status, next_step: done ? null : i.next_step === undefined ? old.next_step : i.next_step, next_on: done ? null : i.next_on === undefined ? old.next_on : i.next_on,
-    ack_no: i.ack_no === undefined ? old.ack_no : i.ack_no, person_id: i.person_id === undefined ? old.person_id : i.person_id, done_on: done ? (old.done_on ?? todayISO()) : null };
-  await q.query("UPDATE tasks SET status = $2, next_step = $3, next_on = $4::date, ack_no = $5, person_id = $6, done_on = $7::date, touched_on = $8::date, checked_on = CASE WHEN $2 = 'done' THEN checked_on END WHERE id = $1",
-    [id, now.status, now.next_step, now.next_on, now.ack_no, now.person_id, now.done_on, todayISO()]);
+    ack_no: i.ack_no === undefined ? old.ack_no : i.ack_no, done_on: done ? (old.done_on ?? todayISO()) : null };
+  await q.query("UPDATE tasks SET status = $2, next_step = $3, next_on = $4::date, ack_no = $5, done_on = $6::date, touched_on = $7::date, checked_on = CASE WHEN $2 = 'done' THEN checked_on END WHERE id = $1",
+    [id, now.status, now.next_step, now.next_on, now.ack_no, now.done_on, todayISO()]);
   const words: string[] = [];
   if (now.status !== old.status) words.push(`${STATUS_WORDS[old.status as Status]} → ${STATUS_WORDS[now.status]}`);
   if (!done && (now.next_step !== old.next_step || now.next_on !== old.next_on)) words.push(now.next_step || now.next_on ? `Next: ${[now.next_step, now.next_on && prettyDateOf(now.next_on)].filter(Boolean).join(", ")}` : "Next step removed");
   if (now.ack_no !== old.ack_no) words.push(now.ack_no ? `Acknowledgement no. ${now.ack_no}` : "Acknowledgement no. removed");
-  if (now.person_id !== old.person_id) {
-    const name = now.person_id ? (await q.query<{ name: string }>("SELECT COALESCE(e.name, p.name) AS name FROM office_people p LEFT JOIN employees e ON e.id = p.employee_id WHERE p.id = $1", [now.person_id])).rows[0].name : null;
-    words.push(name ? `Given to ${name}` : "Back to whoever handles the client");
-  }
   if (i.note) words.push(i.note);
   await logTask(q, id, who, words.join(". ") || "Looked at, nothing has changed");
 }

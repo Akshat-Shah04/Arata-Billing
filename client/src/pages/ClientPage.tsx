@@ -6,12 +6,12 @@ import LedgerSheet, { type LedgerTarget } from "../components/LedgerSheet";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
 import Sheet from "../components/Sheet";
-import { NoteList, NoteSheet, ProgressSheet, TellSheet, WorkBadges, activePeople } from "../components/WorkParts";
+import { NoteList, NoteSheet, ProgressSheet, TellSheet, WorkBadges } from "../components/WorkParts";
 import { useLoad } from "../hooks";
 import { formatDate } from "../money";
 import type { Service } from "../types";
-import { workName, type ClientStatus, type Contact, type Person, type Task } from "../work";
-import { Fees, Handler } from "./Status";
+import { workName, type ClientStatus, type Contact, type Task } from "../work";
+import { Fees } from "./Status";
 
 interface Full extends ClientStatus {
   address: string | null; city: string | null; pan: string | null; gstin: string | null; referred_by: string | null; folder_name: string | null; services: { id: number; name: string }[]; family: { id: number; name: string; phone: string | null }[];
@@ -23,7 +23,6 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "2-di
 export default function ClientPage() {
   const { id } = useParams();
   const { data: c, error, reload } = useLoad(() => api<Full>(`/status/${id}`), `client|${id}`);
-  const people = useLoad(() => api<{ items: Person[] }>("/office/people"), "people");
   const [work, setWork] = useState<Task | null>(null);
   const [note, setNote] = useState(false);
   const [tell, setTell] = useState<Full | null>(null);
@@ -36,13 +35,13 @@ export default function ClientPage() {
   if (error) return <Message kind="error">{error}</Message>;
   if (!c) return <p className="muted">Loading…</p>;
   const row = (t: Task) => (
-    <li key={t.id}><div className="row between"><strong>{workName(t)}</strong><button className="link" onClick={() => setWork(t)}>Update</button></div><p>{t.line}</p><WorkBadges t={t} />{t.doer_name && <span className="muted small"> {t.doer_name}</span>}</li>
+    <li key={t.id}><div className="row between"><strong>{workName(t)}</strong><button className="link" onClick={() => setWork(t)}>Update</button></div><p>{t.line}</p><WorkBadges t={t} /></li>
   );
   const facts: [string, React.ReactNode][] = [["Mobile", c.phone && <a href={`tel:+91${c.phone}`}>{c.phone}</a>], ["Email", c.email && <a href={`mailto:${c.email}`}>{c.email}</a>], ["PAN", c.pan], ["GSTIN", c.gstin], ["File No.", c.file_no], ["Address", [c.address, c.city].filter(Boolean).join(", ")], ["Referred by", c.referred_by], ["Folder on this PC", c.folder_name && <span className="path">{c.folder_name}</span>]];
   return (
     <>
       <Link className="back" to="/clients"><Icon name="chevronLeft" />Clients</Link>
-      <PageHeader title={c.name} subtitle={<>{c.group_name && <>{c.group_name} · </>}<Handler c={c} /></>}>
+      <PageHeader title={c.name} subtitle={c.group_name ?? undefined}>
         <button onClick={() => setNote(true)}><Icon name="message" />Note to staff</button>
         <button onClick={() => setTell(c)}>Tell the client</button>
         <Link className="btn primary" to={`/bills/new?client_id=${c.id}`}><Icon name="plus" />New bill</Link>
@@ -75,19 +74,18 @@ export default function ClientPage() {
             <ul className="list">{c.docs.map((d) => <li key={d.name}><div className="grow">{d.name}</div><span className="muted small">received {formatDate(d.received_on)}</span></li>)}{c.dsc.map((d) => <li key={`d${d.id}`}><div className="grow">DSC of {d.holder}<div className="meta">{d.held_by ? `With ${d.held_by}` : "In the office"}</div></div><span className={`badge ${d.expired ? "danger" : "neutral"}`}>{d.expired ? "Expired" : "Until"} {formatDate(d.expires_on)}</span></li>)}</ul></section>}
         </div>
       </div>
-      <NoteSheet open={note} client={c} people={activePeople(people.data?.items)} save={(body) => api("/office/notes", { method: "POST", body })} onClose={() => setNote(false)} onDone={saved} />
-      <ProgressSheet task={work} people={activePeople(people.data?.items)} save={(tid, body) => api(`/work/${tid}/progress`, { method: "PUT", body })} onClose={() => setWork(null)} onDone={saved} />
+      <NoteSheet open={note} client={c} save={(body) => api("/office/notes", { method: "POST", body })} onClose={() => setNote(false)} onDone={saved} />
+      <ProgressSheet task={work} save={(tid, body) => api(`/work/${tid}/progress`, { method: "PUT", body })} onClose={() => setWork(null)} onDone={saved} />
       <TellSheet client={tell} onClose={() => setTell(null)} onError={setProblem} />
       <LedgerSheet target={ledger} onClose={() => setLedger(null)} />
-      <OfficeSheet open={editing} c={c} people={activePeople(people.data?.items)} onClose={() => setEditing(false)} onDone={saved} />
+      <OfficeSheet open={editing} c={c} onClose={() => setEditing(false)} onDone={saved} />
     </>
   );
 }
 
 type Row = Omit<Contact, "id" | "relation" | "phone"> & { relation: string; phone: string };
-function OfficeSheet({ open, c, people, onClose, onDone }: { open: boolean; c: Full; people: Person[]; onClose: () => void; onDone: (m: string) => void }) {
+function OfficeSheet({ open, c, onClose, onDone }: { open: boolean; c: Full; onClose: () => void; onDone: (m: string) => void }) {
   const services = useLoad(() => (open ? api<{ items: Service[] }>("/services") : Promise.resolve({ items: [] })), `services|${open}`);
-  const [person, setPerson] = useState("");
   const [chosen, setChosen] = useState<number[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState("");
@@ -95,7 +93,6 @@ function OfficeSheet({ open, c, people, onClose, onDone }: { open: boolean; c: F
   useEffect(() => {
     if (!open) return;
     setError("");
-    setPerson(c.person_id ? String(c.person_id) : "");
     setChosen(c.services.map((s) => s.id));
     setRows(c.contacts.map((k) => ({ name: k.name, relation: k.relation ?? "", phone: k.phone ?? "", may_be_told: k.may_be_told })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -105,15 +102,14 @@ function OfficeSheet({ open, c, people, onClose, onDone }: { open: boolean; c: F
     setBusy(true);
     setError("");
     try {
-      await api(`/status/${c.id}/client`, { method: "PUT", body: { person_id: person ? Number(person) : null, service_ids: chosen, contacts: rows.filter((r) => r.name.trim() || r.phone.trim()) } });
+      await api(`/status/${c.id}/client`, { method: "PUT", body: { service_ids: chosen, contacts: rows.filter((r) => r.name.trim() || r.phone.trim()) } });
       onDone("Saved.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return (
     <Sheet open={open} wide title="Services and contacts" subtitle={c.name} onClose={onClose} onSubmit={submit} busy={busy}>
       {error && <Message kind="error">{error}</Message>}
-      <div className="field"><label htmlFor="o-who">Handled by</label><select id="o-who" value={person} onChange={(e) => setPerson(e.target.value)}><option value="">Nobody yet</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
-      <div className="section-label" style={{ paddingLeft: 0, marginTop: "1rem" }}>Services this client takes</div>
+      <div className="section-label" style={{ paddingLeft: 0 }}>Services this client takes</div>
       <div className="checks">{services.data?.items.filter((s) => s.is_active || chosen.includes(s.id)).map((s) => <label key={s.id} className="check"><input type="checkbox" checked={chosen.includes(s.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, s.id] : chosen.filter((x) => x !== s.id))} /> {s.name}</label>)}</div>
       <div className="section-label" style={{ paddingLeft: 0, marginTop: "1rem" }}>Who else calls for this client</div>
       {rows.map((r, i) => (

@@ -4,7 +4,7 @@ import { useLoad } from "../hooks";
 import { formatDate } from "../money";
 import { whatsappNumber } from "../pages/BillView";
 import type { Settings } from "../types";
-import { STATUS_KIND, STATUS_WORDS, workName, type DeskTask, type Note, type Person, type Status } from "../work";
+import { STATUS_KIND, STATUS_WORDS, workName, type DeskTask, type Note, type Status } from "../work";
 import Message from "./Message";
 import Sheet from "./Sheet";
 
@@ -17,17 +17,17 @@ export function WorkBadges({ t }: { t: DeskTask }) {
     </span>
   );
 }
-export interface ProgressBody { status: Status; next_step: string; next_on: string | null; ack_no: string; person_id: number | null; note: string }
+export interface ProgressBody { status: Status; next_step: string; next_on: string | null; ack_no: string; note: string }
 
-/** Where a piece of work stands now, what happens next, and who does it. The one form for it, in the office and on the staff desk. */
-export function ProgressSheet<T extends DeskTask>({ task, start, people, save, onClose, onDone }: { task: T | null; start?: Status; people: { id: number; name: string }[]; save: (id: number, body: ProgressBody) => Promise<unknown>; onClose: () => void; onDone: (message: string) => void }) {
-  const [f, setF] = useState<ProgressBody>({ status: "todo", next_step: "", next_on: null, ack_no: "", person_id: null, note: "" });
+/** Where a piece of work stands now, and what happens next. The one form for it, in the office and on the staff desk. */
+export function ProgressSheet<T extends DeskTask>({ task, start, save, onClose, onDone }: { task: T | null; start?: Status; save: (id: number, body: ProgressBody) => Promise<unknown>; onClose: () => void; onDone: (message: string) => void }) {
+  const [f, setF] = useState<ProgressBody>({ status: "todo", next_step: "", next_on: null, ack_no: "", note: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!task) return;
     setError("");
-    setF({ status: start ?? task.status, next_step: task.next_step ?? "", next_on: task.next_on, ack_no: task.ack_no ?? "", person_id: task.person_id, note: "" });
+    setF({ status: start ?? task.status, next_step: task.next_step ?? "", next_on: task.next_on, ack_no: task.ack_no ?? "", note: "" });
   }, [task, start]);
   const done = f.status === "done";
   async function submit() {
@@ -49,40 +49,31 @@ export function ProgressSheet<T extends DeskTask>({ task, start, people, save, o
           <div className="field"><label htmlFor="p-on">On which day?</label><input id="p-on" type="date" value={f.next_on ?? ""} onChange={(e) => setF({ ...f, next_on: e.target.value || null })} /></div>
         </div>
       )}
-      <div className="field" style={{ marginTop: "0.85rem" }}><label htmlFor="p-who">Who does it?</label>
-        <select id="p-who" value={f.person_id ?? ""} onChange={(e) => setF({ ...f, person_id: e.target.value ? Number(e.target.value) : null })}>
-          <option value="">Whoever handles the client{task && !task.person_id && task.doer_name ? ` (${task.doer_name})` : ""}</option>
-          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </div>
       <div className="field" style={{ marginTop: "0.85rem" }}><label htmlFor="p-note">Remark for the history (optional)</label><input id="p-note" maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
     </Sheet>
   );
 }
 
-export interface NoteBody { text: string; client_id: number | null; person_id: number | null; due_on: string | null }
+export interface NoteBody { text: string; client_id: number | null; due_on: string | null }
 /** A few words for the staff. On a phone they can be spoken, with the microphone key of the phone's own keyboard. */
-export function NoteSheet({ open, client, people, save, onClose, onDone }: { open: boolean; client: { id: number; name: string } | null; people: { id: number; name: string }[]; save: (body: NoteBody) => Promise<Pick<Note, "person_name">>; onClose: () => void; onDone: (message: string) => void }) {
-  const [f, setF] = useState({ text: "", person: "", due: "" });
+export function NoteSheet({ open, client, save, onClose, onDone }: { open: boolean; client: { id: number; name: string } | null; save: (body: NoteBody) => Promise<unknown>; onClose: () => void; onDone: (message: string) => void }) {
+  const [f, setF] = useState({ text: "", due: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setF({ text: "", person: "", due: "" }); setError(""); } }, [open]);
+  useEffect(() => { if (open) { setF({ text: "", due: "" }); setError(""); } }, [open]);
   async function submit() {
     setBusy(true);
     setError("");
     try {
-      const n = await save({ text: f.text, client_id: client?.id ?? null, person_id: f.person ? Number(f.person) : null, due_on: f.due || null });
-      onDone(n.person_name ? `Note given to ${n.person_name}.` : "Note saved. It is under Office, Notes, for anyone to take up.");
+      await save({ text: f.text, client_id: client?.id ?? null, due_on: f.due || null });
+      onDone("Note saved. It is under Office, Notes, and on the staff desk.");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return (
-    <Sheet open={open} title="Note to staff" subtitle={client ? `About ${client.name}` : undefined} onClose={onClose} onSubmit={submit} submitLabel="Give to staff" busy={busy} submitDisabled={!f.text.trim()}>
+    <Sheet open={open} title="Note to staff" subtitle={client ? `About ${client.name}` : undefined} onClose={onClose} onSubmit={submit} submitLabel="Save note" busy={busy} submitDisabled={!f.text.trim()}>
       {error && <Message kind="error">{error}</Message>}
       <div className="field"><label htmlFor="n-text">What should be done?</label><textarea id="n-text" autoFocus rows={4} maxLength={1000} placeholder="e.g. Will send the bank statement on Monday. Call if it does not come." value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /></div>
-      <div className="grid" style={{ marginTop: "0.85rem" }}>
-        <div className="field"><label htmlFor="n-who">For</label><select id="n-who" value={f.person} onChange={(e) => setF({ ...f, person: e.target.value })}><option value="">{client ? "Whoever handles the client" : "Anyone"}</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
-        <div className="field"><label htmlFor="n-due">By (optional)</label><input id="n-due" type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></div>
-      </div>
+      <div className="field" style={{ marginTop: "0.85rem" }}><label htmlFor="n-due">By which day? (optional)</label><input id="n-due" type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></div>
     </Sheet>
   );
 }
@@ -118,7 +109,7 @@ export function NoteList({ notes, onDone, showClient, onClient }: { notes: Note[
           <div className="grow">
             {showClient && n.client_name && <div className="title">{onClient && n.client_id ? <button type="button" className="link" style={{ padding: 0, minHeight: 0 }} onClick={() => onClient(n.client_id!)}>{n.client_name}</button> : n.client_name}</div>}
             <div className="note-text">{n.text}</div>
-            <div className="meta">{[n.person_name ? `For ${n.person_name}` : "For anyone", `from ${n.made_by}`, formatDate(new Date(n.created_at).toLocaleDateString("en-CA"))].join(", ")}{n.done_at && `. Done by ${n.done_by}${n.answer ? `: ${n.answer}` : ""}`}</div>
+            <div className="meta">{[`From ${n.made_by}`, formatDate(new Date(n.created_at).toLocaleDateString("en-CA"))].join(", ")}{n.done_at && `. Done by ${n.done_by}${n.answer ? `: ${n.answer}` : ""}`}</div>
           </div>
           {n.due_on && !n.done_at && <span className={`badge ${n.due_on < today ? "danger" : "neutral"}`}>By {formatDate(n.due_on)}</span>}
           {onDone && !n.done_at && <button type="button" onClick={() => onDone(n)}>Done</button>}
@@ -127,4 +118,3 @@ export function NoteList({ notes, onDone, showClient, onClient }: { notes: Note[
     </ul>
   );
 }
-export const activePeople = (l: Person[] | undefined) => (l ?? []).filter((p) => p.active);

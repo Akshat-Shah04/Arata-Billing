@@ -7,16 +7,16 @@ import { HttpError } from "../lib/errors.js";
 import { addDays, prettyDateOf, todayISO } from "../lib/fy.js";
 import { optionalMobile } from "../lib/mobile.js";
 import { allDeadlines, calendarFile, datesBetween, deadlineCalendar, movedDates, startsRight, usualDate } from "../lib/deadlines.js";
-import { NOTES, clientMessage, dataChecks, officeCounts, officePeople, proofSample, quickStatus } from "../lib/office.js";
+import { NOTES, clientMessage, dataChecks, officeCounts, proofSample, quickStatus } from "../lib/office.js";
 import { optionalText } from "../lib/paging.js";
 import { regularList, runRegularWork } from "../lib/regularWork.js";
-import { TASKS, assertPerson, logTask, moveTask, oneTask, withDocs } from "../lib/workData.js";
+import { TASKS, logTask, moveTask, oneTask, withDocs } from "../lib/workData.js";
 import { loadSettings } from "./settings.js";
 
 const id = z.number().int().positive();
-export const noteSchema = z.object({ text: z.string().trim().min(1, "Write the note").max(1000), client_id: id.nullish(), person_id: id.nullish(), due_on: z.iso.date().nullish() });
+export const noteSchema = z.object({ text: z.string().trim().min(1, "Write the note").max(1000), client_id: id.nullish(), due_on: z.iso.date().nullish() });
 const clientSchema = z.object({
-  person_id: id.nullish(), service_ids: z.array(id).max(200).default([]),
+  service_ids: z.array(id).max(200).default([]),
   contacts: z.array(z.object({ name: z.string().trim().min(1, "Write the name of each contact").max(150), relation: optionalText(100), phone: optionalMobile(), may_be_told: z.boolean().default(false) })).max(30).default([]),
 });
 const regularSchema = z.object({
@@ -27,16 +27,10 @@ const regularSchema = z.object({
 const deadlineFields = { area: z.string().trim().min(1, "is required").max(40), name: z.string().trim().min(1, "is required").max(120), who: optionalText(200).default(null), due_day: z.number().int().min(1).max(31), due_after: z.number().int().min(0).max(12), is_active: z.boolean().default(true) };
 const newDeadline = z.object({ ...deadlineFields, every_months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]), start_month: z.number().int().min(1).max(12).default(4) });
 
-/** A note without a name goes to whoever handles the client. */
+/** A note for the whole office: whoever takes it up marks it done, under their own name. */
 export async function addNote(db: Db, i: z.infer<typeof noteSchema>, madeBy: string) {
-  await assertPerson(db, i.person_id);
-  let person = i.person_id ?? null;
-  if (i.client_id) {
-    const c = (await db.query<{ person_id: number | null }>("SELECT person_id FROM clients WHERE id = $1 AND NOT is_deleted", [i.client_id])).rows[0];
-    if (!c) throw new HttpError(400, "That client does not exist");
-    person ??= c.person_id;
-  }
-  const n = (await db.query<{ id: number }>("INSERT INTO office_notes (text, client_id, person_id, due_on, made_by) VALUES ($1, $2, $3, $4::date, $5) RETURNING id", [i.text, i.client_id ?? null, person, i.due_on ?? null, madeBy])).rows[0];
+  if (i.client_id && !(await db.query("SELECT 1 FROM clients WHERE id = $1 AND NOT is_deleted", [i.client_id])).rowCount) throw new HttpError(400, "That client does not exist");
+  const n = (await db.query<{ id: number }>("INSERT INTO office_notes (text, client_id, due_on, made_by) VALUES ($1, $2, $3::date, $4) RETURNING id", [i.text, i.client_id ?? null, i.due_on ?? null, madeBy])).rows[0];
   return (await db.query<any>(`${NOTES} WHERE n.id = $1`, [n.id])).rows[0];
 }
 export async function closeNote(db: Db, noteId: number, answer: string | null, by: string) {
@@ -79,13 +73,12 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
     if (!work.length) throw new HttpError(409, "There is no work in hand for this client, and nothing finished in the last two weeks");
     res.json({ message: clientMessage(s.name, work, (await loadSettings(db)).org_name), phone: s.phone });
   });
-  /** Who handles a client, what they come for, and who may call for them. */
+  /** What a client comes for, and who may call for them. */
   router.put("/status/:id/client", async (req, res) => {
     const i = clientSchema.parse(req.body);
     const c = Number(req.params.id);
-    await assertPerson(db, i.person_id);
     const name = await db.tx(async (q) => {
-      const r = await q.query<{ name: string }>("UPDATE clients SET person_id = $2, updated_at = now() WHERE id = $1 RETURNING name", [c, i.person_id ?? null]);
+      const r = await q.query<{ name: string }>("UPDATE clients SET updated_at = now() WHERE id = $1 RETURNING name", [c]);
       if (!r.rowCount) throw new HttpError(404, "Client not found");
       const ids = [...new Set(i.service_ids)];
       if ((await q.query("SELECT id FROM services WHERE id = ANY($1::int[])", [ids])).rows.length !== ids.length) throw new HttpError(400, "One of the services does not exist");
@@ -102,40 +95,13 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
   // ---- Today
   router.get("/office/today", async (_req, res) => {
     const today = todayISO();
-    const [people, items, notes, counts] = [await officePeople(db, today), await withDocs(db, (await db.query(`${TASKS} AND t.status <> 'done' ORDER BY lower(c.name), t.due_on NULLS LAST, t.id`)).rows), (await db.query<any>(`${NOTES} WHERE n.done_at IS NULL ORDER BY n.due_on NULLS LAST, n.id`)).rows, await officeCounts(db, today)];
-    res.json({ today, items, notes, ...counts, people: people.filter((p) => p.active || items.some((t) => t.doer_id === p.id)).map((p) => {
-      const own = items.filter((t) => t.doer_id === p.id);
-      return { ...p, open: own.length, late: own.filter((t) => t.late).length, today: own.filter((t) => t.next_on !== null && t.next_on <= today).length, stale: own.filter((t) => t.stale).length, notes: notes.filter((n) => n.person_id === p.id).length };
-    }) });
+    const items = await withDocs(db, (await db.query(`${TASKS} AND t.status <> 'done' ORDER BY lower(c.name), t.due_on NULLS LAST, t.id`)).rows);
+    const notes = (await db.query<any>(`${NOTES} WHERE n.done_at IS NULL ORDER BY n.due_on NULLS LAST, n.id`)).rows;
+    res.json({ today, items, notes, ...(await officeCounts(db, today)) });
   });
 
-  // ---- People
-  router.get("/office/people", async (_req, res) => {
-    const clients = (await db.query<any>("SELECT c.id, c.name, c.person_id, g.name AS group_name FROM clients c LEFT JOIN client_groups g ON g.id = c.group_id WHERE NOT c.is_deleted ORDER BY lower(c.name)")).rows;
-    res.json({ items: await officePeople(db), clients });
-  });
-  router.post("/office/people", async (req, res) => {
-    const i = z.object({ name: z.string().trim().min(1, "is required").max(100) }).parse(req.body);
-    if ((await officePeople(db)).some((p) => p.name.toLowerCase() === i.name.toLowerCase())) throw new HttpError(409, `${i.name} is already on the list`);
-    res.status(201).json((await db.query("INSERT INTO office_people (name) VALUES ($1) RETURNING id, name", [i.name])).rows[0]);
-  });
-  router.put("/office/people/:id", async (req, res) => {
-    const i = z.object({ cover_id: id.nullish(), is_active: z.boolean().default(true) }).parse(req.body);
-    const p = Number(req.params.id);
-    await assertPerson(db, i.cover_id);
-    if (i.cover_id === p) throw new HttpError(400, "Someone else has to cover on a day away");
-    if (!(await db.query("UPDATE office_people SET cover_id = $2, is_active = $3 WHERE id = $1", [p, i.cover_id ?? null, i.is_active])).rowCount) throw new HttpError(404, "That person was not found");
-    res.json((await officePeople(db)).find((x) => x.id === p));
-  });
-  /** Gives several clients to one person at once. Person 0: to nobody. */
-  router.put("/office/people/:id/clients", async (req, res) => {
-    const { client_ids } = z.object({ client_ids: z.array(id).min(1, "Choose at least one client").max(5000) }).parse(req.body);
-    const p = Number(req.params.id) || null;
-    await assertPerson(db, p);
-    const r = await db.query("UPDATE clients SET person_id = $1, updated_at = now() WHERE id = ANY($2::int[]) AND NOT is_deleted", [p, client_ids]);
-    const name = p ? (await officePeople(db)).find((x) => x.id === p)!.name : "nobody";
-    res.json({ given: r.rowCount, log_detail: `${r.rowCount} ${r.rowCount === 1 ? "client" : "clients"} to ${name}` });
-  });
+  /** Every client by name, for choosing several at once. */
+  router.get("/office/clients", async (_req, res) => { res.json({ items: (await db.query("SELECT c.id, c.name, g.name AS group_name FROM clients c LEFT JOIN client_groups g ON g.id = c.group_id WHERE NOT c.is_deleted ORDER BY lower(c.name)")).rows }); });
 
   // ---- Notes to staff
   router.get("/office/notes", async (req, res) => {
@@ -145,9 +111,8 @@ export function officeRoutes(db: Db, files: ClientFiles): Router {
   router.post("/office/notes", async (req, res) => { res.status(201).json(await addNote(db, noteSchema.parse(req.body), req.user!.full_name)); });
   router.put("/office/notes/:id", async (req, res) => {
     const i = noteSchema.parse(req.body);
-    await assertPerson(db, i.person_id);
     if (i.client_id && !(await db.query("SELECT 1 FROM clients WHERE id = $1", [i.client_id])).rowCount) throw new HttpError(400, "That client does not exist");
-    const r = await db.query("UPDATE office_notes SET text = $2, client_id = $3, person_id = $4, due_on = $5::date WHERE id = $1 AND done_at IS NULL", [Number(req.params.id), i.text, i.client_id ?? null, i.person_id ?? null, i.due_on ?? null]);
+    const r = await db.query("UPDATE office_notes SET text = $2, client_id = $3, due_on = $4::date WHERE id = $1 AND done_at IS NULL", [Number(req.params.id), i.text, i.client_id ?? null, i.due_on ?? null]);
     if (!r.rowCount) throw new HttpError(404, "That note was not found, or it is already done");
     res.json((await db.query(`${NOTES} WHERE n.id = $1`, [Number(req.params.id)])).rows[0]);
   });

@@ -5,18 +5,8 @@ import { likePattern } from "./paging.js";
 import { weekday } from "./attendance.js";
 import { STALE_DAYS, TASKS, withDocs, workName } from "./workData.js";
 
-export interface Person { id: number; name: string; employee_id: number | null; cover_id: number | null; cover_name: string | null; active: boolean; has_pin: boolean; away: boolean }
-/** Everyone in the office. `away`: marked absent or on leave today. The reason is not given. */
-export async function officePeople(q: Queryable, today = todayISO()): Promise<Person[]> {
-  return (await q.query<Person>(
-    `SELECT p.id, COALESCE(e.name, p.name) AS name, p.employee_id, p.cover_id, COALESCE(ce.name, cp.name) AS cover_name, p.is_active AND (e.id IS NULL OR e.left_on IS NULL OR e.left_on >= $1::date) AS active,
-            e.pin_hash IS NOT NULL AS has_pin, EXISTS (SELECT 1 FROM attendance a WHERE a.employee_id = e.id AND a.day = $1::date AND a.status IN ('A', 'L')) AS away
-     FROM office_people p LEFT JOIN employees e ON e.id = p.employee_id LEFT JOIN office_people cp ON cp.id = p.cover_id LEFT JOIN employees ce ON ce.id = cp.employee_id
-     ORDER BY lower(COALESCE(e.name, p.name)), p.id`, [today])).rows;
-}
-
-export const NOTES = `SELECT n.id, n.text, n.client_id, c.name AS client_name, c.phone AS client_phone, n.person_id, COALESCE(e.name, p.name) AS person_name, n.due_on::text AS due_on, n.made_by, n.created_at, n.done_at, n.done_by, n.answer
-  FROM office_notes n LEFT JOIN clients c ON c.id = n.client_id LEFT JOIN office_people p ON p.id = n.person_id LEFT JOIN employees e ON e.id = p.employee_id`;
+export const NOTES = `SELECT n.id, n.text, n.client_id, c.name AS client_name, c.phone AS client_phone, n.due_on::text AS due_on, n.made_by, n.created_at, n.done_at, n.done_by, n.answer
+  FROM office_notes n LEFT JOIN clients c ON c.id = n.client_id`;
 
 /** The digits of a phone number as it is typed or pasted ("+91 98250 12345", "2345"), or null when the text is something else. */
 export function phoneDigits(text: string): string | null {
@@ -52,23 +42,21 @@ export async function quickStatus(q: Queryable, find: { text?: string; clientId?
     ids = rows.slice(0, LIMIT).map((r) => r.id);
   }
   if (!ids.length) return { today, items: [], more };
-  const [clients, tasks, money, last, notes, contacts, people] = [
-    (await q.query<any>(`SELECT c.id, c.name, c.phone, c.email, c.file_no, c.group_id, g.name AS group_name, c.person_id, c.is_deleted, (${UNUSED_ADVANCE_SQL}) AS advance_paise FROM clients c LEFT JOIN client_groups g ON g.id = c.group_id WHERE c.id = ANY($1::int[])`, [ids])).rows,
+  const [clients, tasks, money, last, notes, contacts] = [
+    (await q.query<any>(`SELECT c.id, c.name, c.phone, c.email, c.file_no, c.group_id, g.name AS group_name, c.is_deleted, (${UNUSED_ADVANCE_SQL}) AS advance_paise FROM clients c LEFT JOIN client_groups g ON g.id = c.group_id WHERE c.id = ANY($1::int[])`, [ids])).rows,
     await withDocs(q, (await q.query(`${TASKS} AND t.client_id = ANY($1::int[]) AND (t.status <> 'done' OR t.done_on >= $2::date) ORDER BY t.status = 'done', t.due_on NULLS LAST, t.done_on DESC, t.id`, [ids, addDays(today, -120)])).rows),
     (await q.query<any>(`SELECT b.client_id, SUM(${BALANCE_SQL})::bigint AS due_paise, SUM(CASE WHEN b.due_date < $2::date THEN ${BALANCE_SQL} ELSE 0 END)::bigint AS overdue_paise, COUNT(*)::int AS bills
       FROM bills b ${PAID_JOIN} ${CREDITED_JOIN} ${DISCOUNT_JOIN} WHERE b.client_id = ANY($1::int[]) AND b.status = 'active' AND ${BALANCE_SQL} > 0 GROUP BY b.client_id`, [ids, today])).rows,
     (await q.query<any>("SELECT DISTINCT ON (b.client_id) b.client_id, p.paid_on::text AS paid_on, p.amount_paise FROM payments p JOIN bills b ON b.id = p.bill_id WHERE b.client_id = ANY($1::int[]) AND p.voided_at IS NULL AND p.method <> 'tds' ORDER BY b.client_id, p.paid_on DESC, p.id DESC", [ids])).rows,
     (await q.query<any>(`${NOTES} WHERE n.done_at IS NULL AND n.client_id = ANY($1::int[]) ORDER BY n.id DESC`, [ids])).rows,
     (await q.query<any>("SELECT id, client_id, name, relation, phone, may_be_told FROM client_contacts WHERE client_id = ANY($1::int[]) ORDER BY id", [ids])).rows,
-    await officePeople(q, today),
   ];
   const items = ids.map((id) => clients.find((c) => c.id === id)).filter(Boolean).map((c) => {
     const m = money.find((x) => x.client_id === c.id);
     const l = last.find((x) => x.client_id === c.id);
-    const p = people.find((x) => x.id === c.person_id);
     const own = tasks.filter((t) => t.client_id === c.id);
     return {
-      ...c, person: p ? { name: p.name, away: p.away, cover_name: p.cover_name } : null, work: own.filter((t) => t.status !== "done"), done: own.filter((t) => t.status === "done"),
+      ...c, work: own.filter((t) => t.status !== "done"), done: own.filter((t) => t.status === "done"),
       fees: { due_paise: m?.due_paise ?? 0, overdue_paise: m?.overdue_paise ?? 0, bills: m?.bills ?? 0, last_paid_on: l?.paid_on ?? null, last_paid_paise: l?.amount_paise ?? 0 },
       notes: notes.filter((n) => n.client_id === c.id), contacts: contacts.filter((k) => k.client_id === c.id),
       /** The number that was typed belongs to this person, not to the client. */
@@ -106,7 +94,7 @@ export interface Check { id: string; title: string; why: string; serious: boolea
 
 /** Looks for double, wrong and missing data. It changes nothing: a person decides. */
 export async function dataChecks(q: Queryable, today = todayISO()): Promise<Check[]> {
-  const clients = (await q.query<any>("SELECT id, name, phone, pan, gstin, group_id, person_id FROM clients WHERE NOT is_deleted ORDER BY lower(name), id")).rows;
+  const clients = (await q.query<any>("SELECT id, name, phone, pan, gstin, group_id FROM clients WHERE NOT is_deleted ORDER BY lower(name), id")).rows;
   const ok = new Set((await q.query<{ key: string }>("SELECT key FROM checks_ok")).rows.map((r) => r.key));
   const work = await withDocs(q, (await q.query(`${TASKS} AND t.status <> 'done' ORDER BY lower(c.name), t.id`)).rows);
   const same = (id: string, of: (c: any) => string | null, skip: (l: any[]) => boolean = () => false): Finding[] => {
@@ -123,7 +111,6 @@ export async function dataChecks(q: Queryable, today = todayISO()): Promise<Chec
     { id: "pan_gstin", serious: true, title: "PAN and GSTIN do not agree", why: "Characters 3 to 12 of a GSTIN are the PAN. One of the two is wrong.", items: each(clients.filter((c) => c.pan && c.gstin?.length === 15 && c.gstin.slice(2, 12).toUpperCase() !== c.pan.toUpperCase())) },
     { id: "bad_pan", serious: true, title: "PAN that can't be right", why: "A PAN is five letters, four digits and a letter.", items: each(clients.filter((c) => c.pan && !PAN.test(c.pan.toUpperCase()))) },
     { id: "phone", serious: false, title: "One mobile number on clients of different families", why: "Put them in one group if they belong together. Otherwise the number may be wrong.", items: same("phone", (c) => c.phone, (l) => l[0].group_id !== null && l.every((c) => c.group_id === l[0].group_id)) },
-    { id: "no_person", serious: false, title: "Clients nobody handles", why: "Without a name, a caller can't be told whom to ask. Choose under People.", items: each(clients.filter((c) => c.person_id === null)) },
     { id: "stale", serious: true, title: `Work not touched for ${STALE_DAYS} days`, why: "Its status may no longer be true. Update it, even if nothing has changed.", items: each(work.filter((t) => t.stale), (t) => `${job(t)}, ${t.days_quiet} days`) },
     { id: "no_next", serious: false, title: "Work without a next step", why: "Write what happens next, and on which day.", items: each(work.filter((t) => !t.next_step && !t.next_on), job) },
     { id: "no_phone", serious: false, title: "Clients without a mobile number", why: "They can't be found from a call, or sent a message.", items: each(clients.filter((c) => !c.phone)) },

@@ -23,7 +23,7 @@ const docs = async () => Object.fromEntries((await ok("get", "/api/doc-types")).
 const add = async (client: any, title: string, extra: object = {}) => (await ok("post", "/api/work", { client_ids: [client.id], title, ...extra })).items[0];
 const find = async (q: string) => (await ok("get", `/api/status?q=${encodeURIComponent(q)}`)).items;
 const check = async (id: string) => (await ok("get", "/api/office/checks")).items.find((c: any) => c.id === id);
-let nidhi: any, hiren: any, mehta: any, son: any, firm: any;
+let nidhi: number, hiren: number, mehta: any, son: any, firm: any;
 
 beforeAll(async () => {
   db = await connect("pglite:memory");
@@ -33,27 +33,14 @@ beforeAll(async () => {
   token = (await api.post("/api/auth/login").send({ username: "admin", password: "first-password" })).body.token;
   await ok("put", "/api/settings", { org_name: "Test Associates LLP", gst_enabled: false, gst_rate_percent: 18 });
   const person = (name: string) => ok("post", "/api/payroll/employees", { name, joined_on: "2026-04-01", tax_regime: "new", salary: { basic_paise: 1000000, hra_paise: 0, other_paise: 0 } });
-  await person("Nidhi Test");
-  await person("Hiren Test");
-  [hiren, nidhi] = (await ok("get", "/api/office/people")).items;
+  nidhi = (await person("Nidhi Test")).id;
+  hiren = (await person("Hiren Test")).id;
   const group = await ok("post", "/api/client-groups", { name: "Mehta family" });
   mehta = await ok("post", "/api/clients", { name: "Ramesh Mehta", phone: "9825011111", pan: "ABCDE1234F", group_id: group.id, file_no: "RM1" });
   son = await ok("post", "/api/clients", { name: "Jay Mehta", phone: "9825022222", pan: "ABCDE1234G", group_id: group.id });
   firm = await ok("post", "/api/clients", { name: "Sample Traders", phone: "9825033333" });
 });
 afterAll(async () => { await db.close(); });
-
-describe("people", () => {
-  it("lists employees by itself with their present name, and others added by name", async () => {
-    expect([hiren.name, nidhi.name, nidhi.active, nidhi.has_pin]).toEqual(["Hiren Test", "Nidhi Test", true, false]);
-    await ok("post", "/api/office/people", { name: "The Partner" });
-    await no("post", "/api/office/people", { name: "the partner" }, 409, /already on the list/);
-    await no("put", `/api/office/people/${nidhi.id}`, { cover_id: nidhi.id }, 400, /Someone else/);
-    expect((await ok("put", `/api/office/people/${nidhi.id}`, { cover_id: hiren.id })).cover_name).toBe("Hiren Test");
-    expect((await ok("put", `/api/office/people/${nidhi.id}/clients`, { client_ids: [mehta.id, son.id] })).given).toBe(2);
-    expect((await ok("get", `/api/clients?person_id=${nidhi.id}`)).items.map((c: any) => c.person_name)).toEqual(["Nidhi Test", "Nidhi Test"]);
-  });
-});
 
 describe("the quick status check", () => {
   it("knows a phone number from a name", () => {
@@ -62,7 +49,7 @@ describe("the quick status check", () => {
   });
 
   it("finds a client by name, family, file number, the last digits of the mobile, or who is calling for them", async () => {
-    await ok("put", `/api/status/${mehta.id}/client`, { person_id: nidhi.id, service_ids: [], contacts: [{ name: "Kiran Dave", relation: "Accountant", phone: "9898044444", may_be_told: false }] });
+    await ok("put", `/api/status/${mehta.id}/client`, { service_ids: [], contacts: [{ name: "Kiran Dave", relation: "Accountant", phone: "9898044444", may_be_told: false }] });
     expect((await find("ramesh")).map((c: any) => c.name)).toEqual(["Ramesh Mehta"]);
     expect((await find("mehta family")).map((c: any) => c.name)).toEqual(["Jay Mehta", "Ramesh Mehta"]);
     expect((await find("rm1")).length).toBe(1);
@@ -72,16 +59,12 @@ describe("the quick status check", () => {
     expect([(await find("%%")).length, (await find("m")).length, (await find("nobody at all")).length]).toEqual([0, 0, 0]);
   });
 
-  it("says in one line how each piece of work stands, and says who to ask", async () => {
+  it("says in one line how each piece of work stands", async () => {
     const d = await docs();
     const itr = await add(mehta, "Income tax return", { fy_start: 2025, due_on: addDays(today, 10), docs: [d["Bank statement"], d["PAN card"]] });
     await ok("put", `/api/work/${itr.id}/progress`, { status: "client", next_step: "Reminder", next_on: addDays(today, 2) });
     const c = (await find("ramesh"))[0];
     expect(c.work[0].line).toBe(`Waiting for client. Still to come: PAN card, Bank statement. Next: Reminder, ${prettyDateOf(addDays(today, 2))}. Due ${prettyDateOf(addDays(today, 10))}.`);
-    expect(c.person).toEqual({ name: "Nidhi Test", away: false, cover_name: "Hiren Test" });
-    await ok("put", "/api/payroll/attendance", { employee_id: nidhi.employee_id, day: today, status: "L" });
-    expect((await find("ramesh"))[0].person.away).toBe(true);
-    await ok("put", "/api/payroll/attendance", { employee_id: nidhi.employee_id, day: today, status: null });
   });
 
   it("the money it shows is the money on the bills", async () => {
@@ -121,17 +104,15 @@ describe("a piece of work", () => {
     const back = await ok("put", `/api/work/${t.id}/status`, { status: "dept" });
     expect([back.done_on, back.ack_no]).toEqual([null, "123456789012345"]);
     await no("put", `/api/work/${t.id}/progress`, { status: "finished" }, 400, /not valid/);
-    await no("put", `/api/work/${t.id}/progress`, { person_id: 9999 }, 400, /not on the office list/);
   });
 
-  it("goes to whoever handles the client, unless it is given to someone else", async () => {
+  it("belongs to the office: nothing asks for, keeps or returns a person who has to do it", async () => {
     const t = await add(son, "GST return");
-    expect(t.doer_name).toBe("Nidhi Test");
-    expect((await ok("put", `/api/work/${t.id}/progress`, { person_id: hiren.id })).doer_name).toBe("Hiren Test");
-    expect((await ok("get", `/api/work?person_id=${hiren.id}`)).items.map((x: any) => x.id)).toEqual([t.id]);
-    // Saving the details without a person leaves the person as it was.
-    const saved = await ok("put", `/api/work/${t.id}`, { title: "GST return", docs: [], status: "todo" });
-    expect(saved.doer_name).toBe("Hiren Test");
+    const seen = JSON.stringify([t, await ok("get", "/api/office/today"), await ok("get", `/api/status/${son.id}`), await ok("get", "/api/clients")]);
+    expect(seen).not.toMatch(/person|doer|cover/i);
+    expect((await call("get", "/api/office/people")).status).toBe(404);
+    const { rows } = await db.query("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND (column_name = 'person_id' OR table_name = 'office_people')");
+    expect(rows).toEqual([]);
   });
 
   it("turns red after seven quiet days, not after six", async () => {
@@ -175,9 +156,9 @@ describe("a client is entered once", () => {
 });
 
 describe("notes to staff", () => {
-  it("go to whoever handles the client and stay until they are done", async () => {
+  it("are for the whole office and stay until someone has done them", async () => {
     const n = await ok("post", "/api/office/notes", { text: "Notice came, reply by Friday", client_id: mehta.id, due_on: addDays(today, -1) });
-    expect([n.person_name, n.client_name, n.made_by]).toEqual(["Nidhi Test", "Ramesh Mehta", "The Admin"]);
+    expect([n.client_name, n.made_by]).toEqual(["Ramesh Mehta", "The Admin"]);
     expect((await find("ramesh"))[0].notes.map((x: any) => x.text)).toEqual(["Notice came, reply by Friday"]);
     expect(await ok("get", "/api/work/alerts")).toMatchObject({ notes_open: 1, notes_late: 1 });
     expect((await ok("post", `/api/office/notes/${n.id}/done`, { answer: "Reply filed" })).done_by).toBe("The Admin");
@@ -233,27 +214,24 @@ describe("the staff desk", () => {
     key = (await ok("post", "/api/payroll/attendance/devices", { name: "Front desk" })).key;
     expect((await at("get")).status).toBe(403);
     expect((await rules(true)).desk_on).toBe(true);
-    await ok("put", `/api/payroll/attendance/pin/${nidhi.employee_id}`, { pin: "2580" });
-    // The partner added by name is not an employee and has no PIN, so is not offered.
-    expect((await at("get")).body.people).toEqual([{ id: hiren.employee_id, name: "Hiren Test", has_pin: false }, { id: nidhi.employee_id, name: "Nidhi Test", has_pin: true }]);
-    expect((await at("post", "/open", { employee_id: nidhi.employee_id, pin: "1111" })).status).toBe(403);
+    await ok("put", `/api/payroll/attendance/pin/${nidhi}`, { pin: "2580" });
+    expect((await at("get")).body.people).toEqual([{ id: hiren, name: "Hiren Test", has_pin: false }, { id: nidhi, name: "Nidhi Test", has_pin: true }]);
+    expect((await at("post", "/open", { employee_id: nidhi, pin: "1111" })).status).toBe(403);
     expect((await at("get", "/work")).status).toBe(401);
-    pass = (await at("post", "/open", { employee_id: nidhi.employee_id, pin: "2580" })).body.pass;
+    pass = (await at("post", "/open", { employee_id: nidhi, pin: "2580" })).body.pass;
     expect((await at("get", "/work")).body.me.name).toBe("Nidhi Test");
   });
 
   it("its pass opens nothing else, and an administrator's login does not open it", async () => {
     for (const url of ["/api/bills", "/api/clients", "/api/settings", "/api/payroll/employees", "/api/status?q=mehta"]) expect((await api.get(url).set({ Authorization: `Bearer ${pass}`, "X-Desk": pass, "X-Device": key })).status, url).toBe(401);
     expect((await at("get", "/work", undefined, { "X-Desk": token })).status).toBe(401);
-    expect((await at("get", "/work", undefined, { "X-Desk": jwt.sign({ sub: String(nidhi.employee_id) }, config.jwtSecret) })).status).toBe(401);
+    expect((await at("get", "/work", undefined, { "X-Desk": jwt.sign({ sub: String(nidhi) }, config.jwtSecret) })).status).toBe(401);
   });
 
   it("shows work without fees, bills or PAN, and keeps it up to date under the person's own name", async () => {
     const list = (await at("get", "/work")).body.items;
     expect(list.length).toBeGreaterThan(3);
     expect(JSON.stringify(list)).not.toMatch(/paise|bill|"pan"|gstin|email|ABCDE1234/i);
-    const mine = (await at("get", "/work?mine=true")).body.items;
-    expect(new Set(mine.map((t: any) => t.doer_name))).toEqual(new Set(["Nidhi Test"]));
     const made = (await at("post", "/work", { client_ids: [mehta.id], title: "PAN correction" })).body.items[0];
     const r = await at("put", `/work/${made.id}/progress`, { status: "dept", next_step: "Look at the portal", next_on: addDays(today, 3) });
     expect([r.status, r.body.status]).toEqual([200, "dept"]);
@@ -264,9 +242,9 @@ describe("the staff desk", () => {
   });
 
   it("five wrong PINs are five in all, on the desk and the attendance page together", async () => {
-    await ok("put", `/api/payroll/attendance/pin/${hiren.employee_id}`, { pin: "7413" });
+    await ok("put", `/api/payroll/attendance/pin/${hiren}`, { pin: "7413" });
     await ok("put", "/api/payroll/attendance/rules", { week_off: [0], self_on: true });
-    const guess = (url: string, pin: string) => api.post(url).set("X-Device", key).send({ employee_id: hiren.employee_id, pin });
+    const guess = (url: string, pin: string) => api.post(url).set("X-Device", key).send({ employee_id: hiren, pin });
     const codes: number[] = [];
     for (let n = 0; n < 6; n++) codes.push((await guess(n % 2 ? "/api/attend" : "/api/desk/open", `90${n}1`)).status);
     expect(codes).toEqual([403, 403, 403, 403, 403, 429]);
@@ -274,9 +252,9 @@ describe("the staff desk", () => {
   });
 
   it("closes at once when the PIN changes, the desk is switched off or the computer is removed", async () => {
-    await ok("put", `/api/payroll/attendance/pin/${nidhi.employee_id}`, { pin: "8520" });
+    await ok("put", `/api/payroll/attendance/pin/${nidhi}`, { pin: "8520" });
     expect((await at("get", "/work")).status).toBe(401);
-    pass = (await at("post", "/open", { employee_id: nidhi.employee_id, pin: "8520" })).body.pass;
+    pass = (await at("post", "/open", { employee_id: nidhi, pin: "8520" })).body.pass;
     expect((await at("get", "/work")).status).toBe(200);
     await rules(false);
     expect((await at("get", "/work")).status).toBe(403);

@@ -1,27 +1,6 @@
 -- v1.1: office management, client management and the quick status check.
 
--- ---- People ---------------------------------------------------------------
--- Who can be given clients and work. An employee is on this list by itself, and the name is read from the employee, so it is
--- kept in one place. Others (a partner, an article) are added by name.
-CREATE TABLE office_people (
-  id          SERIAL PRIMARY KEY,
-  name        TEXT,
-  employee_id INTEGER UNIQUE REFERENCES employees (id),
-  -- Who knows this person's clients and answers for them on a day away.
-  cover_id    INTEGER REFERENCES office_people (id),
-  is_active   BOOLEAN NOT NULL DEFAULT TRUE,
-  CHECK (name IS NOT NULL OR employee_id IS NOT NULL)
-);
-INSERT INTO office_people (employee_id) SELECT id FROM employees ORDER BY id;
-CREATE FUNCTION add_office_person() RETURNS trigger AS $$
-BEGIN
-  INSERT INTO office_people (employee_id) VALUES (NEW.id) ON CONFLICT DO NOTHING;
-  RETURN NEW;
-END $$ LANGUAGE plpgsql;
-CREATE TRIGGER employees_in_office AFTER INSERT ON employees FOR EACH ROW EXECUTE FUNCTION add_office_person();
-
 -- ---- Clients --------------------------------------------------------------
-ALTER TABLE clients ADD COLUMN person_id INTEGER REFERENCES office_people (id);
 CREATE TABLE client_services (
   client_id  INTEGER NOT NULL REFERENCES clients (id),
   service_id INTEGER NOT NULL REFERENCES services (id),
@@ -66,8 +45,6 @@ CREATE TABLE regular_work_clients (
 ALTER TABLE tasks DROP CONSTRAINT tasks_status_check;
 ALTER TABLE tasks ADD CONSTRAINT tasks_status_check CHECK (status IN ('todo', 'client', 'doing', 'dept', 'done'));
 ALTER TABLE tasks
-  -- NULL: whoever handles the client.
-  ADD COLUMN person_id  INTEGER REFERENCES office_people (id),
   ADD COLUMN next_step  TEXT,
   ADD COLUMN next_on    DATE,
   ADD COLUMN ack_no     TEXT,
@@ -95,7 +72,6 @@ CREATE TABLE office_notes (
   id         SERIAL PRIMARY KEY,
   text       TEXT NOT NULL,
   client_id  INTEGER REFERENCES clients (id),
-  person_id  INTEGER REFERENCES office_people (id),
   due_on     DATE,
   made_by    TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

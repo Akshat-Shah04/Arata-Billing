@@ -255,7 +255,7 @@ flowchart TD
   B -- a contact who may be told --> C
   B -- a contact who may not --> D[Don't tell tax or fee details]
   C --> E{Something new?}
-  E -- yes --> F[Note to staff] --> G[Whoever handles the client does it] --> H[Work updated]
+  E -- yes --> F[Note to staff] --> G[Someone in the office takes it up] --> H[Work updated]
   E -- no --> I[Finished]
   H --> A
 ```

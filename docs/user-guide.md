@@ -375,7 +375,7 @@ statement ([section 26](#26-accounts-bank-statement-expenses-profit-admin)).
 2. Press a document when it comes. A document of the client, such as the PAN card or Aadhaar card, is then ticked on **all** of that
    client's work. A document such as a bank statement is ticked only on that work; a star (*) shows that one came for other work, in case it will do.
 3. **Ask the client** writes the message with only the documents still to come, for email or WhatsApp.
-4. **Update** sets where the work stands, what happens next and on which day, who does it, and the acknowledgement number when it is done. Work done but not billed is listed until its bill is made with **Make the bill**, or it is marked *No separate bill*.
+4. **Update** sets where the work stands, what happens next and on which day, and the acknowledgement number when it is done. Work done but not billed is listed until its bill is made with **Make the bill**, or it is marked *No separate bill*.
 
 **Documents list** sets which documents are of the client and which belong to one piece of work. The software stores only that a document
 came, never the document or its number.
@@ -442,12 +442,12 @@ No in or out time is asked for or shown. The activity log does note when each ma
 1. Type the name, the family's name, or the last 4 digits of the number that is calling.
 2. Read out the line under each piece of work. It says where it stands, what is still to come, what happens next and when.
 3. If the number belongs to someone else, such as the client's accountant, the page says who it is and whether they may be told.
-4. If the client tells you something, press **Note to staff** and say it, using the microphone key of the phone's keyboard. It goes to whoever handles the client.
+4. If the client tells you something, press **Note to staff** and say it, using the microphone key of the phone's keyboard. Everyone in the office sees it, and whoever takes it up marks it done.
 5. **Tell the client** opens WhatsApp with a message about their work. Fees are never in it. Read it before you send it.
 
 ## 32. A client's page
 
-Press a client's name anywhere. **Services and contacts → Edit** sets who handles the client, what they come for, and who else may call. Tick *May be
+Press a client's name anywhere. **Services and contacts → Edit** sets what the client comes for, and who else may call. Tick *May be
 told* only when the client has agreed.
 
 If a new client has a PAN, GSTIN, or name and mobile that another client already has, the software asks first. Tick *I have looked* when it is
@@ -455,18 +455,18 @@ right, as for a proprietor and the firm.
 
 ## 33. Office
 
-- **Today** shows each person's open work. Press a name to see only theirs. **Print the list** gives the morning list, by client, with room for remarks.
+- **Today** shows all open work by client. The boxes above it pick out what is late, due for its next step today, waiting for the client or the
+  department, or not touched for a week. **Print the list** prints what is shown, with room for remarks.
 - **Deadlines** shows the legal due dates of GST, income tax, TDS, PF and ESI, and LLPs, and how many clients are still open on each.
   - **Add clients** beside a date, and their work is added for every period from then on, with the right date.
   - **Move the date** when an extension is notified. All open work for that date moves with it, and the notification number is kept.
   - **Edit the dates** switches off what the office does not need, corrects a date after a change of law, and adds one of your own.
   - **For the phone's calendar** gives a file with the next 12 months. Open it on the phone, or import it in Google Calendar. It works outside the office too.
 - **Notes** are the notes to staff.
-- **Checks** lists the same client entered twice, a PAN and GSTIN that don't agree, clients nobody handles, and work that has gone quiet. *This is
+- **Checks** lists the same client entered twice, a PAN and GSTIN that don't agree, and work that has gone quiet. *This is
   right* takes a finding off the list. **Five to check this week** picks finished work: ask to see the proof. *No proof* opens the work again.
 - **Regular work** is work that comes back, such as a monthly return. Choose the clients, the first month and the day it is due. It is added when
   each period has ended, also for months missed while the computer was off, and never twice.
-- **People** gives clients to a person, many at once, and sets who covers on a day away. Someone marked absent or on leave is shown as away.
 
 ## 34. Staff desk
 

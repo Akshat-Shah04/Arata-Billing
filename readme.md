@@ -98,9 +98,9 @@ A billing software for an accountancy firm to manage clients, services and bills
 
 ## New in v1.1
 
-- **Status**: a caller's name or last 4 digits gives the state of their work in a line that can be read out, who handles it, and the fees due
+- **Status**: a caller's name or last 4 digits gives the state of their work in a line that can be read out and the fees due
 - **Client's page**: work, notes, fees, services, contacts, family, papers and history together; the same client is not entered twice by mistake
-- **Office**: who has what today and a printed morning list, notes to staff, checks for double and wrong data, regular work, and who covers for whom
+- **Office**: all open work with a printed morning list, notes to staff, checks for double and wrong data and regular work
 - **Deadlines**: GST, income tax, TDS, PF/ESI and LLP due dates, who is still open on each, extensions in one step, and a file for the phone's calendar
 - **Staff desk**: staff keep work up to date with a PIN, under their own name, without seeing fees, bills or PAN
 

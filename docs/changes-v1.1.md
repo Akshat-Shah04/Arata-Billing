@@ -13,7 +13,6 @@ It adds three things: a **quick status check** for when a client calls, **client
 | Who is calling | Not known | A son's or an accountant's number is found too, with a warning if the client has not agreed that details are told |
 | State of work | Not started, in progress, done | Also *waiting for client* and *waiting for department* |
 | What happens next | Only in the notes | A next step and its day on each piece of work, and an acknowledgement number when it is done |
-| Who does it | Not kept | Each client belongs to one person; one piece of work can be given to someone else; each person has someone who covers |
 | History of work | Only in the activity log | On the work and on the client's page: every step, when and by whom |
 | A client's page | None | Work, notes, fees, services, contacts, family, papers, DSC and history on one page |
 | The same client twice | Not noticed | Asked about when saving (PAN, GSTIN, or name and mobile), and listed under **Office → Checks** |
@@ -31,18 +30,16 @@ It adds three things: a **quick status check** for when a client calls, **client
 ## What moves by itself
 
 - When the last document comes, *waiting for client* becomes *in progress*. When you ask a client for documents, the work becomes *waiting for client*.
-- Employees are on the office list as soon as they are added under Payroll. Their name is kept in one place.
 - Nothing else is decided by the software. The checks only point things out, and messages to clients are sent by a person.
 
 ## Good to know
 
-- **After updating**, first go to Office → People and give each client to someone. Until then the status check can't say whom to ask.
 - **It works in the office only.** A phone opens it on the office Wi-Fi, not outside. For outside, take the printed list along, or save it as a PDF.
 - **Legal due dates** were looked up on 31 December 2026. The software does not learn of extensions or changes in law by itself: move the date when one is notified. After 60 days it asks you to compare the dates with the portals again.
 - **Not in the list:** the quarterly TCS statement (sources disagree on its date), professional tax, and company forms. Add those you need under *Edit the dates*. A date that falls on a Sunday is not shifted.
 - **The calendar file** does not update itself. After an extension, load it again; it changes the same entries.
 - **Two entries of one client are not joined** by the software. Decide which to keep, make its details complete, and delete the other. Its old bills stay.
-- **Staff see every client's name, mobile number and work** on the staff desk, not only their own, so that anyone can answer. It is off until you switch it on.
+- **Staff see every client's name, mobile number and work** on the staff desk, so that anyone can answer. It is off until you switch it on.
 
 ## Not tried yet
 

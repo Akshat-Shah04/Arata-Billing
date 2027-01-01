@@ -10,7 +10,7 @@ import { likePattern, optionalText, parsePaging } from "../lib/paging.js";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const COLUMNS =
-  "id, name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, (SELECT g.name FROM client_groups g WHERE g.id = clients.group_id) AS group_name, person_id, (SELECT COALESCE(e.name, p.name) FROM office_people p LEFT JOIN employees e ON e.id = p.employee_id WHERE p.id = clients.person_id) AS person_name, folder_name, is_deleted, created_at, updated_at";
+  "id, name, phone, email, address, city, pan, gstin, referred_by, file_no, group_id, (SELECT g.name FROM client_groups g WHERE g.id = clients.group_id) AS group_name, folder_name, is_deleted, created_at, updated_at";
 
 const clientSchema = z.object({
   name: z.string().trim().min(1, "is required").max(150),
@@ -63,14 +63,14 @@ export function clientRoutes(db: Db, files: ClientFiles): Router {
     const includeDeleted = req.query.include_deleted === "true";
     const groupId = req.query.group_id ? Number(req.query.group_id) : null;
     if (groupId !== null && !Number.isInteger(groupId)) throw new HttpError(400, "group_id must be a number");
-    const [personId, serviceId] = [req.query.person_id, req.query.service_id].map((v) => (v ? Number(v) : null));
-    if ([personId, serviceId].some((v) => v !== null && !Number.isInteger(v))) throw new HttpError(400, "person_id and service_id must be numbers");
-    const params = [q ? likePattern(q) : null, includeDeleted, groupId, personId, serviceId];
+    const serviceId = req.query.service_id ? Number(req.query.service_id) : null;
+    if (serviceId !== null && !Number.isInteger(serviceId)) throw new HttpError(400, "service_id must be a number");
+    const params = [q ? likePattern(q) : null, includeDeleted, groupId, serviceId];
     const where =
-      "($1::text IS NULL OR name ILIKE $1 OR phone ILIKE $1 OR referred_by ILIKE $1 OR file_no ILIKE $1) AND ($2::boolean OR NOT is_deleted) AND ($3::int IS NULL OR group_id = $3::int) AND ($4::int IS NULL OR person_id = $4::int) AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM client_services x WHERE x.client_id = clients.id AND x.service_id = $5::int))";
+      "($1::text IS NULL OR name ILIKE $1 OR phone ILIKE $1 OR referred_by ILIKE $1 OR file_no ILIKE $1) AND ($2::boolean OR NOT is_deleted) AND ($3::int IS NULL OR group_id = $3::int) AND ($4::int IS NULL OR EXISTS (SELECT 1 FROM client_services x WHERE x.client_id = clients.id AND x.service_id = $4::int))";
     const total = await db.query<{ n: number }>(`SELECT count(*) AS n FROM clients WHERE ${where}`, params);
     const { rows } = await db.query(
-      `SELECT ${COLUMNS} FROM clients WHERE ${where} ORDER BY lower(name), id LIMIT $6 OFFSET $7`,
+      `SELECT ${COLUMNS} FROM clients WHERE ${where} ORDER BY lower(name), id LIMIT $5 OFFSET $6`,
       [...params, limit, offset],
     );
     res.json({ items: rows, total: total.rows[0].n, page, limit });

@@ -4,21 +4,17 @@ import { api, qs } from "../api";
 import Icon from "../components/Icon";
 import Message from "../components/Message";
 import PageHeader from "../components/PageHeader";
-import { NoteList, NoteSheet, ProgressSheet, TellSheet, WorkBadges, activePeople } from "../components/WorkParts";
+import { NoteList, NoteSheet, ProgressSheet, TellSheet, WorkBadges } from "../components/WorkParts";
 import { useDebounced, useLoad } from "../hooks";
 import { formatDate, formatRupees } from "../money";
-import { workName, type ClientStatus, type Person, type Task } from "../work";
+import { workName, type ClientStatus, type Task } from "../work";
 
-/** Who may be told, and who should be asked. The first thing to look at while the caller is on the line. */
+/** Whether the caller may be told. The first thing to look at while the caller is on the line. */
 export function Caller({ c }: { c: ClientStatus }) {
   if (!c.caller) return null;
   const who = `${c.caller.name}${c.caller.relation ? ` (${c.caller.relation})` : ""}`;
   return c.caller.may_be_told ? <Message kind="info">This is the number of <strong>{who}</strong>, who may be told about this client.</Message>
     : <Message kind="warn">This is the number of <strong>{who}</strong>. The client has not agreed that tax or fee details are told to this person.</Message>;
-}
-export function Handler({ c }: { c: ClientStatus }) {
-  if (!c.person) return <span className="muted">Nobody handles this client yet.</span>;
-  return <>Handled by <strong>{c.person.name}</strong>{c.person.away && <span className="away"> · away today{c.person.cover_name ? `, ask ${c.person.cover_name}` : ""}</span>}</>;
 }
 export function Fees({ c }: { c: ClientStatus }) {
   const f = c.fees;
@@ -32,7 +28,6 @@ export default function StatusPage() {
   const q = useDebounced(text.trim(), 200);
   const box = useRef<HTMLInputElement>(null);
   const found = useLoad(() => (q.length < 2 ? Promise.resolve(null) : api<{ items: ClientStatus[]; more: boolean }>(`/status${qs({ q })}`)), q);
-  const people = useLoad(() => api<{ items: Person[] }>("/office/people"), "people");
   const [note, setNote] = useState<ClientStatus | "any" | null>(null);
   const [tell, setTell] = useState<ClientStatus | null>(null);
   const [work, setWork] = useState<Task | null>(null);
@@ -59,21 +54,21 @@ export default function StatusPage() {
               <li key={t.id}>
                 <div className="row between"><strong>{workName(t)}</strong><button className="link" onClick={() => setWork(t)}>Update</button></div>
                 <p>{t.line}</p>
-                <WorkBadges t={t} />{t.doer_name && t.doer_id !== c.person_id && <span className="muted small"> {t.doer_name} does this</span>}
+                <WorkBadges t={t} />
               </li>
             ))}
             {!c.work.length && <li className="muted">No work in hand.</li>}
             {c.done.slice(0, 2).map((t) => <li key={t.id} className="finished"><strong>{workName(t)}</strong><p>{t.line}</p></li>)}
             {c.done.length > 2 && <li className="muted small"><Link to={`/clients/${c.id}`}>{c.done.length - 2} more finished lately</Link></li>}
           </ul>
-          <div className="status-foot"><div><Handler c={c} /></div><div><Fees c={c} /></div></div>
+          <div className="status-foot"><div><Fees c={c} /></div></div>
           {c.notes.length > 0 && <NoteList notes={c.notes} onDone={(n) => api(`/office/notes/${n.id}/done`, { method: "POST", body: {} }).then(() => saved("Note done.")).catch((e: Error) => setError(e.message))} />}
           <div className="row status-actions"><button className="primary" onClick={() => setNote(c)}><Icon name="message" />Note to staff</button><button onClick={() => { setError(""); setTell(c); }}>Tell the client</button><Link className="btn" to={`/clients/${c.id}`}>Full page</Link></div>
         </section>
       ))}
       {found.data?.more && <p className="muted">More clients match. Type a little more.</p>}
-      <NoteSheet open={note !== null} client={note === "any" ? null : note} people={activePeople(people.data?.items)} save={(body) => api("/office/notes", { method: "POST", body })} onClose={() => setNote(null)} onDone={saved} />
-      <ProgressSheet task={work} people={activePeople(people.data?.items)} save={(id, body) => api(`/work/${id}/progress`, { method: "PUT", body })} onClose={() => setWork(null)} onDone={saved} />
+      <NoteSheet open={note !== null} client={note === "any" ? null : note} save={(body) => api("/office/notes", { method: "POST", body })} onClose={() => setNote(null)} onDone={saved} />
+      <ProgressSheet task={work} save={(id, body) => api(`/work/${id}/progress`, { method: "PUT", body })} onClose={() => setWork(null)} onDone={saved} />
       <TellSheet client={tell} onClose={() => setTell(null)} onError={setError} />
     </div>
   );

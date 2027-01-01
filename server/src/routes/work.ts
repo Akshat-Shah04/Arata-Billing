@@ -8,7 +8,7 @@ import { addDays, fyLabel, todayISO } from "../lib/fy.js";
 import { loadMailSettings, mailConfigured, type Mailer } from "../lib/mailer.js";
 import { likePattern, optionalText } from "../lib/paging.js";
 import { officeCounts } from "../lib/office.js";
-import { STATUSES, TASKS, assertPerson, createTasks, logTask, moveTask, newTask, oneTask, progress, setDocs, taskFields, tickDoc, withDocs } from "../lib/workData.js";
+import { STATUSES, TASKS, createTasks, logTask, moveTask, newTask, oneTask, progress, setDocs, taskFields, tickDoc, withDocs } from "../lib/workData.js";
 import { loadSettings } from "./settings.js";
 
 const editTask = z.object({ ...taskFields, status: z.enum(STATUSES) });
@@ -34,20 +34,18 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
   const router = Router();
   router.get("/work/alerts", async (_req, res) => { res.json(await workAlerts(db)); });
 
-  // ?show=open|to_bill|done|all &client_id= &q= &person_id= &status=
+  // ?show=open|to_bill|done|all &client_id= &q= &status=
   router.get("/work", async (req, res) => {
     const show = String(req.query.show ?? "open");
     if (!["open", "to_bill", "done", "all"].includes(show)) throw new HttpError(400, "show must be open, to_bill, done or all");
     const client = req.query.client_id ? Number(req.query.client_id) : null;
     if (client !== null && !Number.isInteger(client)) throw new HttpError(400, "client_id must be a number");
-    const person = req.query.person_id ? Number(req.query.person_id) : null;
-    if (person !== null && !Number.isInteger(person)) throw new HttpError(400, "person_id must be a number");
     const status = STATUSES.find((x) => x === req.query.status) ?? null;
     const text = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const { rows } = await db.query(
       `${TASKS} AND ($1 = 'all' OR ($1 = 'open' AND t.status <> 'done') OR ($1 = 'done' AND t.status = 'done') OR ($1 = 'to_bill' AND t.status = 'done' AND NOT t.no_bill AND b.id IS NULL))
-         AND ($2::int IS NULL OR t.client_id = $2::int) AND ($3::text IS NULL OR c.name ILIKE $3 OR t.title ILIKE $3) AND ($4::int IS NULL OR COALESCE(t.person_id, c.person_id) = $4::int) AND ($5::text IS NULL OR t.status = $5)
-       ORDER BY t.status = 'done', CASE WHEN t.status = 'done' THEN t.done_on END DESC, t.due_on NULLS LAST, lower(c.name), t.id LIMIT 1000`, [show, client, text ? likePattern(text) : null, person, status]);
+         AND ($2::int IS NULL OR t.client_id = $2::int) AND ($3::text IS NULL OR c.name ILIKE $3 OR t.title ILIKE $3) AND ($4::text IS NULL OR t.status = $4)
+       ORDER BY t.status = 'done', CASE WHEN t.status = 'done' THEN t.done_on END DESC, t.due_on NULLS LAST, lower(c.name), t.id LIMIT 1000`, [show, client, text ? likePattern(text) : null, status]);
     res.json({ items: await withDocs(db, rows) });
   });
 
@@ -69,11 +67,10 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     const i = editTask.parse(req.body);
     const who = req.user!.full_name;
     await db.tx(async (q) => {
-      await assertPerson(q, i.person_id);
       const r = await q.query("UPDATE tasks SET title = $2, fy_start = $3, due_on = $4::date, notes = $5, no_bill = $6 WHERE id = $1 AND deleted_at IS NULL", [id, i.title, i.fy_start ?? null, i.due_on ?? null, i.notes, i.no_bill]);
       if (!r.rowCount) throw new HttpError(404, "That work was not found");
       await setDocs(q, id, i.docs);
-      await moveTask(q, id, { status: i.status, person_id: i.person_id, note: "Details changed" }, who);
+      await moveTask(q, id, { status: i.status, note: "Details changed" }, who);
     });
     res.json(await oneTask(db, id));
   });
@@ -83,7 +80,7 @@ export function workRoutes(db: Db, mailer: Mailer): Router {
     await db.tx((q) => moveTask(q, id, { status }, req.user!.full_name));
     res.json(await oneTask(db, id));
   });
-  /** Status, next step, who does it, and the acknowledgement number. What is left out stays as it is. */
+  /** Status, next step and the acknowledgement number. What is left out stays as it is. */
   router.put("/work/:id/progress", async (req, res) => {
     const i = progress.parse(req.body);
     const id = Number(req.params.id);

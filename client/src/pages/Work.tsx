@@ -10,8 +10,8 @@ import Sheet from "../components/Sheet";
 import { useDebounced, useLoad } from "../hooks";
 import { formatDate, fyLabel, fyStartOf, todayISO } from "../money";
 import type { Settings } from "../types";
-import { STATUS_WORDS as STATUS, workName, type Person, type Status, type Task } from "../work";
-import { ProgressSheet, activePeople } from "../components/WorkParts";
+import { STATUS_WORDS as STATUS, workName, type Status, type Task } from "../work";
+import { ProgressSheet } from "../components/WorkParts";
 import { whatsappNumber } from "./BillView";
 
 interface DocType { id: number; name: string; shared: boolean; is_active: boolean; used: number }
@@ -31,14 +31,12 @@ export default function Work() {
   const navigate = useNavigate();
   const show = params.get("show") ?? "open";
   const clientId = params.get("client_id") ?? "";
-  const personId = params.get("person_id") ?? "";
   const status = params.get("status") ?? "";
   const [text, setText] = useState("");
   const q = useDebounced(text);
-  const list = useLoad(() => api<{ items: Task[] }>(`/work${qs({ show, client_id: clientId, q, person_id: personId, status })}`), `${show}|${clientId}|${q}|${personId}|${status}`);
+  const list = useLoad(() => api<{ items: Task[] }>(`/work${qs({ show, client_id: clientId, q, status })}`), `${show}|${clientId}|${q}|${status}`);
   const docs = useLoad(() => api<{ items: DocType[] }>("/doc-types"), "docs");
   const [editing, setEditing] = useState<Task | "new" | null>(null);
-  const people = useLoad(() => api<{ items: Person[] }>("/office/people"), "people");
   const [moving, setMoving] = useState<{ t: Task; to?: Status } | null>(null);
   const [asking, setAsking] = useState<Task | null>(null);
   const [managing, setManaging] = useState(false);
@@ -61,7 +59,6 @@ export default function Work() {
           <div className="search"><Icon name="search" /><input aria-label="Search work" placeholder="Search client or work" value={text} onChange={(e) => setText(e.target.value)} /></div>
           <Segmented label="Show" value={show} onChange={(v: string) => go({ show: v === "open" ? "" : v })} options={[{ value: "open", label: "Open" }, { value: "to_bill", label: "Done, not billed" }, { value: "done", label: "Done" }, { value: "all", label: "All" }]} />
           <select aria-label="Status" value={status} onChange={(e) => go({ status: e.target.value })}><option value="">Any status</option>{Object.entries(STATUS).filter(([v]) => v !== "done").map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          <select aria-label="Who" value={personId} onChange={(e) => go({ person_id: e.target.value })}><option value="">Everyone</option>{people.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           {clientId && <button className="link" onClick={() => go({ client_id: "" })}>Show all clients</button>}
         </div>
         <div className="table-wrap"><table>
@@ -69,7 +66,7 @@ export default function Work() {
           <tbody>
             {items.map((t) => (
               <tr key={t.id}>
-                <td><Link to={`/clients/${t.client_id}`}><strong style={{ fontWeight: 600 }}>{t.client_name}</strong></Link><div>{t.title}{t.fy_start !== null && <span className="muted"> · FY {fyLabel(t.fy_start)}</span>}</div>{t.notes && <div className="muted tiny">{t.notes}</div>}<div className="muted tiny">{t.doer_name ?? "Nobody does this yet"}</div></td>
+                <td><Link to={`/clients/${t.client_id}`}><strong style={{ fontWeight: 600 }}>{t.client_name}</strong></Link><div>{t.title}{t.fy_start !== null && <span className="muted"> · FY {fyLabel(t.fy_start)}</span>}</div>{t.notes && <div className="muted tiny">{t.notes}</div>}</td>
                 <td style={{ minWidth: "14rem" }}>
                   {t.docs.length === 0 ? <span className="muted small">None needed</span> : (
                     <>
@@ -105,19 +102,19 @@ export default function Work() {
           </tbody>
         </table></div>
       </div>
-      <TaskSheet people={activePeople(people.data?.items)} task={editing} docs={docs.data?.items ?? []} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); setNotice(m); list.reload(); }} onDocs={docs.reload} />
-      <ProgressSheet task={moving?.t ?? null} start={moving?.to} people={activePeople(people.data?.items)} save={(id, body) => api(`/work/${id}/progress`, { method: "PUT", body })} onClose={() => setMoving(null)} onDone={(m) => { setMoving(null); setNotice(m); list.reload(); }} />
+      <TaskSheet task={editing} docs={docs.data?.items ?? []} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); setNotice(m); list.reload(); }} onDocs={docs.reload} />
+      <ProgressSheet task={moving?.t ?? null} start={moving?.to} save={(id, body) => api(`/work/${id}/progress`, { method: "PUT", body })} onClose={() => setMoving(null)} onDone={(m) => { setMoving(null); setNotice(m); list.reload(); }} />
       <AskSheet task={asking} onClose={() => setAsking(null)} onDone={(m) => { setAsking(null); setNotice(m); list.reload(); }} />
       <DocsSheet open={managing} docs={docs.data?.items ?? []} onClose={() => { setManaging(false); list.reload(); }} onChanged={docs.reload} />
     </>
   );
 }
 
-function TaskSheet({ people, task, docs, onClose, onDone, onDocs }: { people: Person[]; task: Task | "new" | null; docs: DocType[]; onClose: () => void; onDone: (m: string) => void; onDocs: () => void }) {
+function TaskSheet({ task, docs, onClose, onDone, onDocs }: { task: Task | "new" | null; docs: DocType[]; onClose: () => void; onDone: (m: string) => void; onDocs: () => void }) {
   const old = task !== null && task !== "new" ? task : null;
   const kinds = useLoad(() => (task === "new" ? api<{ items: Kind[] }>("/work/kinds") : Promise.resolve({ items: [] })), `kinds|${task === "new"}`);
   const [clients, setClients] = useState<Picked[]>([]);
-  const [form, setForm] = useState({ title: "", fy: "", due: "", notes: "", no_bill: false, person: "" });
+  const [form, setForm] = useState({ title: "", fy: "", due: "", notes: "", no_bill: false });
   const [chosen, setChosen] = useState<number[]>([]);
   const [extra, setExtra] = useState({ name: "", shared: false });
   const [error, setError] = useState("");
@@ -127,7 +124,7 @@ function TaskSheet({ people, task, docs, onClose, onDone, onDocs }: { people: Pe
     if (task === null) return;
     setError("");
     setClients([]);
-    setForm(old ? { title: old.title, fy: old.fy_start === null ? "" : String(old.fy_start), due: old.due_on ?? "", notes: old.notes ?? "", no_bill: old.no_bill, person: old.person_id ? String(old.person_id) : "" } : { title: "", fy: String(now - 1), due: "", notes: "", no_bill: false, person: "" });
+    setForm(old ? { title: old.title, fy: old.fy_start === null ? "" : String(old.fy_start), due: old.due_on ?? "", notes: old.notes ?? "", no_bill: old.no_bill } : { title: "", fy: String(now - 1), due: "", notes: "", no_bill: false });
     setChosen(old ? old.docs.map((d) => d.id) : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task]);
@@ -149,7 +146,7 @@ function TaskSheet({ people, task, docs, onClose, onDone, onDocs }: { people: Pe
     if (!old && !clients.length) return setError("Choose a client");
     setBusy(true);
     setError("");
-    const body = { title: form.title, fy_start: form.fy ? Number(form.fy) : null, due_on: form.due || null, notes: form.notes, no_bill: form.no_bill, docs: chosen, person_id: form.person ? Number(form.person) : null };
+    const body = { title: form.title, fy_start: form.fy ? Number(form.fy) : null, due_on: form.due || null, notes: form.notes, no_bill: form.no_bill, docs: chosen };
     try {
       if (old) await api(`/work/${old.id}`, { method: "PUT", body: { ...body, status: old.status } });
       else await api("/work", { method: "POST", body: { ...body, client_ids: clients.map((c) => c.id) } });
@@ -173,7 +170,6 @@ function TaskSheet({ people, task, docs, onClose, onDone, onDocs }: { people: Pe
         <div className="field"><label htmlFor="w-title">Work</label><input id="w-title" list="w-kinds" maxLength={200} placeholder="e.g. Income tax return" value={form.title} onChange={(e) => setTitle(e.target.value)} /><datalist id="w-kinds">{kinds.data?.items.map((k) => <option key={k.title} value={k.title} />)}</datalist></div>
         <div className="field"><label htmlFor="w-fy">Financial year</label><select id="w-fy" value={form.fy} onChange={(e) => setForm({ ...form, fy: e.target.value })}><option value="">Not for a year</option>{[1, 0, -1, -2, -3, -4, -5, -6, -7].map((n) => <option key={n} value={now + n}>FY {fyLabel(now + n)}</option>)}</select></div>
         <div className="field"><label htmlFor="w-due">Due date</label><input id="w-due" type="date" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></div>
-        <div className="field"><label htmlFor="w-who">Who does it</label><select id="w-who" value={form.person} onChange={(e) => setForm({ ...form, person: e.target.value })}><option value="">Whoever handles the client</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       </div>
       <div className="section-label" style={{ marginTop: "1rem" }}>Documents needed</div>
       <div className="small muted">Once for the client, ticked on all their work</div>
